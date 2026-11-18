@@ -1,0 +1,10 @@
+# hook name <TAB> function address (unslid, Ghidra); one line per function this plugin replaces
+nav_clear	0x1006bd0e0
+nav_select	0x1006bce50
+nav_view_open	0x102258b80
+nav_view_pop	0x102258620
+nav_view_push	0x102258da0
+ui_air_entry_ctor	0x101c20b70
+ui_air_entry_select	0x101c20e00
+ui_air_group_view	0x101c1d2e0
+ui_fleet_setup	0x101dba820

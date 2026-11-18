@@ -1,0 +1,25 @@
+# Documentation index
+
+| File | Read it when |
+|---|---|
+| `architecture.md` | you want to understand how core, plugins, hooks and the playset gating fit together |
+| `operations.md` | you build, install, run, read logs or debug a failed start |
+| `plugin-guide.md` | you write or change a plugin |
+| `plugin-manifest.md` | you need the exact `plugin.json` / `hooks.tsv` rules |
+| `activation-and-submod.md` | you create the submod that depends on a plugin (the two-dependency model) |
+| `engine-facts.md` | you hook game code: object layouts, calling conventions, GUI patterns, verified offsets |
+| `missile-raids.md` | raids from missile ships: pooled requirement, salvo panel, reservation, success chance, injector |
+| `missile-ship-logistics.md` | no resupply at sea, trips to port, reload; what the game does and does not have |
+| `troubleshooting.md` | errors met and how they were solved (crashes, deadlock, stale caches, tooling) |
+| `lessons-learned.md` | process rules and reverse engineering findings from the long session |
+| `missile-system.md` | you need the full reference of the first plugin (data, formulas, UI) |
+| `platform-notes.md` | you want to port to Windows or Linux, or survive game updates |
+| `cross-platform/README.md` | you execute the cross-platform work: specs, tasks M0 to M9, tests, risks, resume instructions |
+| `cross-platform-plan.md` | you plan macOS, Windows (and Linux) support with one plugin code base (option C) |
+| `roadmap.md` | you plan the next steps |
+| `migration-from-relab.md` | you come from `re-lab/modkit` and want to know what moved |
+| `submod.md` | you install, update or test the submod in `submod-missile-vls/` |
+| `legal-and-distribution.md` | you think about sharing the tool |
+| `verification-log.md` | you want the evidence of what was tested |
+
+Skills for Claude Code are in `../.claude/skills/` (see its README).

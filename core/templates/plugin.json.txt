@@ -1,0 +1,11 @@
+{
+  "id": "__ID__",
+  "name": "TODO human readable name",
+  "version": "0.1.0",
+  "description": "TODO one or two sentences: what the plugin changes in the game.",
+  "activation": "manual",
+  "requires_mods": [],
+  "sources": ["src/__IDFILE__.cc"],
+  "hooks": "hooks.tsv",
+  "game_builds": [{"os": "macos", "arch": "x86_64", "uuid": "C9EFC934-BD4F-38E6-A3B7-366D79A1BD67"}]
+}

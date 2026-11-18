@@ -1,0 +1,11 @@
+{
+  "id": "peace-safeguard",
+  "name": "Peace conference safeguard",
+  "version": "0.1.0",
+  "description": "Console commands mk_pc_exit, mk_pc_pass and mk_pc_status to leave a stuck peace conference, and a log observer of the conference window. Does not change gameplay unless you type a command.",
+  "activation": "always",
+  "requires_mods": [],
+  "sources": ["src/phase14_peace.cc"],
+  "hooks": "hooks.tsv",
+  "game_builds": [{"os": "macos", "arch": "x86_64", "uuid": "C9EFC934-BD4F-38E6-A3B7-366D79A1BD67"}]
+}

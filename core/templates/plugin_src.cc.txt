@@ -1,0 +1,8 @@
+// Plugin __ID__: TODO what it does. See ../../../docs/plugin-guide.md.
+// A hook replaces one game function: declare it in ../hooks.tsv, define MK_ORIG (the original) and MK_HOOK (the replacement) here.
+#include "mk_sdk.h"
+
+// Example console command (always safe to keep while developing): type  mk___IDU__  in the game console (key `).
+MK_COMMAND(hello, "mk___IDU__", "Plugin __ID__ is loaded.", mk::NoArgs) {
+    reply.say("plugin __ID__ is active; date %s", mk::format_date(mk::hours()).c_str());
+}

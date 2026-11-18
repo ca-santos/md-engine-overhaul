@@ -1,0 +1,27 @@
+{
+  "id": "missile-system",
+  "name": "Missile launchers and VLS combat",
+  "version": "0.1.0",
+  "description": "Real missiles for launcher ships (submarines and VLS surface ships): per-design capacity and wing slots, combat doctrine with a missile buff, retreat, reload, return to port, carrier hangar protection, and the Air Wings by Base interface additions (fleet buttons, empty wing filter, missile picker toolbar, wings count, Back button). Raids from missile ships: pooled requirement over the ships of a region, salvo panel (missile types, quantities, ships), missile reservation at creation, salvo size in the success chance (docs/missile-raids.md).",
+  "activation": "requires_mods",
+  "requires_mods": [
+    "Millennium Dawn - Missile VLS"
+  ],
+  "sources": [
+    "src/phase10_launcher_capacity.cc",
+    "src/phase11_stock_marker.cc",
+    "src/phase12_combat_probe.cc",
+    "src/phase13_wings.cc",
+    "src/phase16_ui.cc",
+    "src/phase17_picker.cc"
+  ],
+  "hooks": "hooks.tsv",
+  "game_builds": [
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "uuid": "C9EFC934-BD4F-38E6-A3B7-366D79A1BD67"
+    }
+  ],
+  "reference": "docs/missile-system.md"
+}

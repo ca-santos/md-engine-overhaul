@@ -1,0 +1,71 @@
+# Icon of the ship missile strikes (raid types mk_ship_strike_<building>): a missile leaving a ship. The game looks up "GFX_raid_type_icon_" + raid type name.
+spriteTypes = {
+	spriteType = {
+		name = "GFX_raid_type_icon_mk_ship_strike_air_base"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+	}
+	spriteType = {
+		name = "GFX_raid_type_icon_mk_ship_strike_naval_base"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+	}
+	spriteType = {
+		name = "GFX_raid_type_icon_mk_ship_strike_radar_station"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+	}
+	spriteType = {
+		name = "GFX_raid_type_icon_mk_ship_strike_anti_air_building"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+	}
+	spriteType = {
+		name = "GFX_raid_type_icon_mk_ship_strike_naval_headquarters"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+	}
+	spriteType = {
+		name = "GFX_raid_type_icon_mk_ship_strike_rocket_site"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+	}
+	spriteType = {
+		name = "GFX_raid_type_icon_mk_ship_strike_fuel_silo"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+	}
+	spriteType = {
+		name = "GFX_raid_type_icon_mk_ship_strike_supply_node"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+	}
+	spriteType = {
+		name = "GFX_raid_type_icon_mk_ship_strike_rail_way"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+	}
+	spriteType = {
+		name = "GFX_raid_type_icon_mk_ship_strike_fossil_powerplant"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+	}
+	spriteType = {
+		name = "GFX_raid_type_icon_mk_ship_strike_industrial_complex"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+	}
+	spriteType = {
+		name = "GFX_raid_type_icon_mk_ship_strike_arms_factory"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+	}
+	spriteType = {
+		name = "GFX_raid_type_icon_mk_ship_strike_dockyard"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+	}
+	spriteType = {
+		name = "GFX_raid_type_icon_mk_ship_strike_infrastructure"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+	}
+	spriteType = {
+		name = "GFX_raid_type_icon_mk_ship_strike_coastal_bunker"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+	}
+	spriteType = {
+		name = "GFX_raid_type_icon_mk_ship_strike_enrichment_facility"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+	}
+	spriteType = {
+		name = "GFX_raid_type_icon_mk_ship_strike_internet_station"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+	}
+}

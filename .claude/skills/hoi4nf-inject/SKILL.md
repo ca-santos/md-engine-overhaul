@@ -1,0 +1,14 @@
+---
+name: hoi4nf-inject
+description: Test or inspect the running game without restarting it by compiling a C++ snippet and letting the game load it (./hoi4nf inject). Use before adding another probe hook and restarting.
+---
+# Inject into the running game
+
+1. The game must run a build from `./hoi4nf install` (the receiver lives in `plugins/missile-system/src/mk_raids.h`, `inject_tick`).
+2. Write a snippet with `extern "C" void nf_inject_main(const NfEnv *env)`; include `mk_raidui.h` (which pulls `mk_raids.h`, `mk_magazine.h`) for the helpers; log with `mk_log("INJ ...")`. `env` gives the slide, the raid manager and pointers to the plugin's live state. Examples: `tools/inject/hello.cc`, `autoraid.cc`.
+3. `./hoi4nf inject snippet.cc` prints the `INJ` lines. Game functions must be called on the main thread; the snippet runs there.
+4. A change in a hook body still needs `./hoi4nf install` and a restart (hot reload of hooks is not implemented).
+5. To advance game time: driver commands in `build/cmds.txt` (`key 49` space, `key 24 =` speed).
+
+## Snippets in `tools/inject/`
+`hello.cc` (smoke test), `shiptypes.cc`, `portcheck.cc`, `missionid.cc`, `missiondump.cc`, `fleetdump.cc`, `destscan.cc` (find a known integer in a struct and its pointers), `drain.cc`, `drainnamed.cc`, `emptyone.cc`, `autoraid.cc`, `unassign.cc` (DO NOT RUN: crashes the game, mission id 0; kept as the record of that crash). Each needs `#include "nf_inject.h"`.

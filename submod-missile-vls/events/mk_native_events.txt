@@ -1,0 +1,14 @@
+add_namespace = mk_native
+
+# Shown once (per game) to a human player when the native plugin "missile-system" is not running: the plugin keeps the global flag mk_native_missile_vls_active alive.
+country_event = {
+	id = mk_native.1
+	title = mk_native.1.t
+	desc = mk_native.1.d
+	picture = GFX_report_event_Gun_2
+	is_triggered_only = yes
+
+	option = {
+		name = mk_native.1.a
+	}
+}

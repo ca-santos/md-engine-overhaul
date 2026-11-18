@@ -1,0 +1,28 @@
+---
+name: hoi4nf-test-in-game
+description: How to test the native plugins in the running game without bothering the owner and without restarting: launch loop, injector, driver commands (time, speed, screenshots, clicks), switching saves, reading logs. Use before asking the owner to test anything.
+---
+# Test in the game yourself
+
+Owner preference: do not ask for repeated tests. Reproduce, verify in logs, report per item what was tested.
+
+## Start the game (handles the intermittent load crash)
+Loop: kill any `hoi4` (`kill -9 $(pgrep -x hoi4)`), truncate nothing by hand (`./hoi4nf run --yes -- -continuelastsave` does it), start with the driver env (`MK_UI_CMDS`, `MK_UI_OUT`, `MK_UI_SHOTS` under `build/`), watch `crashes/` for a new folder within 150 s, retry up to 5 times. The scratch script of the last session did exactly this; recreate it when needed. Wait with a background task and a monitor on a unique marker, never `sleep` chains; after `./hoi4nf build` remove `build/install.out` first (a stale `FINISHED` line fooled the wait).
+
+## Driver (append lines to `build/cmds.txt`, read `build/out.txt`)
+`front`, `wait N`, `key <mac keycode> [char]` (space = 49 unpauses/pauses, `=` = 24 speeds up, F9 = 101, backtick = 50 but typing into the console did not work), `click x y`, `move x y` (use `move` before `click`), `shot name` (-> `build/shots/name.png`). Clicks worked for the map-mode list arrow, the Launch button and the news popup; they only hovered on some panels. Close "Local News" popups first.
+
+## Injector (no restart): `./hoi4nf inject tools/inject/<snippet>.cc`
+Output lines start with `INJ`. Examples: `shiptypes.cc`, `portcheck.cc` (fleet province and owner per ship), `missionid.cc` (fleet mission/activity), `drain.cc` / `drainnamed.cc` / `emptyone.cc` (remove missiles), `autoraid.cc` (create a raid with the selected type and target), `fleetdump.cc`, `destscan.cc`. Details in the skill `hoi4nf-inject`. A hook body change needs install and a restart; the injector only runs new code once.
+
+## Useful state dumps
+`touch /private/tmp/nf_mag_dump` logs `MAG` lines (ships, wings, missiles per variant, slots). The plugin writes `P5x` lines to `build/game/modkit/modkit.log`.
+
+## Time
+Raid preparation, trips and reloads need game time: unpause with the space key, speed with `=`. 40 to 150 s of real time at speed 5 covered a trip to port. Compare positions with `portcheck.cc` before and after.
+
+## Other saves
+`-continuelastsave` reads `~/Documents/Paradox Interactive/Hearts of Iron IV/continue_game.json` (`filename`). To test another save: copy it into `save games/` as `zz_*.hoi4`, back up `continue_game.json`, point `filename` to the copy, run, then restore the json and delete the copy. Never leave the owner's saves or `continue_game.json` changed.
+
+## Crash or freeze
+Newest folder in `.../crashes/` has `exception.txt`; a frozen process: `sample <pid> 3 -file /tmp/x.txt` and read the main thread.

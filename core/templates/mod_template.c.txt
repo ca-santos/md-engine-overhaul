@@ -1,0 +1,19 @@
+/* MODELO INATIVO (extensao .txt de proposito: nada aqui e compilado nem carregado).
+ * Para usar: copie para um .c, troque os nomes, declare o alvo em hooks/hooks.tsv e rode ./modkit build && ./modkit mod seu_mod.c
+ *
+ * hooks/hooks.tsv:   meu_alvo   FUN_100000000        (nome no Ghidra ou endereco 0x...)
+ */
+#include <stdint.h>
+#include "modkit.h"
+
+/* 1) ponteiro para a funcao ORIGINAL (opcional; so se voce quiser chama-la) */
+MK_ORIG(meu_alvo, int, (void *this_ptr, int arg));
+
+/* 2) a substituta: mesma assinatura da funcao do jogo (C++: `this` como 1o argumento) */
+MK_HOOK(meu_alvo, int, (void *this_ptr, int arg)) {
+    mk_log("meu_alvo chamado com arg=%d", arg);
+    return mkhook_orig_meu_alvo(this_ptr, arg);        /* repassa ao comportamento original */
+}
+
+/* 3) chamar outra funcao do jogo pelo endereco (descubra com `./modkit sym NomeNoGhidra`) */
+/* MK_GAME_FN(jogo_funcao, 0x100123456, void, (int)); */

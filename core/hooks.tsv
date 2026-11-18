@@ -1,0 +1,2 @@
+# core hooks: the console command table initialiser (used by mk_core to register console commands)
+ext_cmds	0x100136020

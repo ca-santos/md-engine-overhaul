@@ -1,0 +1,14 @@
+// __NAME__: a native mod for HOI4 (macOS x86_64, this build). Build and install with:  ./modkit install
+// Then start the game with ./modkit run --yes and type the command in the in-game console (key `).
+//
+// The SDK (include/mk_sdk.h) gives you: mk::hours(), mk::format_date(h), mk::player_country(), mk::political_power(),
+// mk::add_political_power(x). `args` is the command's first argument, `reply` is the console output.
+// Single player only. See docs/howto-native-mods.md for what is verified and what is not.
+#include "mk_sdk.h"
+
+MK_COMMAND(__NAME__, "mk___NAME__", "Example command: shows the date and your political power; give a number to add political power.", mk::TakesArgs) {
+    if (!mk::player_country()) { reply.say("mk___NAME__: start a game first"); return; }
+    double add = 0;
+    if (args.first_double(&add)) mk::add_political_power(add);
+    reply.say("%s, political power %.2f", mk::format_date(mk::hours()).c_str(), mk::political_power());
+}

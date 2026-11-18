@@ -1,0 +1,11 @@
+{
+  "id": "dev-research",
+  "name": "Research probes and the in-process UI driver",
+  "version": "0.1.0",
+  "description": "Developer tools only: logging probes (UI construction, navigation and selection) and a driver that takes screenshots and injects key presses through a command file. Never active for players: activate it with local/local.json or NF_ACTIVATE=dev-research.",
+  "activation": "manual",
+  "requires_mods": [],
+  "sources": ["src/phase15_uiprobe.cc", "src/phase18_navprobe.cc", "src/ui_driver.mm"],
+  "hooks": "hooks.tsv",
+  "game_builds": [{"os": "macos", "arch": "x86_64", "uuid": "C9EFC934-BD4F-38E6-A3B7-366D79A1BD67"}]
+}

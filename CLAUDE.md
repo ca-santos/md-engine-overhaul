@@ -1,0 +1,15 @@
+# CLAUDE.md (hoi4-new-features)
+
+Native plugin layer for Hearts of Iron IV (macOS x86_64 build). Start with `README.md`, then `docs/README.md`. Skills are in `.claude/skills/` (index in its README).
+
+Rules for work here
+- Never write to `../hoi4.app` or to any game file. All builds go to `build/` (a local copy made by `./hoi4nf build`).
+- A function has only one replacement across all plugins: run `./hoi4nf check` after touching any `hooks.tsv`.
+- Hook list changed -> `./hoi4nf build`; only source changed -> `./hoi4nf install`.
+- Test a plugin active and inactive. Single player only. Back up saves before tests that change stockpiles.
+- Keep facts in `docs/` (evidence levels Confirmed / Inferred), not in chat.
+- English for code, logs and docs of this folder. Plain sentences, no marketing words.
+- Do not publish `build/`, `local/`, saves or logs.
+- Test without restarting: `./hoi4nf inject tools/inject/<file>.cc` (skill `hoi4nf-test-in-game`). Do not ask the owner to run repeated tests; reproduce and verify in the log yourself.
+- Hooks: never call an original while holding a lock (skill `hoi4nf-hook-safety`). Errors and fixes: `docs/troubleshooting.md`. Process lessons: `docs/lessons-learned.md`.
+- Follow the owner's corrections literally; say what was not found instead of assuming a game rule exists.

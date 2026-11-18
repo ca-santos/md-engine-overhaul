@@ -1,0 +1,16 @@
+# Glossary
+- **Binding**: a data file saying where each named function, structure offset, vtable and global lives in ONE build of the game.
+- **Logical name**: a stable identifier chosen by us (`ui.fleet_click`, `ship.fleet`), the only thing plugin code mentions.
+- **Reference binary**: the executable analysed in depth (the official Windows build). Others are matched to it.
+- **Matcher**: the tool that finds in a target binary the functions equivalent to those of the reference.
+- **RVA**: relative virtual address, an address relative to the image base. Independent of ASLR and of the slide.
+- **Slide**: the amount the loader shifts an image from its preferred base (0 for the non-PIE macOS build in practice).
+- **Hook**: a replacement of one game function that can call the original through a trampoline.
+- **Trampoline**: a small code block holding the original first instructions of a hooked function plus a jump back.
+- **Detour engine**: code that writes a jump at the start of a function at run time and builds the trampoline (Windows, Linux).
+- **Patched copy**: the macOS method: a copy of the executable with jumps written in the file (code pages cannot be patched at run time on this Mac).
+- **Self-test**: a check a plugin or the resolver runs to confirm that the binary looks like the one the offsets were measured on.
+- **Pass-through hook**: a hook with N integer arguments that forwards them unchanged to the original.
+- **Anchor**: something that identifies a function without its address: a string it references, an imported function it calls, a vtable slot, a call from an already known function.
+- **Signature**: a byte pattern with wildcards that must match exactly once in the code section.
+- **Playset**: the list of enabled mods in `dlc_load.json`.

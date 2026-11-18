@@ -1,0 +1,8 @@
+spriteTypes = {
+	corneredTileSpriteType = {
+		name = "GFX_mk_active_tile"
+		size = { x = 80 y = 26 }
+		texturefile = "gfx/interface/button_121x38_green.dds"
+		borderSize = { x = 8 y = 8 }
+	}
+}

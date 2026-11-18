@@ -1,0 +1,12 @@
+version="0.1.0"
+tags={
+	"Gameplay"
+	"Balance"
+	"Military"
+}
+name="Millennium Dawn - Missile VLS"
+dependencies={
+	"Millennium Dawn: A Modern Day Mod"
+}
+supported_version="1.19.*"
+path="/ABSOLUTE/PATH/TO/hoi4-new-features/submod-missile-vls"

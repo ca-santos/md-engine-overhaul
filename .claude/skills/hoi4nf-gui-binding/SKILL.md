@@ -1,0 +1,23 @@
+---
+name: hoi4nf-gui-binding
+description: Add or change interface elements driven by native code in Hearts of Iron IV (buttons, icons, text, visibility, tooltips, shortcuts, per-row state). Use when a plugin needs a new button, a text field, a filter bar or a Back-style control in an existing screen.
+---
+
+# GUI binding
+
+Facts and offsets: `docs/engine-facts.md` section "GUI patterns". Worked examples: `plugins/missile-system/src/phase16_ui.cc` (fleet buttons, base header text, Back button) and `phase17_picker.cc` (toolbar with filters and quantity).
+
+## Recipe
+1. **Declare the element in the submod's gui file** (not in native code). Give it a name starting with a prefix (`mk_...`) and a sprite that exists (`quadTextureSprite`/`spriteType`). Use `pdx_tooltip = "KEY"` for tooltips (localisation key in the English yml); no native tooltip code is needed.
+2. **Hook the function that builds or sets up the container** (find it with `hoi4nf-find-function`; the builder looks up other children by name with the container vfn `+0x88`/`+0xa8`/`+0x98`).
+3. **Bind the click**: look up the button by name (vfn `+0x88`), create a signal with `FUN_101e1b900` (zeroed 0x500 buffer, owner, handler), add it to `button+0x70`. Do not register the owner as tooltip handler (`vfn +0x240`) unless the owner class is one.
+4. **Show/hide** buttons with the pair vfn `+0x80`/`+0x78` AND the flag `0x10` in the byte at `+0x65` (hide: call then set; show: clear then call). Use buttons, not icons, for state indicators (icons did not hide reliably): a green button placed behind the real one works as an "active" highlight.
+5. **Text**: `FUN_1029624a0(textbox, std::string*)`.
+6. **State that lives in a reused popup**: it is built once; reset the state in the hook of the list builder, and reapply visuals from a periodic refresh (the picker used a watcher thread every 150 ms, validated by popup pointer and vtable).
+7. **Alignment**: copy sizes and positions from the game's own elements. The Back button uses `GFX_NV_btn_select` (67x31 per frame) at the same y as the close button (`y=8` in the base header). Measure with a screenshot (`hoi4nf-probe-session`), then adjust a few pixels at a time.
+8. **Shortcuts**: `shortcut = "BACKSPACE"` on a button; hidden buttons do not react.
+
+## Pitfalls
+- Overlapping elements: later elements draw on top; check the screen with the plugin forced and with another screen layout (hangar header vs missile header).
+- A gui file replaces the whole window by name; copy the base window and keep the submod in sync with the base mod.
+- Per-row buttons: record which row belongs to which object (row refresh hook) before using the click handler.

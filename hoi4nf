@@ -1,0 +1,157 @@
+#!/bin/bash
+# hoi4nf: build, install and run the hoi4-new-features native layer (core loader + plugins) on a COPY of the game.
+# Usage: ./hoi4nf <setup|check|list|build|install|run|status|test|new-plugin|clean> [args]
+set -uo pipefail
+NF="$(cd "$(dirname "$0")" && pwd)"
+GAME="$(cd "$NF/.." && pwd)"                                   # the game folder (this tool lives inside it)
+EXE="$GAME/hoi4.app/Contents/MacOS/hoi4"
+LAB="$GAME/re-lab"
+INDEX="${NF_INDEX:-$LAB/out/hoi4_index6.tsv}"                  # function index exported from Ghidra (sizes and names); see docs/architecture.md
+PY="$NF/.venv/bin/python"; [ -x "$PY" ] || { [ -x "$LAB/modkit/.venv/bin/python" ] && PY="$LAB/modkit/.venv/bin/python"; }   # fall back to the re-lab venv (it has capstone)
+B="$NF/build"
+ROOT="$B/game"                                                 # mirrored game root (APFS clones) + the patched app
+APPEXE="$ROOT/hoi4_mod.app/Contents/MacOS/hoi4"
+MKDIR="$ROOT/modkit"                                           # loader, manifest, mods/, plugins/, plugins.runtime, modkit.log
+INSTALL_NAME="@executable_path/../../../modkit/libmodkit.dylib"
+TOOL="$NF/tools/nf_plugins.py"
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+
+cmd_setup() {
+  [ -x "$PY" ] || python3 -m venv "$NF/.venv" || die "could not create the venv"
+  "$PY" -c "import capstone" 2>/dev/null || "$NF/.venv/bin/pip" install --quiet capstone || die "pip install capstone failed"
+  command -v clang >/dev/null || die "clang not found (xcode-select --install)"
+  [ -f "$INDEX" ] || echo "WARNING: function index not found: $INDEX (set NF_INDEX)"
+  mkdir -p "$NF/local"; [ -f "$NF/local/local.json" ] || echo '{ "force_active": [] }' > "$NF/local/local.json"
+  echo "ok: python+capstone $("$PY" -c 'import capstone;print(capstone.__version__)'), $(clang --version | head -1)"
+}
+
+cmd_build() {   # patched executable copy + mirrored root + loader; needed once, and again whenever ANY hook list changes (core/hooks.tsv or a plugin's hooks.tsv)
+  [ -f "$EXE" ] || die "original executable not found: $EXE"
+  [ -x "$PY" ] || die "run ./hoi4nf setup first"
+  python3 "$TOOL" check >/dev/null || { python3 "$TOOL" check; die "plugin check failed"; }
+  local before; before=$(shasum -a 256 "$EXE" | cut -d' ' -f1)
+  mkdir -p "$B"; python3 "$TOOL" hooks "$B/hooks.merged.tsv" || die "could not merge hooks"
+  local try; for try in 1 2 3 4 5 6; do rm -rf "$ROOT" 2>/dev/null; [ ! -e "$ROOT" ] && break; sleep 1; done
+  [ -e "$ROOT" ] && die "could not clear $ROOT (close Finder on that folder and retry)"
+  mkdir -p "$MKDIR" "$ROOT/hoi4_mod.app/Contents/MacOS"
+  echo "== loader"
+  clang -arch x86_64 -dynamiclib -O2 -Wall -o "$MKDIR/libmodkit.dylib" "$NF/core/src/loader.c" || die "loader compile failed"
+  echo "== patched copy of the executable"
+  "$PY" "$NF/core/tools/patch.py" build --exe "$EXE" --out-exe "$APPEXE" --manifest "$MKDIR/modkit.manifest" \
+     --hooks "$B/hooks.merged.tsv" --index "$INDEX" --dylib-install-name "$INSTALL_NAME" || die "patcher refused (the original was not touched)"
+  echo "== app and mirrored root (APFS clones, no extra space; the original is never written)"
+  cp "$GAME/hoi4.app/Contents/Info.plist" "$ROOT/hoi4_mod.app/Contents/Info.plist"
+  [ -e "$GAME/hoi4.app/Contents/Resources" ] && cp -cR "$GAME/hoi4.app/Contents/Resources" "$ROOT/hoi4_mod.app/Contents/Resources"
+  local n=0; shopt -s dotglob nullglob
+  for f in "$GAME"/*; do
+    local name; name="$(basename "$f")"
+    case "$name" in hoi4.app|re-lab|hoi4-new-features|.DS_Store|hoi4_mod.app) continue;; esac
+    cp -cR "$f" "$ROOT/$name" || die "clone failed (needs APFS: cp -c)"; n=$((n+1))
+  done; shopt -u dotglob nullglob
+  echo "   $n game items cloned"
+  mirror_check || die "mirror incomplete"
+  "$PY" "$NF/core/tools/patch.py" verify --exe "$EXE" --patched "$APPEXE" --manifest "$MKDIR/modkit.manifest" || die "verification failed"
+  local after; after=$(shasum -a 256 "$EXE" | cut -d' ' -f1)
+  [ "$before" = "$after" ] && echo "original intact (sha256 ${after:0:16}...)" || die "THE ORIGINAL CHANGED (it must not)"
+  echo "next: ./hoi4nf install"
+}
+
+mirror_check() {
+  local d name bad=0
+  for d in "$GAME"/*/; do
+    name="$(basename "$d")"; case "$name" in hoi4.app|re-lab|hoi4-new-features|hoi4_mod.app) continue;; esac
+    [ -d "$ROOT/$name" ] || { echo "MISSING in the mirror: $name/"; bad=1; continue; }
+    [ "$(ls "$d" | wc -l)" = "$(ls "$ROOT/$name" | wc -l)" ] || { echo "MIRROR DIFFERS in $name/"; bad=1; }
+    [ -d "$ROOT/$name/$name" ] && [ ! -d "$d$name" ] && { echo "NESTED CLONE in $name/$name"; bad=1; }
+  done
+  [ -f "$ROOT/gfx/FX/defines_glsl.fxh" ] || { echo "MISSING gfx/FX/defines_glsl.fxh"; bad=1; }
+  return $bad
+}
+
+cmd_install() {   # compile core mods + all plugins into the mirror and write plugins.runtime (cheap; repeat after every source change)
+  [ -f "$APPEXE" ] || die "nothing built: run ./hoi4nf setup && ./hoi4nf build first"
+  python3 "$TOOL" check >/dev/null || { python3 "$TOOL" check; die "plugin check failed"; }
+  python3 "$TOOL" compile "$MKDIR" || die "compile failed"
+  python3 "$TOOL" runtime "$MKDIR" || die "runtime file failed"
+  # the merged hook list must match what the patched executable contains, otherwise a plugin hook would never be called
+  python3 "$TOOL" hooks "$B/hooks.check.tsv" >/dev/null
+  if ! diff -q "$B/hooks.check.tsv" "$B/hooks.merged.tsv" >/dev/null; then echo "WARNING: hook lists changed since the last build: run ./hoi4nf build"; fi
+  echo "installed. Start with: ./hoi4nf run --yes -- -continuelastsave"
+}
+
+cmd_run() {
+  [ -f "$APPEXE" ] || die "nothing built: run ./hoi4nf build"
+  if [ "${1:-}" != "--yes" ]; then
+    cat <<EOT
+This starts the game (the patched COPY). Effects: the game rewrites its logs in ~/Documents/Paradox Interactive/Hearts of Iron IV/logs (backed up first);
+it uses your active playset; Steam must be open. Single player only (changing synchronised state breaks multiplayer checksums).
+To proceed:  ./hoi4nf run --yes [-- game arguments, e.g. -continuelastsave]
+EOT
+    exit 1
+  fi
+  pgrep -x hoi4 >/dev/null && die "a hoi4 process is already running"
+  mirror_check || die "the mirror is incomplete: run ./hoi4nf build"
+  local logs="$HOME/Documents/Paradox Interactive/Hearts of Iron IV/logs"
+  if [ -d "$logs" ]; then local dst="$B/logs_backup/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$dst"; cp -R "$logs/." "$dst/" && echo "logs backed up to $dst"; fi
+  shift || true; [ "${1:-}" = "--" ] && shift
+  : > "$MKDIR/modkit.log"
+  cd "$ROOT" && exec arch -x86_64 "$APPEXE" "$@"
+}
+
+cmd_inject() {   # compile a snippet and let the RUNNING game load it (no restart): ./hoi4nf inject file.cc
+  local src="${1:-}"; [ -f "$src" ] || die "usage: ./hoi4nf inject <snippet.cc>   (see plugins/missile-system/src/nf_inject.h and tools/inject/)"
+  pgrep -x hoi4 >/dev/null || die "the game is not running"
+  local d=/private/tmp/nf_inject; mkdir -p "$d"; local out="$d/inj_$(date +%s).dylib" log="$MKDIR/modkit.log"
+  clang++ -arch x86_64 -std=c++17 -O1 -Wall -dynamiclib -undefined dynamic_lookup -I "$NF/core/include" -I "$NF/plugins/missile-system/src" -o "$out" "$src" || die "snippet does not compile"
+  local before; before=$(wc -l < "$log" | tr -d ' '); echo "$out" > "$d/go"
+  local i=0; while [ $i -lt 40 ]; do sleep 0.5; i=$((i+1)); tail -n +$((before+1)) "$log" | grep -q "INJ done\|INJ dlopen failed\|INJ no nf_inject_main" && break; done
+  tail -n +$((before+1)) "$log" | grep "INJ" | sed 's/^\[[0-9:]*\] //'
+}
+
+cmd_status() {
+  echo "game      : $EXE"; [ -f "$EXE" ] && echo "  sha256  : $(shasum -a 256 "$EXE" | cut -d' ' -f1)"
+  echo "index     : $INDEX $([ -f "$INDEX" ] && echo ok || echo MISSING)"
+  python3 "$TOOL" list
+  if [ -f "$APPEXE" ]; then echo "build     : present, hooks in the manifest: $(grep -c '^hook' "$MKDIR/modkit.manifest")"
+    echo "plugins   : $(ls "$MKDIR/plugins" 2>/dev/null | wc -l | tr -d ' ') installed"
+    [ -f "$MKDIR/modkit.log" ] && grep -E "plugin .*: (ACTIVE|inactive)" "$MKDIR/modkit.log" | tail -5
+  else echo "build     : absent (./hoi4nf build)"; fi
+}
+
+cmd_test() {
+  clang -Wall -o "$B/test_playset" "$NF/core/tests/test_playset.c" 2>/dev/null || { mkdir -p "$B"; clang -Wall -o "$B/test_playset" "$NF/core/tests/test_playset.c" || die "test compile failed"; }
+  "$B/test_playset" || die "playset tests failed"
+  clang -arch x86_64 -dynamiclib -O2 -Wall -o "$B/loader_check.dylib" "$NF/core/src/loader.c" || die "loader does not compile"
+  python3 "$TOOL" check || die "plugin check failed"
+  echo "all offline tests passed"
+}
+
+cmd_new_plugin() {
+  local id="${1:-}"; [[ "$id" =~ ^[a-z][a-z0-9-]{1,40}$ ]] || die "usage: ./hoi4nf new-plugin <id>  (lowercase letters, digits, '-')"
+  local d="$NF/plugins/$id"; [ -e "$d" ] && die "$d already exists"
+  local idu="${id//-/_}"
+  mkdir -p "$d/src"
+  sed -e "s/__IDFILE__/$idu/g" -e "s/__ID__/$id/g" "$NF/core/templates/plugin.json.txt" > "$d/plugin.json"
+  sed -e "s/__IDU__/$idu/g" -e "s/__ID__/$id/g" "$NF/core/templates/plugin_src.cc.txt" > "$d/src/$idu.cc"
+  printf '# hook name <TAB> function address (unslid, Ghidra); one line per function this plugin replaces\n' > "$d/hooks.tsv"
+  sed "s/__ID__/$id/g" "$NF/core/templates/plugin_readme.md.txt" > "$d/README.md"
+  echo "created plugins/$id (edit plugin.json, src/, hooks.tsv); then ./hoi4nf check && ./hoi4nf build && ./hoi4nf install"
+}
+
+cmd_clean() { rm -rf "$B"; echo "build removed (the game and your saves were not touched)"; }
+
+case "${1:-}" in
+  setup) shift; cmd_setup "$@";;
+  check) python3 "$TOOL" check;;
+  list) python3 "$TOOL" list;;
+  build) shift; cmd_build "$@";;
+  install) shift; cmd_install "$@";;
+  inject) shift; cmd_inject "$@";;
+  run) shift; cmd_run "$@";;
+  status) shift; cmd_status "$@";;
+  test) shift; cmd_test "$@";;
+  new-plugin) shift; cmd_new_plugin "$@";;
+  clean) shift; cmd_clean "$@";;
+  *) sed -n '2,3p' "$0"; exit 1;;
+esac

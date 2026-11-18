@@ -1,0 +1,4 @@
+# hook name <TAB> function address (unslid, Ghidra); one line per function this plugin replaces
+pc_done	0x10137e400
+pc_pass	0x10137e500
+pc_win_update	0x101ea0540

@@ -1,0 +1,11 @@
+# Damage of a ship missile strike: levels of building damage from the salvo size, times the result (limited 1, success 2, critical 3).
+# The native layer sets the global flag mk_salvo_missiles (value = missiles committed to the raid) at launch. Without it (no native layer) the damage is the minimum.
+mk_salvo_damage_calc = {
+	set_temp_variable = { mk_dmg = 1 }
+	if = { limit = { has_global_flag = { flag = mk_salvo_missiles value > 24 } } set_temp_variable = { mk_dmg = 2 } }
+	if = { limit = { has_global_flag = { flag = mk_salvo_missiles value > 49 } } set_temp_variable = { mk_dmg = 3 } }
+	if = { limit = { has_global_flag = { flag = mk_salvo_missiles value > 99 } } set_temp_variable = { mk_dmg = 5 } }
+	if = { limit = { has_global_flag = { flag = mk_salvo_missiles value > 199 } } set_temp_variable = { mk_dmg = 8 } }
+	if = { limit = { has_global_flag = { flag = mk_salvo_missiles value > 399 } } set_temp_variable = { mk_dmg = 12 } }
+	multiply_temp_variable = { mk_dmg = mk_level_mult }
+}
