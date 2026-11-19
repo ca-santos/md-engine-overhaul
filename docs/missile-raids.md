@@ -9,8 +9,8 @@ The game treats a raid unit as ONE air wing, and `unit_requirements.equipment` i
 
 ## 2. What the user sees (Confirmed unless noted)
 1. F9 (Military Raids), click a target: the setup window "Plan Raid" shows the **salvo panel** instead of the unit and origin lists, for every raid whose `starting_point` includes `submarine` (every ship launcher base).
-   - Header `Salvo: <selected> / <required>`; rows for the missile variants that match the raid's equipment requirement (name and stock), with `-`, `+`, `+10`, `Max`; up to 5 variants.
-   - The ships of the region that holds most missiles (up to 4 rows, click = switch on/off; extra ships stay on); `Auto` fills the requirement; `Confirm` continues to the game's own instance window (success chance, Create).
+   - Header `Salvo: <selected> / <required>`; up to 5 missile rows (name, stock) with `-`, `+`, `+10`, `Max`. Hovering one of the row buttons shows a tooltip with type (guided / hypersonic / ballistic), generation (number in the archetype key `<family>_equipment_<N>`), range, speed, agility, reliability, naval strike, targetting, air bombing, ground attack, cost, stock and selection (Inferred: written 2026-11-18, the tooltip text was not seen in a screenshot).
+   - ALL ships of the region that holds most missiles, 4 rows at a time; `^`/`v` scroll the list (the label shows `Ships 1-4 of N`); click = switch on/off; hover = ship tooltip with its missiles. `Auto` fills the requirement; `Confirm` continues to the game's own instance window.
    - With no missiles in reach the panel stays and says `No missiles available` (before, the old wing list came back).
 2. Creating the raid takes the selected missiles out of the switched-on ships (reservation). Canceling before launch returns them (Not tested). Launch consumes nothing more.
 3. The success chance includes the salvo: the "unit air defence" term (about -19% for a missile wing) becomes neutral at the required amount and rises to half of its bonus at twice the amount. Seen: 58% with 50 missiles, 65% with 100 (capped by the critical-failure rule).
@@ -49,10 +49,13 @@ Key facts (Confirmed):
 
 ## 5. Limits and open points
 - Range: the pool is "ships of one strategic region", not a per-ship range test; the nominal ship decides reachability.
-- Panel: 5 variants, 4 ships, no scrolling. The tooltip names the salvo term "unit Air Defense".
+- Panel: 5 variants, ships scroll with two buttons (no mouse wheel). Tooltips come from the hook `loc_lookup` (`FUN_10281c840`, the localisation formatter): GUI keys `MK_TIP_RT<i>` / `MK_TIP_RS<j>` are answered with generated text. Stat slots of a variant (`variant+0x108+8*i`, x1e5): 43 range, 46 agility, 47 air bombing, 49 naval strike attack, 50 naval strike targetting, 51 ground attack, 59 speed, 62 reliability, 74 build cost (Confirmed by matching the dump with `MD_guided_missiles.txt`). The tooltip names the salvo term "unit Air Defense".
 - The success term is only replaced for raids planned in the panel (key = raid type + target words).
 - Not tested: refund on cancel, ship destroyed before launch, the 17 new raids, flag-with-value script syntax (`has_global_flag = { flag = X value > N }`), submarines.
 - A raid created while the same target already has a raid is rejected by the game ("Already has a raid against this target").
 
 ## 6. How to test
 `./hoi4nf inject tools/inject/autoraid.cc` creates a raid with the type and target currently selected in the raid manager (open the raid window once on a target first). Unpause with the driver (`key 49` space), speed `key 24 =`. The Launch button was clicked with the driver (`click x y`). See `lessons-learned.md` and the skill `hoi4nf-test-in-game`.
+
+
+Note 2026-11-18: a richer layout (family/class icons, Clear button, 6 ship rows, wider window) was built and rejected by the owner for alignment; the code still supports icons (`mk_rt<i>_ic_<family>`, `mk_rs<j>_ic_<class>`), `mk_rt<i>_clr` and any `NS` when the GUI file has those elements. A layout editor is planned.

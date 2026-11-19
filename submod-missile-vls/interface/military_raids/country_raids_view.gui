@@ -135,18 +135,19 @@ guiTypes = {
 			name = "mk_rt0_m"
 			quadTextureSprite = "GFX_mini_tooltip"
 			position = { x = 18 y = 96 }
-			size = { x = 30 y = 18 }
+			size = { x = 26 y = 18 }
 			font = "hoi_16mbs"
 			text = "-"
+			tooltip = "MK_TIP_RT0"
 			clicksound = click_default
 		}
 		instantTextboxType = {
 			name = "mk_rt0_q"
-			position = { x = 50 y = 97 }
+			position = { x = 46 y = 97 }
 			font = "hoi_16mbs"
 			borderSize = { x = 0 y = 0 }
 			text = ""
-			maxWidth = 46
+			maxWidth = 34
 			maxHeight = 16
 			format = center
 			fixedsize = yes
@@ -154,28 +155,41 @@ guiTypes = {
 		buttonType = {
 			name = "mk_rt0_p"
 			quadTextureSprite = "GFX_mini_tooltip"
-			position = { x = 98 y = 96 }
-			size = { x = 30 y = 18 }
+			position = { x = 82 y = 96 }
+			size = { x = 26 y = 18 }
 			font = "hoi_16mbs"
 			text = "+"
+			tooltip = "MK_TIP_RT0"
 			clicksound = click_default
 		}
 		buttonType = {
 			name = "mk_rt0_p10"
 			quadTextureSprite = "GFX_mini_tooltip"
-			position = { x = 132 y = 96 }
-			size = { x = 44 y = 18 }
+			position = { x = 110 y = 96 }
+			size = { x = 36 y = 18 }
 			font = "hoi_16mbs"
 			text = "+10"
+			tooltip = "MK_TIP_RT0"
 			clicksound = click_default
 		}
 		buttonType = {
 			name = "mk_rt0_max"
 			quadTextureSprite = "GFX_mini_tooltip"
-			position = { x = 180 y = 96 }
-			size = { x = 42 y = 18 }
+			position = { x = 150 y = 96 }
+			size = { x = 34 y = 18 }
 			font = "hoi_16mbs"
 			text = "Max"
+			tooltip = "MK_TIP_RT0"
+			clicksound = click_default
+		}
+		buttonType = {
+			name = "mk_rt0_clr"
+			quadTextureSprite = "GFX_mini_tooltip"
+			position = { x = 188 y = 96 }
+			size = { x = 34 y = 18 }
+			font = "hoi_16mbs"
+			text = "Clr"
+			tooltip = "MK_TIP_RT0"
 			clicksound = click_default
 		}
 		instantTextboxType = {
@@ -193,18 +207,19 @@ guiTypes = {
 			name = "mk_rt1_m"
 			quadTextureSprite = "GFX_mini_tooltip"
 			position = { x = 18 y = 132 }
-			size = { x = 30 y = 18 }
+			size = { x = 26 y = 18 }
 			font = "hoi_16mbs"
 			text = "-"
+			tooltip = "MK_TIP_RT1"
 			clicksound = click_default
 		}
 		instantTextboxType = {
 			name = "mk_rt1_q"
-			position = { x = 50 y = 133 }
+			position = { x = 46 y = 133 }
 			font = "hoi_16mbs"
 			borderSize = { x = 0 y = 0 }
 			text = ""
-			maxWidth = 46
+			maxWidth = 34
 			maxHeight = 16
 			format = center
 			fixedsize = yes
@@ -212,28 +227,41 @@ guiTypes = {
 		buttonType = {
 			name = "mk_rt1_p"
 			quadTextureSprite = "GFX_mini_tooltip"
-			position = { x = 98 y = 132 }
-			size = { x = 30 y = 18 }
+			position = { x = 82 y = 132 }
+			size = { x = 26 y = 18 }
 			font = "hoi_16mbs"
 			text = "+"
+			tooltip = "MK_TIP_RT1"
 			clicksound = click_default
 		}
 		buttonType = {
 			name = "mk_rt1_p10"
 			quadTextureSprite = "GFX_mini_tooltip"
-			position = { x = 132 y = 132 }
-			size = { x = 44 y = 18 }
+			position = { x = 110 y = 132 }
+			size = { x = 36 y = 18 }
 			font = "hoi_16mbs"
 			text = "+10"
+			tooltip = "MK_TIP_RT1"
 			clicksound = click_default
 		}
 		buttonType = {
 			name = "mk_rt1_max"
 			quadTextureSprite = "GFX_mini_tooltip"
-			position = { x = 180 y = 132 }
-			size = { x = 42 y = 18 }
+			position = { x = 150 y = 132 }
+			size = { x = 34 y = 18 }
 			font = "hoi_16mbs"
 			text = "Max"
+			tooltip = "MK_TIP_RT1"
+			clicksound = click_default
+		}
+		buttonType = {
+			name = "mk_rt1_clr"
+			quadTextureSprite = "GFX_mini_tooltip"
+			position = { x = 188 y = 132 }
+			size = { x = 34 y = 18 }
+			font = "hoi_16mbs"
+			text = "Clr"
+			tooltip = "MK_TIP_RT1"
 			clicksound = click_default
 		}
 		instantTextboxType = {
@@ -251,18 +279,19 @@ guiTypes = {
 			name = "mk_rt2_m"
 			quadTextureSprite = "GFX_mini_tooltip"
 			position = { x = 18 y = 168 }
-			size = { x = 30 y = 18 }
+			size = { x = 26 y = 18 }
 			font = "hoi_16mbs"
 			text = "-"
+			tooltip = "MK_TIP_RT2"
 			clicksound = click_default
 		}
 		instantTextboxType = {
 			name = "mk_rt2_q"
-			position = { x = 50 y = 169 }
+			position = { x = 46 y = 169 }
 			font = "hoi_16mbs"
 			borderSize = { x = 0 y = 0 }
 			text = ""
-			maxWidth = 46
+			maxWidth = 34
 			maxHeight = 16
 			format = center
 			fixedsize = yes
@@ -270,28 +299,41 @@ guiTypes = {
 		buttonType = {
 			name = "mk_rt2_p"
 			quadTextureSprite = "GFX_mini_tooltip"
-			position = { x = 98 y = 168 }
-			size = { x = 30 y = 18 }
+			position = { x = 82 y = 168 }
+			size = { x = 26 y = 18 }
 			font = "hoi_16mbs"
 			text = "+"
+			tooltip = "MK_TIP_RT2"
 			clicksound = click_default
 		}
 		buttonType = {
 			name = "mk_rt2_p10"
 			quadTextureSprite = "GFX_mini_tooltip"
-			position = { x = 132 y = 168 }
-			size = { x = 44 y = 18 }
+			position = { x = 110 y = 168 }
+			size = { x = 36 y = 18 }
 			font = "hoi_16mbs"
 			text = "+10"
+			tooltip = "MK_TIP_RT2"
 			clicksound = click_default
 		}
 		buttonType = {
 			name = "mk_rt2_max"
 			quadTextureSprite = "GFX_mini_tooltip"
-			position = { x = 180 y = 168 }
-			size = { x = 42 y = 18 }
+			position = { x = 150 y = 168 }
+			size = { x = 34 y = 18 }
 			font = "hoi_16mbs"
 			text = "Max"
+			tooltip = "MK_TIP_RT2"
+			clicksound = click_default
+		}
+		buttonType = {
+			name = "mk_rt2_clr"
+			quadTextureSprite = "GFX_mini_tooltip"
+			position = { x = 188 y = 168 }
+			size = { x = 34 y = 18 }
+			font = "hoi_16mbs"
+			text = "Clr"
+			tooltip = "MK_TIP_RT2"
 			clicksound = click_default
 		}
 		instantTextboxType = {
@@ -309,18 +351,19 @@ guiTypes = {
 			name = "mk_rt3_m"
 			quadTextureSprite = "GFX_mini_tooltip"
 			position = { x = 18 y = 204 }
-			size = { x = 30 y = 18 }
+			size = { x = 26 y = 18 }
 			font = "hoi_16mbs"
 			text = "-"
+			tooltip = "MK_TIP_RT3"
 			clicksound = click_default
 		}
 		instantTextboxType = {
 			name = "mk_rt3_q"
-			position = { x = 50 y = 205 }
+			position = { x = 46 y = 205 }
 			font = "hoi_16mbs"
 			borderSize = { x = 0 y = 0 }
 			text = ""
-			maxWidth = 46
+			maxWidth = 34
 			maxHeight = 16
 			format = center
 			fixedsize = yes
@@ -328,28 +371,41 @@ guiTypes = {
 		buttonType = {
 			name = "mk_rt3_p"
 			quadTextureSprite = "GFX_mini_tooltip"
-			position = { x = 98 y = 204 }
-			size = { x = 30 y = 18 }
+			position = { x = 82 y = 204 }
+			size = { x = 26 y = 18 }
 			font = "hoi_16mbs"
 			text = "+"
+			tooltip = "MK_TIP_RT3"
 			clicksound = click_default
 		}
 		buttonType = {
 			name = "mk_rt3_p10"
 			quadTextureSprite = "GFX_mini_tooltip"
-			position = { x = 132 y = 204 }
-			size = { x = 44 y = 18 }
+			position = { x = 110 y = 204 }
+			size = { x = 36 y = 18 }
 			font = "hoi_16mbs"
 			text = "+10"
+			tooltip = "MK_TIP_RT3"
 			clicksound = click_default
 		}
 		buttonType = {
 			name = "mk_rt3_max"
 			quadTextureSprite = "GFX_mini_tooltip"
-			position = { x = 180 y = 204 }
-			size = { x = 42 y = 18 }
+			position = { x = 150 y = 204 }
+			size = { x = 34 y = 18 }
 			font = "hoi_16mbs"
 			text = "Max"
+			tooltip = "MK_TIP_RT3"
+			clicksound = click_default
+		}
+		buttonType = {
+			name = "mk_rt3_clr"
+			quadTextureSprite = "GFX_mini_tooltip"
+			position = { x = 188 y = 204 }
+			size = { x = 34 y = 18 }
+			font = "hoi_16mbs"
+			text = "Clr"
+			tooltip = "MK_TIP_RT3"
 			clicksound = click_default
 		}
 		instantTextboxType = {
@@ -367,18 +423,19 @@ guiTypes = {
 			name = "mk_rt4_m"
 			quadTextureSprite = "GFX_mini_tooltip"
 			position = { x = 18 y = 240 }
-			size = { x = 30 y = 18 }
+			size = { x = 26 y = 18 }
 			font = "hoi_16mbs"
 			text = "-"
+			tooltip = "MK_TIP_RT4"
 			clicksound = click_default
 		}
 		instantTextboxType = {
 			name = "mk_rt4_q"
-			position = { x = 50 y = 241 }
+			position = { x = 46 y = 241 }
 			font = "hoi_16mbs"
 			borderSize = { x = 0 y = 0 }
 			text = ""
-			maxWidth = 46
+			maxWidth = 34
 			maxHeight = 16
 			format = center
 			fixedsize = yes
@@ -386,28 +443,41 @@ guiTypes = {
 		buttonType = {
 			name = "mk_rt4_p"
 			quadTextureSprite = "GFX_mini_tooltip"
-			position = { x = 98 y = 240 }
-			size = { x = 30 y = 18 }
+			position = { x = 82 y = 240 }
+			size = { x = 26 y = 18 }
 			font = "hoi_16mbs"
 			text = "+"
+			tooltip = "MK_TIP_RT4"
 			clicksound = click_default
 		}
 		buttonType = {
 			name = "mk_rt4_p10"
 			quadTextureSprite = "GFX_mini_tooltip"
-			position = { x = 132 y = 240 }
-			size = { x = 44 y = 18 }
+			position = { x = 110 y = 240 }
+			size = { x = 36 y = 18 }
 			font = "hoi_16mbs"
 			text = "+10"
+			tooltip = "MK_TIP_RT4"
 			clicksound = click_default
 		}
 		buttonType = {
 			name = "mk_rt4_max"
 			quadTextureSprite = "GFX_mini_tooltip"
-			position = { x = 180 y = 240 }
-			size = { x = 42 y = 18 }
+			position = { x = 150 y = 240 }
+			size = { x = 34 y = 18 }
 			font = "hoi_16mbs"
 			text = "Max"
+			tooltip = "MK_TIP_RT4"
+			clicksound = click_default
+		}
+		buttonType = {
+			name = "mk_rt4_clr"
+			quadTextureSprite = "GFX_mini_tooltip"
+			position = { x = 188 y = 240 }
+			size = { x = 34 y = 18 }
+			font = "hoi_16mbs"
+			text = "Clr"
+			tooltip = "MK_TIP_RT4"
 			clicksound = click_default
 		}
 		instantTextboxType = {
@@ -416,7 +486,7 @@ guiTypes = {
 			font = "hoi_16mbs"
 			borderSize = { x = 0 y = 0 }
 			text = ""
-			maxWidth = 204
+			maxWidth = 140
 			maxHeight = 18
 			format = left
 			fixedsize = yes
@@ -436,6 +506,7 @@ guiTypes = {
 			position = { x = 18 y = 284 }
 			size = { x = 204 y = 22 }
 			font = "hoi_16mbs"
+			tooltip = "MK_TIP_RS0"
 			clicksound = click_default
 		}
 		instantTextboxType = {
@@ -464,6 +535,7 @@ guiTypes = {
 			position = { x = 18 y = 310 }
 			size = { x = 204 y = 22 }
 			font = "hoi_16mbs"
+			tooltip = "MK_TIP_RS1"
 			clicksound = click_default
 		}
 		instantTextboxType = {
@@ -492,6 +564,7 @@ guiTypes = {
 			position = { x = 18 y = 336 }
 			size = { x = 204 y = 22 }
 			font = "hoi_16mbs"
+			tooltip = "MK_TIP_RS2"
 			clicksound = click_default
 		}
 		instantTextboxType = {
@@ -520,6 +593,7 @@ guiTypes = {
 			position = { x = 18 y = 362 }
 			size = { x = 204 y = 22 }
 			font = "hoi_16mbs"
+			tooltip = "MK_TIP_RS3"
 			clicksound = click_default
 		}
 		instantTextboxType = {
@@ -543,6 +617,24 @@ guiTypes = {
 			maxHeight = 16
 			format = left
 			fixedsize = yes
+		}
+		buttonType = {
+			name = "mk_rp_up"
+			quadTextureSprite = "GFX_mini_tooltip"
+			position = { x = 160 y = 260 }
+			size = { x = 30 y = 18 }
+			font = "hoi_16mbs"
+			text = "^"
+			clicksound = click_default
+		}
+		buttonType = {
+			name = "mk_rp_dn"
+			quadTextureSprite = "GFX_mini_tooltip"
+			position = { x = 194 y = 260 }
+			size = { x = 30 y = 18 }
+			font = "hoi_16mbs"
+			text = "v"
+			clicksound = click_default
 		}
 		buttonType = {
 			name = "mk_rp_auto"
