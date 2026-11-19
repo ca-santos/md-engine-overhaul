@@ -13,16 +13,19 @@
 #include <cstring>
 #include <cstdlib>
 #include <vector>
+#include <mutex>
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
 extern "C" {
 #include "modkit.h"
 }
 #include "mk_sdk.h"
+static std::recursive_mutex g_combat_mx;
 static bool rd(uintptr_t a, void *b, size_t n) { mach_vm_size_t g = 0; return mach_vm_read_overwrite(mach_task_self(), a, n, (mach_vm_address_t)b, &g) == KERN_SUCCESS && g == n; }
 static std::map<std::string, long> calls; static std::set<std::string> seen; static long total = 0, budget = 3000;
 static void maybe_dump(uintptr_t self);
 static void note(const char *name, uintptr_t self, uintptr_t b, uintptr_t c) {
+    std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
     calls[name]++; total++; maybe_dump(self);
     int64_t lg = 0, hg = 0, hap = 0, tor = 0, sub = 0; uintptr_t design = 0; uint8_t vt[8];
     rd(self + 0x248, &lg, 8); rd(self + 0x258, &hg, 8); rd(self + 0x260, &hap, 8); rd(self + 0x268, &tor, 8); rd(self + 0x270, &sub, 8); rd(self + 0x130, &design, 8);
@@ -191,17 +194,21 @@ static std::map<uintptr_t, SideRules> g_rules; static int p15_budget = 600;
 static bool rules_enabled() { static const bool off = getenv("MK_MISSILE_RULES") && !strcmp(getenv("MK_MISSILE_RULES"), "off"); return !off; }
 static double buff_factor() { static double k = getenv("MK_MISSILE_BUFF") ? atof(getenv("MK_MISSILE_BUFF")) : 3.0; return k; }
 static void restore_side(uintptr_t side, const char *why) {
+    std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
     auto it = g_rules.find(side); if (it == g_rules.end()) return;
     for (auto &sv : it->second.saved) { if (ptr_like(sv.ship)) { int64_t t; if (rd(sv.ship + 0x1d0, &t, 8)) { *(int64_t *)(sv.ship + 0x1d0) = sv.lg; *(int64_t *)(sv.ship + 0x1e0) = sv.hg; } } }
     if (p15_budget-- > 0) mk_log("P15 restore side %p (%s): %zu ships", (void *)side, why, it->second.saved.size());
     it->second.saved.clear(); it->second.applied = false;
 }
 static void sweep_stale(uintptr_t except) {
+    std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
     auto now = std::chrono::steady_clock::now();
     for (auto &kv : g_rules) if (kv.first != except && kv.second.applied && std::chrono::duration_cast<std::chrono::seconds>(now - kv.second.last).count() > 8) restore_side(kv.first, "stale");
 }
 static void apply_rules(uintptr_t self) {
-    if (!rules_enabled()) return; uintptr_t sl = mk_slide(); SideRules &R = g_rules[self]; R.last = std::chrono::steady_clock::now();
+    if (!rules_enabled()) return; uintptr_t sl = mk_slide();
+    std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
+    SideRules &R = g_rules[self]; R.last = std::chrono::steady_clock::now();
     uint64_t gd = 0; int gn = 0; rd(self + 0xe0, &gd, 8); rd(self + 0xec, &gn, 4); double K = buff_factor();
     for (int g = 0; g < gn && g < 8 && ptr_like(gd); g++) {
         uint64_t grp = 0; if (!rd(gd + 8 * (uint64_t)g, &grp, 8) || !ptr_like(grp)) continue;
@@ -233,6 +240,7 @@ static void apply_rules(uintptr_t self) {
 struct SavedVar { uintptr_t obj; int64_t v[4]; };
 static std::map<uintptr_t, std::vector<SavedVar>> g_vars; static int p16_budget = 200;
 static void probe_variants(uintptr_t self) {
+    std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
     uintptr_t sl = mk_slide(); static const int offs[4] = {0x1d0, 0x1e0, 0x1f0, 0x1f8}; const uint64_t VT_VARIANT = 0x10357de88ULL + sl;
     bool exp = getenv("MK_EXPERIMENT") && !strcmp(getenv("MK_EXPERIMENT"), "variant10") && g_rules.count(self) && !g_rules[self].saved.empty();
     uint64_t gd = 0; int gn = 0; rd(self + 0xe0, &gd, 8); rd(self + 0xec, &gn, 4); std::set<uintptr_t> done; std::set<uint64_t> tried; int logged = 0, members_scanned = 0;
@@ -256,12 +264,14 @@ static void probe_variants(uintptr_t self) {
     mk_log("P16 side %p scanned %d members, %zu variants%s", (void *)self, members_scanned, done.size(), exp ? " (experiment x10 applied)" : "");
 }
 static void restore_variants(uintptr_t self) {
+    std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
     auto it = g_vars.find(self); if (it == g_vars.end()) return; static const int offs[4] = {0x1d0, 0x1e0, 0x1f0, 0x1f8};
     for (auto &sv : it->second) if (ptr_like(sv.obj)) for (int i = 0; i < 4; i++) *(int64_t *)(sv.obj + offs[i]) = sv.v[i];
     if (p16_budget-- > 0) mk_log("P16 restored %zu variants for side %p", it->second.size(), (void *)self); g_vars.erase(it);
 }
 static int p15_reset_logs = 0;
 static void reapply(uintptr_t side, const char *where) {
+    std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
     auto it = g_rules.find(side); if (it == g_rules.end() || !it->second.applied) return; it->second.last = std::chrono::steady_clock::now();
     for (auto &sv : it->second.saved) { if (!ptr_like(sv.ship)) continue; int64_t cl = 0, ch = 0; if (!rd(sv.ship + 0x1d0, &cl, 8) || !rd(sv.ship + 0x1e0, &ch, 8)) continue;
         if (cl != sv.nlg || ch != sv.nhg) { if (p15_reset_logs++ < 60) mk_log("P15 reset seen at %s: ship %p lg %.2f (want %.2f) hg %.2f (want %.2f)", where, (void *)sv.ship, cl / 100000.0, sv.nlg / 100000.0, ch / 100000.0, sv.nhg / 100000.0);
@@ -279,12 +289,14 @@ static std::map<uintptr_t, std::chrono::steady_clock::time_point> g_seen17; stat
 static double eff_factor(const VarState &v) { if (v.f_by_side.empty()) return 1.0; double s = 0; for (auto &kv : v.f_by_side) s += kv.second; return s / v.f_by_side.size(); }
 static void write_variant(uintptr_t var, const VarState &v) { double f = eff_factor(v); *(int64_t *)(var + 0x1d0) = (int64_t)(v.orig_lg * f); *(int64_t *)(var + 0x1e0) = (int64_t)(v.orig_hg * f); }
 static void reapply_variants(uintptr_t side) {
+    std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
     auto it = g_side_vars.find(side); if (it == g_side_vars.end()) return; g_seen17[side] = std::chrono::steady_clock::now();
     for (uintptr_t var : it->second) { auto vs = g_var_state.find(var); if (vs == g_var_state.end() || !ptr_like(var)) continue; int64_t cl = 0, ch = 0; if (!rd(var + 0x1d0, &cl, 8) || !rd(var + 0x1e0, &ch, 8)) continue;
         double f = eff_factor(vs->second); int64_t wl = (int64_t)(vs->second.orig_lg * f), wh = (int64_t)(vs->second.orig_hg * f);
         if (cl != wl || ch != wh) { if (p17_budget-- > 0) mk_log("P17 variant %p value changed by the game (lg %.2f hg %.2f), re-applying (lg %.2f hg %.2f)", (void *)var, cl / 1e5, ch / 1e5, wl / 1e5, wh / 1e5); write_variant(var, vs->second); } }
 }
 static void restore_variants17(uintptr_t side, const char *why) {
+    std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
     auto it = g_side_vars.find(side); if (it == g_side_vars.end()) return;
     for (uintptr_t var : it->second) { auto vs = g_var_state.find(var); if (vs == g_var_state.end()) continue; vs->second.f_by_side.erase(side);
         if (vs->second.f_by_side.empty()) { if (ptr_like(var)) { *(int64_t *)(var + 0x1d0) = vs->second.orig_lg; *(int64_t *)(var + 0x1e0) = vs->second.orig_hg; } if (p17_budget-- > 0) mk_log("P17 variant %p restored (%s): lg %.2f hg %.2f", (void *)var, why, vs->second.orig_lg / 1e5, vs->second.orig_hg / 1e5); g_var_state.erase(vs); }
@@ -292,12 +304,15 @@ static void restore_variants17(uintptr_t side, const char *why) {
     g_side_vars.erase(it); g_consumed17.erase(side);
 }
 static void sweep_stale17(uintptr_t except) {
+    std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
     auto now = std::chrono::steady_clock::now(); std::vector<uintptr_t> stale;
     for (auto &kv : g_seen17) if (kv.first != except && std::chrono::duration_cast<std::chrono::seconds>(now - kv.second).count() > 8) stale.push_back(kv.first);
     for (uintptr_t sd : stale) { restore_variants17(sd, "stale"); g_seen17.erase(sd); }
 }
 static void apply_missile_rules(uintptr_t self) {
-    if (!rules_enabled()) return; uintptr_t sl = mk_slide(); const uint64_t VT_VARIANT = 0x10357de88ULL + sl; double K = buff_factor(); g_seen17[self] = std::chrono::steady_clock::now();
+    if (!rules_enabled()) return; uintptr_t sl = mk_slide(); const uint64_t VT_VARIANT = 0x10357de88ULL + sl; double K = buff_factor();
+    std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
+    g_seen17[self] = std::chrono::steady_clock::now();
     uint64_t gd = 0; int gn = 0; rd(self + 0xe0, &gd, 8); rd(self + 0xec, &gn, 4);
     struct G { int cnt = 0; double w = 0; int nmiss = 0, nlauncher = 0; }; std::map<uintptr_t, G> by_var;
     for (int g = 0; g < gn && g < 8 && ptr_like(gd); g++) {
@@ -404,7 +419,9 @@ static void side_comp(uintptr_t side, double *s_sub, double *s_surf) {
 }
 typedef void (*disengage_fn20)(uintptr_t, char);
 static void assess18(uintptr_t self, uintptr_t other, long round) {
-    if (!rules_enabled()) return; uintptr_t sl = mk_slide(); const uint64_t VT_VARIANT = 0x10357de88ULL + sl; g_seen17[self] = std::chrono::steady_clock::now();
+    if (!rules_enabled()) return;
+    std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
+    uintptr_t sl = mk_slide(); const uint64_t VT_VARIANT = 0x10357de88ULL + sl; g_seen17[self] = std::chrono::steady_clock::now();
     Side18 &S = g_side18[self]; if (S.disengaged) return;
     if (!S.init) { S.init = true; S.rng.seed((unsigned)(self ^ 0x9e3779b9u) + (unsigned)std::chrono::steady_clock::now().time_since_epoch().count()); int64_t a = 0, b = 0; rd(self + 0x170, &a, 8); if (ptr_like(other)) rd(other + 0x170, &b, 8); S.our_init = a / 1e5; S.en_init = b / 1e5; }
     const double BETA = envd("MK_BETA", 1.0), REF = envd("MK_REF_STRIKE", 12.0); const int MAXS = (int)envd("MK_MAX_SALVO", 4);
@@ -481,7 +498,10 @@ static void assess18(uintptr_t self, uintptr_t other, long round) {
 // ---- P21 probe (items B, F of plans/surface-vls-plan.md): air threat and anti-air facts at the start of a naval combat; read-only except the optional MK_AA_TEST multiplier.
 typedef long (*aa_fn21)(long ship, uintptr_t ctx); typedef char (*iscar_fn21)(long ship);
 static std::map<uintptr_t, int> g_par; static long g_pcnt = 0; static int g_cur_par = 0;   // paired design for MK_AA_TEST_ENEMY: combats alternate between parity 0 (normal) and 1 (enemy AA multiplied)
-static int par_of(uintptr_t side) { auto it = g_par.find(side); if (it == g_par.end()) { int p = (int)((g_pcnt++ / 2) % 2); if (g_par.size() > 4000) g_par.clear(); g_par[side] = p; return p; } return it->second; }
+static int par_of(uintptr_t side) {
+    std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
+    auto it = g_par.find(side); if (it == g_par.end()) { int p = (int)((g_pcnt++ / 2) % 2); if (g_par.size() > 4000) g_par.clear(); g_par[side] = p; return p; } return it->second;
+}
 static int p21_budget = 60; static long g_aa_calls = 0; static double g_aa_test = 0, g_aa_test_enemy = 0; static std::map<uint64_t, bool> g_own_cache; static int p24_budget = 400;
 static void side_air21(uintptr_t side, const char *tag, int *planes_out) {
     uint64_t gd = 0; int gn = 0; rd(side + 0xe0, &gd, 8); rd(side + 0xec, &gn, 4); int groups = 0, wings = 0, alive = 0, maxp = 0, cas = 0;
@@ -520,7 +540,10 @@ static void series24(uintptr_t self, uintptr_t other, long round) {
     mk_log("P24 combat %p parity %d round %ld: planes alive %d/%d casualties %d | opponent: %d ships, AA sum %.1f, side pool %.2f", (void *)self, par_of(self), round, alive, mx, cas, ne, aa, pool / 1e5);
 }
 extern "C" { MK_ORIG(aa_get, long, (long, uintptr_t));
-    MK_HOOK(aa_get, long, (long ship, uintptr_t ctx)) { long r = mkhook_orig_aa_get(ship, ctx); g_aa_calls++;
+    MK_HOOK(aa_get, long, (long ship, uintptr_t ctx)) {
+        long r = mkhook_orig_aa_get(ship, ctx);
+        std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
+        g_aa_calls++;
         if ((g_aa_test > 0 || g_aa_test_enemy > 0) && !side_rounds.empty()) {
             auto it = g_own_cache.find((uint64_t)ship); bool own; if (it == g_own_cache.end()) { own = owned_by_player((uint64_t)ship); if (g_own_cache.size() > 20000) g_own_cache.clear(); g_own_cache[(uint64_t)ship] = own; } else own = it->second;
             if (own) { uint32_t f = 0; rd((uintptr_t)ship + 0x5f4, &f, 4); if (g_aa_test > 0 && (f & 0x20)) r = (long)(r * g_aa_test); }   // player launcher ships (MK_AA_TEST)
@@ -530,9 +553,18 @@ __attribute__((constructor)) static void aa_test_init() { const char *e = getenv
 extern "C" { MK_ORIG(cb_vfn33, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t));
     MK_HOOK(cb_vfn33, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d)) {
         note("vfn33", a, b, c);
-        long r = side_rounds[a]++; if (r == 0 || r == 5 || r % 60 == 0) dump_side(a, r == 0 ? "first" : "round");
-        g_cur_par = par_of(a); sweep_stale17(a); probe_air21(a, b, r); series24(a, b, r); if (r == 0 || r % 10 == 0) assess18(a, b, r);
-        reapply_variants(a); uintptr_t r33 = mkhook_orig_cb_vfn33(a, b, c, d); reapply_variants(a); return r33; } }
+        {
+            std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
+            long r = side_rounds[a]++; if (r == 0 || r == 5 || r % 60 == 0) dump_side(a, r == 0 ? "first" : "round");
+            g_cur_par = par_of(a); sweep_stale17(a); probe_air21(a, b, r); series24(a, b, r); if (r == 0 || r % 10 == 0) assess18(a, b, r);
+            reapply_variants(a);
+        }
+        uintptr_t r33 = mkhook_orig_cb_vfn33(a, b, c, d);
+        {
+            std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
+            reapply_variants(a);
+        }
+        return r33; } }
 // ---- return to port (spec f): ships that retreated or fired missiles are detached from their fleet and sent to port through the game's own
 // CNavyDetachShipsAndRepairCommand::Execute (FUN_1008703b0), run on the main thread right after a normal idle frame (never inside the combat tick).
 // The command only reads: cmd+0x28 = pointer to an array of 8-byte ship keys, cmd+0x34 = count, cmd+0x40 = fleet key (lookup returns fleet+0x10).
@@ -542,13 +574,20 @@ static std::vector<RtbReq> g_rtb; static int p25_budget = 120;
 static bool rtb_enabled() { static const bool off = getenv("MK_RETURN") && !strcmp(getenv("MK_RETURN"), "off"); return !off; }   // validated 2026-11-17: on by default, MK_RETURN=off disables
 static void rtb_queue(uintptr_t ship) {
     if (!rtb_enabled()) return; uint32_t sk[2] = {0, 0}; uint64_t fl = 0; if (!rd(ship + 8, sk, 8) || !rd(ship + 0x6f0, &fl, 8) || !ptr_like(fl) || (!sk[0] && !sk[1])) return;
+    std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
     for (auto &r : g_rtb) if (r.key[0] == sk[0] && r.key[1] == sk[1]) return; g_rtb.push_back({{sk[0], sk[1]}, (uintptr_t)fl});
 }
 static bool g_force_port = false;   // set while our own return-to-port command runs: the game's port finder then treats the fleet as damaged (it returns no port for undamaged ships)
 static void rtb_run() {
-    if (g_rtb.empty()) return;   // runs after an idle frame (outside the simulation tick); other combats may be running, the engine's own detach command is also used by the UI at any time
-    uintptr_t sl = mk_slide(); uintptr_t fleet = g_rtb[0].fleet; std::vector<uint32_t> keys; std::vector<RtbReq> rest;
-    for (auto &r : g_rtb) { if (r.fleet == fleet) { keys.push_back(r.key[0]); keys.push_back(r.key[1]); } else rest.push_back(r); } g_rtb.swap(rest);
+    uintptr_t fleet = 0; std::vector<uint32_t> keys;
+    {
+        std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
+        if (g_rtb.empty()) return;   // runs after an idle frame (outside the simulation tick); other combats may be running, the engine's own detach command is also used by the UI at any time
+        fleet = g_rtb[0].fleet; std::vector<RtbReq> rest;
+        for (auto &r : g_rtb) { if (r.fleet == fleet) { keys.push_back(r.key[0]); keys.push_back(r.key[1]); } else rest.push_back(r); }
+        g_rtb.swap(rest);
+    }
+    uintptr_t sl = mk_slide();
     // the fleet's reference key: the lookup of the right key returns fleet+0x10 (the command compares ship+0x6f0 with lookup-0x10); try the reference-object header (+0x18) first, then the saved-key slot (+0x1d8)
     uint32_t fk[2] = {0, 0}; bool okk = false; const int offs[4] = {0x18, 0x1d8, 0x20, 0x10};
     for (int o : offs) { uint32_t k[2] = {0, 0}; if (!rd(fleet + o, k, 8) || (!k[0] && !k[1])) continue; uint64_t b = (uint64_t)((lookup_fn14)(uintptr_t)(0x10280ef30 + sl))(k);
@@ -592,11 +631,67 @@ static void mag_dump_tick() { struct stat st; if (stat("/private/tmp/nf_mag_dump
 extern "C" { MK_ORIG(idle_tick, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t));
     MK_HOOK(idle_tick, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d)) { uintptr_t r = mkhook_orig_idle_tick(a, b, c, d); static long ticks = 0; if (++ticks == 1 || ticks == 600) mk_log("P25 idle hook tick %ld (return to port %s)", ticks, rtb_enabled() ? "ON" : "off"); rtb_run(); handshake_tick(); mag_dump_tick(); raids::tick(); raids::inject_tick(); return r; } }
 extern "C" { MK_ORIG(cb_vfn12, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t));
-    MK_HOOK(cb_vfn12, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d)) { note("vfn12", a, b, c); if (side_rounds.count(a)) end_summary(a); restore_variants17(a, "combat end"); { auto it = g_side18.find(a); if (it != g_side18.end()) { std::set<uintptr_t> sh; for (auto &kv : it->second.fired) if (kv.second > 0) sh.insert(kv.first); for (auto r : it->second.retreated) sh.insert(r); schedule_reload(a, sh); { double below = getenv("MK_RETURN_BELOW") ? atof(getenv("MK_RETURN_BELOW")) : 0.25; for (auto sh1 : sh) { bool ret = it->second.retreated.count(sh1) > 0; if (!ret) { long left = ship_missiles(sh1), start = it->second.init_have.count(sh1) ? it->second.init_have[sh1] : 0; ret = start > 0 && left <= (long)(below * start); } if (ret) rtb_queue(sh1); } } } } g_side18.erase(a); g_seen17.erase(a); side_rounds.erase(a); return mkhook_orig_cb_vfn12(a, b, c, d); } }
+    MK_HOOK(cb_vfn12, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d)) {
+        note("vfn12", a, b, c);
+        {
+            std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
+            if (side_rounds.count(a)) end_summary(a);
+            restore_variants17(a, "combat end");
+            auto it = g_side18.find(a);
+            if (it != g_side18.end()) {
+                std::set<uintptr_t> sh;
+                for (auto &kv : it->second.fired) if (kv.second > 0) sh.insert(kv.first);
+                for (auto r : it->second.retreated) sh.insert(r);
+                schedule_reload(a, sh);
+                double below = getenv("MK_RETURN_BELOW") ? atof(getenv("MK_RETURN_BELOW")) : 0.25;
+                for (auto sh1 : sh) {
+                    bool ret = it->second.retreated.count(sh1) > 0;
+                    if (!ret) {
+                        long left = ship_missiles(sh1), start = it->second.init_have.count(sh1) ? it->second.init_have[sh1] : 0;
+                        ret = start > 0 && left <= (long)(below * start);
+                    }
+                    if (ret) rtb_queue(sh1);
+                }
+            }
+            g_side18.erase(a);
+            g_seen17.erase(a);
+            side_rounds.erase(a);
+        }
+        return mkhook_orig_cb_vfn12(a, b, c, d);
+    }
+}
 extern "C" { MK_ORIG(cb_vfn23, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t));
-    MK_HOOK(cb_vfn23, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d)) { note("vfn23", a, b, c); g_cur_par = par_of(a); reapply_variants(a); uintptr_t r = mkhook_orig_cb_vfn23(a, b, c, d); reapply_variants(a); return r; } }
+    MK_HOOK(cb_vfn23, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d)) {
+        {
+            std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
+            note("vfn23", a, b, c);
+            g_cur_par = par_of(a);
+            reapply_variants(a);
+        }
+        uintptr_t r = mkhook_orig_cb_vfn23(a, b, c, d);
+        {
+            std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
+            reapply_variants(a);
+        }
+        return r;
+    }
+}
 extern "C" { MK_ORIG(cb_vfn20, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t));
-    MK_HOOK(cb_vfn20, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d)) { note("vfn20", a, b, c); g_cur_par = par_of(a); reapply_variants(a); uintptr_t r = mkhook_orig_cb_vfn20(a, b, c, d); reapply_variants(a); return r; } }
+    MK_HOOK(cb_vfn20, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d)) {
+        {
+            std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
+            note("vfn20", a, b, c);
+            g_cur_par = par_of(a);
+            reapply_variants(a);
+        }
+        uintptr_t r = mkhook_orig_cb_vfn20(a, b, c, d);
+        {
+            std::lock_guard<std::recursive_mutex> lk(g_combat_mx);
+            reapply_variants(a);
+        }
+        return r;
+    }
+}
 #define CB_HOOK(n) \
     extern "C" { MK_ORIG(cb_##n, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t)); \
     MK_HOOK(cb_##n, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d)) { note(#n, a, b, c); return mkhook_orig_cb_##n(a, b, c, d); } }
