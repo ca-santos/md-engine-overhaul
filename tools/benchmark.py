@@ -94,26 +94,28 @@ def run_benchmark(mode, target_days, out_dir):
     print(f"Executable: {cmd[:80]}...")
     print(f"Binary type: {'[MODIFIED NATIVE BUILD]' if is_mod else '[BASE / UNMODIFIED BUILD]'}")
 
-    print("\nDetecting initial in-game date from logs...")
-    start_date = None
-    while not start_date:
-        start_date = parse_date_from_log()
-        if not start_date:
-            time.sleep(0.5)
+    print("\nWaiting for savegame to be loaded...")
+    last_detected = None
+    while True:
+        d = parse_date_from_log()
+        if d and d.year > 2000:
+            last_detected = d
+            break
+        time.sleep(0.5)
 
-    print(f"Current In-Game Date: {start_date.strftime('%Y-%m-%d %H:00')}")
+    print(f"Loaded Save Date Detected: {last_detected.strftime('%Y-%m-%d %H:00')}")
     print("\n>>> UNPAUSE the game (recommended: Speed 5) to begin measuring <<<\n")
 
-    # Wait for the clock to start moving
-    cur_date = start_date
-    while cur_date <= start_date:
-        time.sleep(0.2)
+    # Wait for the clock to ACTUALLY advance beyond the loaded save date
+    cur_date = last_detected
+    while cur_date <= last_detected:
+        time.sleep(0.1)
         d = parse_date_from_log()
-        if d and d > start_date:
+        if d and d > last_detected:
             cur_date = d
             break
 
-    print("--- SIMULATION STARTED ---")
+    print(f"--- SIMULATION STARTED AT {cur_date.strftime('%Y-%m-%d %H:00')} ---")
     benchmark_start_wall = time.time()
     benchmark_start_date = cur_date
     target_hours = target_days * 24
