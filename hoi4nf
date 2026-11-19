@@ -46,7 +46,7 @@ cmd_build() {   # patched executable copy + mirrored root + loader; needed once,
   local n=0; shopt -s dotglob nullglob
   for f in "$GAME"/*; do
     local name; name="$(basename "$f")"
-    case "$name" in hoi4.app|re-lab|hoi4-new-features|.DS_Store|hoi4_mod.app) continue;; esac
+    case "$name" in hoi4.app|re-lab|hoi4-new-features*|benchmark_results|.DS_Store|hoi4_mod.app) continue;; esac
     cp -cR "$f" "$ROOT/$name" || die "clone failed (needs APFS: cp -c)"; n=$((n+1))
   done; shopt -u dotglob nullglob
   echo "   $n game items cloned"
@@ -60,7 +60,7 @@ cmd_build() {   # patched executable copy + mirrored root + loader; needed once,
 mirror_check() {
   local d name bad=0
   for d in "$GAME"/*/; do
-    name="$(basename "$d")"; case "$name" in hoi4.app|re-lab|hoi4-new-features|hoi4_mod.app) continue;; esac
+    name="$(basename "$d")"; case "$name" in hoi4.app|re-lab|hoi4-new-features*|benchmark_results|hoi4_mod.app) continue;; esac
     [ -d "$ROOT/$name" ] || { echo "MISSING in the mirror: $name/"; bad=1; continue; }
     [ "$(ls "$d" | wc -l)" = "$(ls "$ROOT/$name" | wc -l)" ] || { echo "MIRROR DIFFERS in $name/"; bad=1; }
     [ -d "$ROOT/$name/$name" ] && [ ! -d "$d$name" ] && { echo "NESTED CLONE in $name/$name"; bad=1; }
