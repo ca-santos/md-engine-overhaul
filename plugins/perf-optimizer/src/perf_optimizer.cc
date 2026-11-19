@@ -71,14 +71,11 @@ static int apply_optimized_defines() {
 
 } // namespace perf
 
-// ---- Hook Trampoline Declarations -----------------------------------------------------------------------
+// ---- Hook Trampoline Declarations & Implementations ---------------------------------------------------
 extern "C" {
 MK_ORIG(ai_hourly_update, void, (uintptr_t));
 MK_ORIG(supply_update, uintptr_t, (uintptr_t, uint8_t));
 MK_ORIG(gfx_draw_indexed, uintptr_t, (uintptr_t, int, int, int));
-}
-
-// ---- Hooks ---------------------------------------------------------------------------------------------
 
 // 1. Hook CGameState::DoAIHourlyUpdates (0x1007346e0)
 MK_HOOK(ai_hourly_update, void, (uintptr_t closure)) {
@@ -143,6 +140,7 @@ MK_HOOK(gfx_draw_indexed, uintptr_t, (uintptr_t this_ptr, int mode, int count, i
     perf::g_draw_primitives.fetch_add(count > 0 ? (count / 3) : 0, std::memory_order_relaxed);
     return mkhook_orig_gfx_draw_indexed(this_ptr, mode, count, type);
 }
+} // extern "C"
 
 // ---- Console Commands ----------------------------------------------------------------------------------
 
