@@ -1,0 +1,11 @@
+{
+  "id": "perf-optimizer",
+  "name": "Engine Performance Optimizer",
+  "version": "0.1.0",
+  "description": "Clausewitz engine optimizations: AI time-slicing, supply graph caching, draw call profiling and runtime defines enforcer.",
+  "activation": "always",
+  "requires_mods": [],
+  "sources": ["src/perf_optimizer.cc"],
+  "hooks": "hooks.tsv",
+  "game_builds": [{"os": "macos", "arch": "x86_64", "uuid": "C9EFC934-BD4F-38E6-A3B7-366D79A1BD67"}]
+}

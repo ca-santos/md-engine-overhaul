@@ -1,0 +1,4 @@
+# hook name <TAB> function address (unslid, Ghidra)
+ai_hourly_update	0x1007346e0
+supply_update	0x101750a00
+gfx_draw_indexed	0x102b57550
