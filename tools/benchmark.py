@@ -31,7 +31,7 @@ def find_hoi4_process():
             if len(parts) >= 2 and ("hoi4" in parts[1].lower()):
                 pid = int(parts[0])
                 cmd = parts[1]
-                is_mod = "perf" in cmd or "hoi4-new-features" in cmd or "build/game" in cmd
+                is_mod = "perf" in cmd
                 return pid, cmd, is_mod
     except Exception:
         pass
@@ -153,11 +153,15 @@ def run_benchmark(mode, target_days, out_dir):
             speed = simulated_days / elapsed_wall if elapsed_wall > 0 else 0
             cur_cpu = cpu if cpu is not None else 0
 
-            sys.stdout.write(
-                f"\r[{bar}] {pct:5.1f}% | Day {simulated_days:4.1f}/{target_days} | "
+            status_line = (
+                f"[{bar}] {pct:5.1f}% | Day {simulated_days:4.1f}/{target_days} | "
                 f"Rate: {speed:4.2f} days/s | CPU: {cur_cpu:5.1f}% | Wall: {elapsed_wall:5.1f}s"
             )
-            sys.stdout.flush()
+            if sys.stdout.isatty():
+                sys.stdout.write(f"\r{status_line}")
+                sys.stdout.flush()
+            else:
+                print(status_line, flush=True)
 
         if simulated_hours >= target_hours:
             break
