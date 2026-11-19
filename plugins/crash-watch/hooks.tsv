@@ -1,3 +1,4 @@
 # hook name <TAB> function address (unslid, Ghidra)
 assert_fail	0x102c19110
 subunit_for_variant	0x1009f7570
+introsort_80	0x1025f0260

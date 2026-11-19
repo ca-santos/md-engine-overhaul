@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <string>
 #include <atomic>
+#include <algorithm>
 #include <malloc/malloc.h>
 #include <pthread.h>
 #include <time.h>
@@ -168,5 +169,62 @@ MK_HOOK(assert_fail, void, (uintptr_t expr, uintptr_t msg, uintptr_t line, uintp
     if (!strcmp(ex, "SubUnitDef") && t_variant) describe_variant("ASSERT", t_variant);
     backtrace_out("ASSERT");
     mkhook_orig_assert_fail(expr, msg, line, d, e, f);
+}
+
+// Safeguard: Paradox's std::__introsort (0x1025f0260) on 80-byte CDominanceEntry in CStrategicRegionAirData.
+// The engine's quicksort partition loop can advance past bounds when equal elements exist or when recursing,
+// calling introsort with first >= last (e.g. first = r15 + 80, last = r15), leading to an unsigned count wrap
+// and a runaway insertion sort that faults at the page boundary (SIGSEGV at 0x1025f08ea).
+// We replace it with a robust std::stable_sort that enforces strict weak ordering and bounds guards.
+struct DominanceEntry {
+    uint32_t tag;       // +0x00: country tag index
+    uint32_t pad04;     // +0x04
+    uint64_t vtable;    // +0x08
+    uint64_t val10;     // +0x10
+    uint64_t val18;     // +0x18
+    int64_t  dominance; // +0x20: air dominance value
+    uint64_t val28;     // +0x28
+    uint64_t val30;     // +0x30
+    uint64_t val38;     // +0x38
+    uint64_t val40;     // +0x40
+    uint64_t val48;     // +0x48
+};
+static_assert(sizeof(DominanceEntry) == 80, "DominanceEntry must be 80 bytes");
+
+MK_ORIG(introsort_80, void, (uintptr_t, uintptr_t, int64_t));
+MK_HOOK(introsort_80, void, (uintptr_t first, uintptr_t last, int64_t max_depth)) {
+    if (!first || !last || first >= last) {
+        static std::atomic<long> g_safeguard_count{0};
+        long c = ++g_safeguard_count;
+        if (c <= 10 || c % 100 == 0) {
+            out("SAFEGUARD introsort_80 prevented invalid bounds: first=%p last=%p (diff=%ld)",
+                (void *)first, (void *)last, (long)(last - first));
+        }
+        return;
+    }
+    uintptr_t diff = last - first;
+    if (diff % 80 != 0) {
+        return;
+    }
+    size_t count = diff / 80;
+    if (count <= 1) {
+        return;
+    }
+
+    static std::atomic<bool> g_hook_seen{false};
+    if (!g_hook_seen.exchange(true)) {
+        out("SAFEGUARD introsort_80 hook active (first call count=%zu)", count);
+    }
+
+    DominanceEntry *begin = reinterpret_cast<DominanceEntry *>(first);
+    DominanceEntry *end = begin + count;
+
+    // Stable sort descending by air dominance; break ties with country tag for strict weak ordering.
+    std::stable_sort(begin, end, [](const DominanceEntry &a, const DominanceEntry &b) {
+        if (a.dominance != b.dominance) {
+            return a.dominance > b.dominance;
+        }
+        return a.tag < b.tag;
+    });
 }
 }
