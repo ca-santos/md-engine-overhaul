@@ -103,7 +103,7 @@ cmd_inject() {   # compile a snippet and let the RUNNING game load it (no restar
   local src="${1:-}"; [ -f "$src" ] || die "usage: ./hoi4nf inject <snippet.cc>   (see plugins/missile-system/src/nf_inject.h and tools/inject/)"
   pgrep -x hoi4 >/dev/null || die "the game is not running"
   local d=/private/tmp/nf_inject; mkdir -p "$d"; local out="$d/inj_$(date +%s).dylib" log="$MKDIR/modkit.log"
-  clang++ -arch x86_64 -std=c++17 -O1 -Wall -dynamiclib -undefined dynamic_lookup -I "$NF/core/include" -I "$NF/plugins/missile-system/src" -o "$out" "$src" || die "snippet does not compile"
+  clang++ -arch x86_64 -std=c++17 -O1 -Wall -dynamiclib -undefined dynamic_lookup -framework Cocoa -I "$NF/core/include" -I "$NF/plugins/missile-system/src" -o "$out" "$src" || die "snippet does not compile"
   local before; before=$(wc -l < "$log" | tr -d ' '); echo "$out" > "$d/go"
   local i=0; while [ $i -lt 40 ]; do sleep 0.5; i=$((i+1)); tail -n +$((before+1)) "$log" | grep -q "INJ done\|INJ dlopen failed\|INJ no nf_inject_main" && break; done
   tail -n +$((before+1)) "$log" | grep "INJ" | sed 's/^\[[0-9:]*\] //'
