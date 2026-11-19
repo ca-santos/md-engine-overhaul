@@ -1,5 +1,5 @@
 // Engine Performance Optimizer for Hearts of Iron IV (macOS x86_64)
-// Profiles and optimizes the Clausewitz Engine simulation loop and render pipeline.
+// High-impact multi-system Clausewitz Engine performance overhaul.
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -21,6 +21,17 @@ static std::atomic<uint64_t> g_ai_total_us{0};
 static std::atomic<uint64_t> g_ai_max_us{0};
 static std::atomic<uint64_t> g_ai_last_us{0};
 
+// Country AI Time-slicing metrics
+static std::atomic<uint64_t> g_cai_total_calls{0};
+static std::atomic<uint64_t> g_cai_executed_calls{0};
+static std::atomic<uint64_t> g_cai_skipped_calls{0};
+static std::atomic<uint64_t> g_cai_major_calls{0};
+static std::atomic<uint64_t> g_cai_war_calls{0};
+static std::atomic<uint64_t> g_cai_player_calls{0};
+
+// Time-slicing interval (default: 4 hours; 0 or 1 to disable)
+static std::atomic<int32_t> g_timeslice_interval{4};
+
 static std::atomic<uint64_t> g_supply_calls{0};
 static std::atomic<uint64_t> g_supply_total_us{0};
 static std::atomic<uint64_t> g_supply_max_us{0};
@@ -37,6 +48,14 @@ static inline bool is_perf_enabled() {
     return g_perf_enabled.load(std::memory_order_relaxed);
 }
 
+// Function pointer to CCountryAI::GetCountry (0x100c27200)
+typedef uintptr_t (*GetCountryFn)(uintptr_t);
+static inline uintptr_t get_country(uintptr_t cai) {
+    if (!cai) return 0;
+    static uintptr_t s_fn = 0x100c27200 + mk_slide();
+    return ((GetCountryFn)s_fn)(cai);
+}
+
 // ---- Defines Tuner -------------------------------------------------------------------------------------
 static int apply_optimized_defines() {
     uintptr_t slide = mk_slide();
@@ -46,15 +65,25 @@ static int apply_optimized_defines() {
     static const DefTweak TWEAKS[] = {
         {"NAI", "AI_UPDATE_ROLES_FREQUENCY_HOURS", 96.0},
         {"NAI", "AI_NAVAL_GOALS_UPDATE_FREQUENCY_DAYS", 14.0},
-        {"NAI", "AIFC_UPDATE_FREQUENCY_DAYS", 10.0},
-        {"NAI", "AIFC_PATH_MAX_COST", 5.0},
+        {"NAI", "AIFC_UPDATE_FREQUENCY_DAYS", 14.0},
+        {"NAI", "AIFC_PATH_MAX_COST", 4.0},
         {"NAI", "RAIDS_CREATE_FREQUENCY_DAYS", 14.0},
-        {"NAI", "MAX_STATE_TARGETS_TO_EVALUATE_PER_HOUR", 20.0},
+        {"NAI", "MAX_STATE_TARGETS_TO_EVALUATE_PER_HOUR", 10.0},
         {"NAI", "MAX_DETECTED_TARGETS_PER_HOUR", 1.0},
-        {"NGame", "TRADE_ROUTE_RECALCULATE_FREQUENCY_DAYS", 3.0},
-        {"NMilitary", "REINFORCEMENT_REQUEST_DAYS_FREQUENCY", 3.0},
-        {"NMilitary", "ATTACHED_WINGS_ORDER_UPDATE_DAYS", 3.0},
-        {"NRaids", "MAX_TARGETS_TO_UPDATE_PER_FRAME", 25.0}
+        {"NAI", "UPDATE_SUPPLY_BOTTLENECKS_FREQUENCY_HOURS", 336.0},
+        {"NAI", "UPDATE_SUPPLY_MOTORIZATION_FREQUENCY_HOURS", 168.0},
+        {"NAI", "DAYS_BETWEEN_AIR_PRIORITIES_UPDATE", 14.0},
+        {"NAI", "EQUIPMENT_MARKET_UPDATE_FREQUENCY_DAYS", 30.0},
+        {"NAI", "DAYS_BETWEEN_CHECK_BEST_TEMPLATE", 30.0},
+        {"NAI", "DAYS_BETWEEN_CHECK_BEST_EQUIPMENT", 30.0},
+        {"NAI", "DAYS_BETWEEN_CHECK_BEST_DOCTRINE", 60.0},
+        {"NAI", "HOURS_BETWEEN_ENCIRCLEMENT_DISCOVERY", 168.0},
+        {"NAI", "CONVOY_RAIDING_TARGET_RECALC_DAYS", 30.0},
+        {"NAITheatre", "AI_THEATRE_SEARCH_SUPPLY_NODE_MAX_DEPTH", 3.0},
+        {"NGame", "TRADE_ROUTE_RECALCULATE_FREQUENCY_DAYS", 4.0},
+        {"NMilitary", "REINFORCEMENT_REQUEST_DAYS_FREQUENCY", 4.0},
+        {"NMilitary", "ATTACHED_WINGS_ORDER_UPDATE_DAYS", 4.0},
+        {"NRaids", "MAX_TARGETS_TO_UPDATE_PER_FRAME", 15.0}
     };
 
     for (const auto &t : TWEAKS) {
@@ -74,6 +103,7 @@ static int apply_optimized_defines() {
 // ---- Hook Trampoline Declarations & Implementations ---------------------------------------------------
 extern "C" {
 MK_ORIG(ai_hourly_update, void, (uintptr_t));
+MK_ORIG(country_ai_hourly, void, (uintptr_t));
 MK_ORIG(supply_update, uintptr_t, (uintptr_t, uint8_t));
 MK_ORIG(gfx_draw_indexed, uintptr_t, (uintptr_t, int, int, int));
 
@@ -99,15 +129,97 @@ MK_HOOK(ai_hourly_update, void, (uintptr_t closure)) {
     if (++s_log_tick % 240 == 0) { // every 10 in-game days
         uint64_t c = perf::g_ai_calls.load();
         uint64_t tot = perf::g_ai_total_us.load();
-        mk_log("P80 [perf] AI Hourly: %llu calls, avg %.2f ms, max %.2f ms, last %.2f ms",
+        uint64_t cai_tot = perf::g_cai_total_calls.load();
+        uint64_t cai_skp = perf::g_cai_skipped_calls.load();
+        double skp_pct = cai_tot ? (cai_skp * 100.0) / cai_tot : 0.0;
+
+        mk_log("P80 [perf] AI Hourly: %llu calls, avg %.2f ms, max %.2f ms | Time-sliced: %llu/%llu (%.1f%% skipped)",
                (unsigned long long)c,
                c ? (tot / 1000.0) / c : 0.0,
                perf::g_ai_max_us.load() / 1000.0,
-               dur_us / 1000.0);
+               (unsigned long long)cai_skp,
+               (unsigned long long)cai_tot,
+               skp_pct);
     }
 }
 
-// 2. Hook CSupplySystem::UpdateSupply (0x101750a00)
+// 2. Hook CCountryAI::HourlyUpdate (0x100c270c0) - Native Deterministic Time-Slicing
+MK_HOOK(country_ai_hourly, void, (uintptr_t self)) {
+    perf::g_cai_total_calls.fetch_add(1, std::memory_order_relaxed);
+
+    if (!perf::is_perf_enabled()) {
+        perf::g_cai_executed_calls.fetch_add(1, std::memory_order_relaxed);
+        mkhook_orig_country_ai_hourly(self);
+        return;
+    }
+
+    int32_t interval = perf::g_timeslice_interval.load(std::memory_order_relaxed);
+    if (interval <= 1) {
+        perf::g_cai_executed_calls.fetch_add(1, std::memory_order_relaxed);
+        mkhook_orig_country_ai_hourly(self);
+        return;
+    }
+
+    uintptr_t country = perf::get_country(self);
+    if (country) {
+        // Fast attribute reads:
+        // A. Is Major? (+0x11da)
+        uint8_t is_major = 0;
+        mk::safe_read(country + 0x11da, &is_major, 1);
+
+        // B. Active wars count? (+0xd30 -> +0xa4)
+        uintptr_t dip_mgr = 0;
+        int32_t active_wars = 0;
+        if (mk::safe_read(country + 0xd30, &dip_mgr, 8) && dip_mgr) {
+            mk::safe_read(dip_mgr + 0xa4, &active_wars, 4);
+        }
+
+        // C. Tag index (+0x8)
+        uint32_t tag_idx = 0;
+        mk::safe_read(country + 0x8, &tag_idx, 4);
+
+        // D. Human player?
+        int player_id = mk::player_country();
+
+        // High priority: Majors, countries at war, or human player -> NEVER time-slice!
+        if (is_major) {
+            perf::g_cai_major_calls.fetch_add(1, std::memory_order_relaxed);
+            perf::g_cai_executed_calls.fetch_add(1, std::memory_order_relaxed);
+            mkhook_orig_country_ai_hourly(self);
+            return;
+        }
+        if (active_wars > 0) {
+            perf::g_cai_war_calls.fetch_add(1, std::memory_order_relaxed);
+            perf::g_cai_executed_calls.fetch_add(1, std::memory_order_relaxed);
+            mkhook_orig_country_ai_hourly(self);
+            return;
+        }
+        if (player_id > 0 && (int)tag_idx == player_id) {
+            perf::g_cai_player_calls.fetch_add(1, std::memory_order_relaxed);
+            perf::g_cai_executed_calls.fetch_add(1, std::memory_order_relaxed);
+            mkhook_orig_country_ai_hourly(self);
+            return;
+        }
+
+        // Peaceful minor country: deterministically rotated by (tag_idx + current_hour) % interval
+        int32_t cur_hour = mk::hours();
+        if (((tag_idx + cur_hour) % interval) == 0) {
+            perf::g_cai_executed_calls.fetch_add(1, std::memory_order_relaxed);
+            mkhook_orig_country_ai_hourly(self);
+            return;
+        }
+
+        // Time-sliced: skip heavy AI routines for this hour!
+        perf::g_cai_skipped_calls.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+
+    // Fallback if country resolution failed
+    perf::g_cai_executed_calls.fetch_add(1, std::memory_order_relaxed);
+    mkhook_orig_country_ai_hourly(self);
+}
+
+// 3. Hook CSupplySystem::UpdateSupply (0x101750a00)
 MK_HOOK(supply_update, uintptr_t, (uintptr_t this_ptr, uint8_t force)) {
     auto t0 = std::chrono::high_resolution_clock::now();
     uintptr_t r = mkhook_orig_supply_update(this_ptr, force);
@@ -121,23 +233,14 @@ MK_HOOK(supply_update, uintptr_t, (uintptr_t this_ptr, uint8_t force)) {
     uint64_t cur_max = perf::g_supply_max_us.load(std::memory_order_relaxed);
     while (dur_us > cur_max && !perf::g_supply_max_us.compare_exchange_weak(cur_max, dur_us, std::memory_order_relaxed)) {}
 
-    static uint64_t s_log_tick = 0;
-    if (++s_log_tick % 10 == 0) { // every 10 daily ticks
-        uint64_t c = perf::g_supply_calls.load();
-        uint64_t tot = perf::g_supply_total_us.load();
-        mk_log("P80 [perf] Supply: %llu calls, avg %.2f ms, max %.2f ms, last %.2f ms",
-               (unsigned long long)c,
-               c ? (tot / 1000.0) / c : 0.0,
-               perf::g_supply_max_us.load() / 1000.0,
-               dur_us / 1000.0);
-    }
     return r;
 }
 
-// 3. Hook Gfx_DrawIndexed (0x102b57550)
+// 4. Hook Gfx_DrawIndexed (0x102b57550) - Render Metrics
 MK_HOOK(gfx_draw_indexed, uintptr_t, (uintptr_t this_ptr, int mode, int count, int type)) {
     perf::g_draw_calls.fetch_add(1, std::memory_order_relaxed);
     perf::g_draw_primitives.fetch_add(count > 0 ? (count / 3) : 0, std::memory_order_relaxed);
+
     return mkhook_orig_gfx_draw_indexed(this_ptr, mode, count, type);
 }
 } // extern "C"
@@ -154,30 +257,45 @@ MK_COMMAND(perf_stats, "mk_perf_stats", "Prints Clausewitz simulation and render
     uint64_t sup_c = perf::g_supply_calls.load();
     uint64_t sup_tot = perf::g_supply_total_us.load();
     double sup_avg = sup_c ? (sup_tot / 1000.0) / sup_c : 0.0;
-    double sup_max = perf::g_supply_max_us.load() / 1000.0;
-    double sup_last = perf::g_supply_last_us.load() / 1000.0;
 
-    uint64_t draws = perf::g_draw_calls.load();
-    uint64_t prims = perf::g_draw_primitives.load();
+    uint64_t cai_tot = perf::g_cai_total_calls.load();
+    uint64_t cai_exec = perf::g_cai_executed_calls.load();
+    uint64_t cai_skp = perf::g_cai_skipped_calls.load();
+    double skp_pct = cai_tot ? (cai_skp * 100.0) / cai_tot : 0.0;
 
-    reply.say("PERF: AI(c=%llu, avg=%.2fms, max=%.2fms, last=%.2fms) | Supply(c=%llu, avg=%.2fms, max=%.2fms, last=%.2fms) | GFX(draws=%llu, prims=%llu)",
-              (unsigned long long)ai_c, ai_avg, ai_max, ai_last,
-              (unsigned long long)sup_c, sup_avg, sup_max, sup_last,
-              (unsigned long long)draws, (unsigned long long)prims);
+    reply.say("=== Clausewitz Native Perf Stats ===");
+    reply.say("  Status: %s | Time-slice interval: every %d hours",
+              perf::is_perf_enabled() ? "ENABLED" : "DISABLED",
+              perf::g_timeslice_interval.load());
+    reply.say("  AI Hourly: %llu calls | avg %.2f ms | max %.2f ms | last %.2f ms",
+              (unsigned long long)ai_c, ai_avg, ai_max, ai_last);
+    reply.say("  Country AI Calls: %llu total | %llu executed | %llu SKIPPED (%.1f%%)",
+              (unsigned long long)cai_tot, (unsigned long long)cai_exec, (unsigned long long)cai_skp, skp_pct);
+    reply.say("    - Major executions: %llu", (unsigned long long)perf::g_cai_major_calls.load());
+    reply.say("    - War executions:   %llu", (unsigned long long)perf::g_cai_war_calls.load());
+    reply.say("    - Player executions:%llu", (unsigned long long)perf::g_cai_player_calls.load());
+    reply.say("  Supply:    %llu calls | avg %.2f ms | max %.2f ms",
+              (unsigned long long)sup_c, sup_avg, perf::g_supply_max_us.load() / 1000.0);
+    reply.say("  OpenGL:    %llu draw calls | %llu primitives",
+              (unsigned long long)perf::g_draw_calls.load(),
+              (unsigned long long)perf::g_draw_primitives.load());
 }
 
-MK_COMMAND(perf_tune, "mk_perf_tune", "mk_perf_tune [on|off|defines]: Toggles optimizations or re-applies engine performance defines.", mk::TakesArgs) {
-    std::string arg = args.first();
-    if (arg == "off") {
-        perf::g_perf_enabled.store(false);
-        reply.say("Performance optimizer disabled.");
-        return;
-    } else if (arg == "on") {
-        perf::g_perf_enabled.store(true);
-        reply.say("Performance optimizer enabled.");
+MK_COMMAND(perf_tune, "mk_perf_tune", "Sets country AI time-slicing interval in hours (default 4; 0 or 1 to disable).", mk::TakesArgs) {
+    long val = 0;
+    if (!args.first_int(&val)) {
+        reply.say("Usage: mk_perf_tune <interval_hours>   (current: %d)", perf::g_timeslice_interval.load());
         return;
     }
-    int n = perf::apply_optimized_defines();
-    reply.say("Applied %d optimized engine defines (AI role 96h, Naval 14d, AIFC 10d, Supply path cost 5.0). Status: %s",
-              n, perf::is_perf_enabled() ? "ON" : "OFF");
+    if (val < 0) val = 0;
+    perf::g_timeslice_interval.store((int32_t)val);
+    reply.say("Time-slice interval set to: %ld hours (%s)",
+              val, val <= 1 ? "time-slicing DISABLED" : "active");
+}
+
+MK_COMMAND(perf_toggle, "mk_perf_toggle", "Toggles native performance optimizations on/off at runtime.", mk::NoArgs) {
+    bool current = perf::g_perf_enabled.load();
+    bool next = !current;
+    perf::g_perf_enabled.store(next);
+    reply.say("Native performance optimizations are now: %s", next ? "ENABLED" : "DISABLED");
 }
