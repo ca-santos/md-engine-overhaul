@@ -1,0 +1,11 @@
+{
+  "id": "crash-watch",
+  "name": "Crash and assertion watcher",
+  "version": "0.1.0",
+  "description": "Logging only. Records the engine assertion that preceded a crash (expression, line, variant and backtrace) and installs a SIGSEGV/SIGBUS/SIGABRT logger that writes the fault address and backtrace (unslid addresses) to logs/crash_watch.log, then hands over to the game's own crash handler. Does not change gameplay.",
+  "activation": "always",
+  "requires_mods": [],
+  "sources": ["src/crash_watch.cc"],
+  "hooks": "hooks.tsv",
+  "game_builds": [{"os": "macos", "arch": "x86_64", "uuid": "C9EFC934-BD4F-38E6-A3B7-366D79A1BD67"}]
+}
