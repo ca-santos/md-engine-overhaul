@@ -31,7 +31,7 @@ def find_hoi4_process():
             if len(parts) >= 2 and ("hoi4" in parts[1].lower()):
                 pid = int(parts[0])
                 cmd = parts[1]
-                is_mod = "hoi4_mod" in cmd or "perf" in cmd
+                is_mod = "perf" in cmd or "hoi4-new-features" in cmd or "build/game" in cmd
                 return pid, cmd, is_mod
     except Exception:
         pass
