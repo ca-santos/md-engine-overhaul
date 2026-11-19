@@ -5,7 +5,8 @@ DOCS="$HOME/Documents/Paradox Interactive/Hearts of Iron IV"
 CRASHES_DIR="$DOCS/crashes"
 CRASH_LOG="$DOCS/crash_watch.log"
 GAME_DIR="/Volumes/Secundario/Games/steamapps/common/Hearts of Iron IV - Native MD"
-MODKIT_LOG="$GAME_DIR/hoi4-new-features/build/game/modkit/modkit.log"
+MODKIT_LOG="$GAME_DIR/hoi4-new-features-perf/build/game/modkit/modkit.log"
+[ -f "$MODKIT_LOG" ] || MODKIT_LOG="$GAME_DIR/hoi4-new-features/build/game/modkit/modkit.log"
 ERROR_LOG="$DOCS/logs/error.log"
 
 initial_crashes_count=$(ls -1d "$CRASHES_DIR"/hoi4_* 2>/dev/null | wc -l | tr -d ' ')
