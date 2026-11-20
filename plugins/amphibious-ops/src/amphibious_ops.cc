@@ -643,14 +643,16 @@ MK_HOOK(order_invasion_ready, char, (uintptr_t order, uintptr_t tooltip_str)) {
     if (!amph::rd(order + 0x30, &order_type, 4) || order_type != 3) return ready;
 
     int div_count = 0;
-    if (!amph::rd(order + 0x1ec, &div_count, 4) || div_count <= 0) return ready;
+    amph::rd(order + 0x1ec, &div_count, 4);
+    if (div_count < 0) div_count = 0;
 
     // Multi-Category Physical Demand for the invasion task:
     // Standard Marine Division: 3 troop battalions, 2 vehicle/armor battalions (AAVs/tanks), 1 connector slot
-    int req_troops = div_count * 3;
-    int req_vehicles = div_count * 2;
-    int req_connectors = div_count * 1;
-    int req_composite_lift = div_count * 12;
+    int calc_divs = std::max(1, div_count);
+    int req_troops = calc_divs * 3;
+    int req_vehicles = calc_divs * 2;
+    int req_connectors = calc_divs * 1;
+    int req_composite_lift = calc_divs * 12;
 
     amph::CategoryLift national_cap;
     int national_lift = amph::get_player_national_lift(nullptr, &national_cap);
@@ -659,13 +661,13 @@ MK_HOOK(order_invasion_ready, char, (uintptr_t order, uintptr_t tooltip_str)) {
     bool has_vehicles = national_cap.vehicles >= req_vehicles;
     bool has_connectors = national_cap.connectors >= req_connectors;
     bool has_beach_assault = national_cap.beach_assault;
-    bool physically_ready = has_troops && has_vehicles && has_connectors && has_beach_assault;
+    bool physically_ready = (div_count == 0) || (has_troops && has_vehicles && has_connectors && has_beach_assault);
 
     if (tooltip_str && amph::ptr_like(tooltip_str)) {
         char msg[512];
         snprintf(msg, sizeof(msg),
                  "\n§YAmphibious Operation Physical Lift Audit:§!\n"
-                 "  Assigned Divisions: §W%d§!\n"
+                 "  Assigned Divisions: §W%d§!%s\n"
                  "  • Troops Lift: %s%d / %d pts§!\n"
                  "  • Vehicle Decks: %s%d / %d pts§!\n"
                  "  • Well-Deck Connectors: %s%d / %d slots§!\n"
@@ -673,14 +675,20 @@ MK_HOOK(order_invasion_ready, char, (uintptr_t order, uintptr_t tooltip_str)) {
                  "  • Beachhead Assault: %s§!\n"
                  "  • Status: %s",
                  div_count,
+                 (div_count == 0) ? " §Y(Demand shown for 1 Division)§!" : "",
                  has_troops ? "§G" : "§R", national_cap.troops, req_troops,
                  has_vehicles ? "§G" : "§R", national_cap.vehicles, req_vehicles,
                  has_connectors ? "§G" : "§R", national_cap.connectors, req_connectors,
                  national_cap.aircraft_spots,
                  has_beach_assault ? "§GCAPABLE (LPD/LHA)§!" : "§RRESTRICTED (Ro-Ro/Port Only)§!",
-                 physically_ready ? "§GREADY§!" : "§RINSUFFICIENT LIFT CATEGORIES§!");
+                 (div_count == 0) ? "§YASSIGN DIVISIONS§!" : (physically_ready ? "§GREADY§!" : "§RINSUFFICIENT LIFT CATEGORIES§!"));
 
-        ((std::string *)tooltip_str)->append(msg);
+        std::string *s = (std::string *)tooltip_str;
+        if (s->empty()) {
+            *s = msg;
+        } else {
+            s->append(msg);
+        }
     }
 
     const char *strict_env = getenv("MK_AMPH_STRICT");
@@ -708,7 +716,7 @@ MK_HOOK(ui_tf_tooltip, uintptr_t, (uintptr_t entry, uintptr_t hovered, uintptr_t
     void *raw_fleet = ((lookup_fn)(0x10280ef30 + mk_slide()))(fleet_key);
     if (!raw_fleet) return res;
 
-    uintptr_t fleet = (uintptr_t)raw_fleet - 0x10;
+    uintptr_t fleet = (uintptr_t)raw_fleet;
     if (amph::ptr_like(fleet)) {
         amph::g_ui_observed_fleets.insert(fleet);
     }
@@ -761,10 +769,10 @@ MK_HOOK(ui_tf_tooltip, uintptr_t, (uintptr_t entry, uintptr_t hovered, uintptr_t
 }
 
 // ---- Exported Hook Helper: Ship Row Amphibious Telemetry ---------------------
-void mk_amph_append_ship_tooltip(uintptr_t ship, void *tooltip_str) {
-    if (!amph::ptr_like(ship) || !tooltip_str) return;
+bool mk_amph_append_ship_tooltip(uintptr_t ship, void *tooltip_str) {
+    if (!amph::ptr_like(ship) || !tooltip_str) return false;
     amph::ShipLiftData s_data = amph::analyze_ship(ship);
-    if (!s_data.is_amphibious || s_data.lift_points <= 0) return;
+    if (!s_data.is_amphibious || s_data.lift_points <= 0) return false;
 
     char badge[384];
     snprintf(badge, sizeof(badge),
@@ -784,9 +792,14 @@ void mk_amph_append_ship_tooltip(uintptr_t ship, void *tooltip_str) {
              s_data.cap.beach_assault ? "§GCAPABLE§!" : "§RPORT REQUIRED§!");
 
     std::string *s = (std::string *)tooltip_str;
-    s->append(badge);
+    if (s->empty()) {
+        *s = badge;
+    } else {
+        s->append(badge);
+    }
     mk_log("[amph] Appended ship category tooltip for '%s': Trp %d, Veh %d, Conn %d",
            s_data.name.c_str(), s_data.cap.troops, s_data.cap.vehicles, s_data.cap.connectors);
+    return true;
 }
 
 } // extern "C"

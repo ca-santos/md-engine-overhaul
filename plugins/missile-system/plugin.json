@@ -5,7 +5,8 @@
   "description": "Real missiles for launcher ships (submarines and VLS surface ships): per-design capacity and wing slots, combat doctrine with a missile buff, retreat, reload, return to port, carrier hangar protection, and the Air Wings by Base interface additions (fleet buttons, empty wing filter, missile picker toolbar, wings count, Back button). Raids from missile ships: pooled requirement over the ships of a region, salvo panel (missile types, quantities, ships), missile reservation at creation, salvo size in the success chance (docs/missile-raids.md).",
   "activation": "requires_mods",
   "requires_mods": [
-    "Millennium Dawn - Missile VLS"
+    "Millennium Dawn - Missile VLS",
+    "MD Expansion"
   ],
   "sources": [
     "src/phase10_launcher_capacity.cc",

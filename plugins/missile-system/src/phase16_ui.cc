@@ -182,13 +182,15 @@ MK_HOOK(ui_row_tooltip, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintp
             uint64_t *t = (uint64_t *)c; if (t[3] & 1) ::operator delete((void *)t[5]); t[3] = str[0]; t[4] = str[1]; t[5] = str[2]; return 1; }
     }
     uintptr_t res = mkhook_orig_ui_row_tooltip(a, b, c, d, e, f);
-    if (res && c) {
-        typedef void (*append_fn)(uintptr_t, void *);
+    if (c) {
+        typedef bool (*append_fn)(uintptr_t, void *);
         static append_fn amph_fn = (append_fn)dlsym(RTLD_DEFAULT, "mk_amph_append_ship_tooltip");
         if (amph_fn) {
             auto it = g_row_ship.find(a);
             if (it != g_row_ship.end() && it->second) {
-                amph_fn(it->second, (void *)c);
+                if (amph_fn(it->second, (void *)c)) {
+                    res = 1;
+                }
             }
         }
     }
