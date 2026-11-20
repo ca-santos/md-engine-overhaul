@@ -167,8 +167,9 @@ MK_HOOK(ui_row_ctor, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_
 MK_ORIG(ui_row_refresh, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
 MK_HOOK(ui_row_refresh, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
     uintptr_t r = mkhook_orig_ui_row_refresh(a, b, c, d, e, f); if (!ui_on() || !b) return r;
+    g_row_ship[a] = b;
     auto ia = g_row_air_btn.find(a), im = g_row_missile_btn.find(a);
-    if (ia != g_row_air_btn.end() || im != g_row_missile_btn.end()) { g_row_ship[a] = b; Kinds k = ship_kinds(b); if (ia != g_row_air_btn.end()) set_visible(ia->second, k.air); if (im != g_row_missile_btn.end()) set_visible(im->second, k.missile); }
+    if (ia != g_row_air_btn.end() || im != g_row_missile_btn.end()) { Kinds k = ship_kinds(b); if (ia != g_row_air_btn.end()) set_visible(ia->second, k.air); if (im != g_row_missile_btn.end()) set_visible(im->second, k.missile); }
     return r;
 }
 // ---- tooltip of the ship row (CShipEntryDetailed vfn0 @101de71d0: (row, hovered element, tooltip object) -> handled): the row's default tooltip (ship class, minesweeping text...) must not show for our buttons
@@ -180,7 +181,18 @@ MK_HOOK(ui_row_tooltip, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintp
             uint64_t str[3] = {0, 0, 0}; ((void (*)(uint64_t *, const char *, long, long))(uintptr_t)(0x10281c840 + mk_slide()))(str, key, 0, 0);
             uint64_t *t = (uint64_t *)c; if (t[3] & 1) ::operator delete((void *)t[5]); t[3] = str[0]; t[4] = str[1]; t[5] = str[2]; return 1; }
     }
-    return mkhook_orig_ui_row_tooltip(a, b, c, d, e, f);
+    uintptr_t res = mkhook_orig_ui_row_tooltip(a, b, c, d, e, f);
+    if (res && c) {
+        typedef void (*append_fn)(uintptr_t, void *);
+        static append_fn amph_fn = (append_fn)dlsym(RTLD_DEFAULT, "mk_amph_append_ship_tooltip");
+        if (amph_fn) {
+            auto it = g_row_ship.find(a);
+            if (it != g_row_ship.end() && it->second) {
+                amph_fn(it->second, (void *)c);
+            }
+        }
+    }
+    return res;
 }
 // ---- Back button binding: every base header of the Air Wings by Base screen has one next to its close button (item setup FUN_101bfefb0 builds the header)
 MK_ORIG(ui_item_setup, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));

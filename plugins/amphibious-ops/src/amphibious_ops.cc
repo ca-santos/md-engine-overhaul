@@ -187,10 +187,12 @@ static std::string resolve_fleet_name(uintptr_t fleet) {
         std::string s = read_std_string(fleet + off);
         if (!s.empty() && s.length() >= 3 && s.length() <= 64) {
             bool printable = true;
+            int alpha_count = 0;
             for (char c : s) {
                 if ((unsigned char)c < 32 || (unsigned char)c > 126) { printable = false; break; }
+                if (std::isalpha((unsigned char)c)) alpha_count++;
             }
-            if (printable) return s;
+            if (printable && alpha_count >= 3) return s;
         }
     }
     return "";
@@ -287,9 +289,18 @@ static ShipLiftData analyze_ship(uintptr_t ship) {
         data.name = !variant_name.empty() ? variant_name : "Amphibious Ship";
     }
 
+    // Warship exclusion: destroyers, cruisers, frigates, corvettes, full carriers, submarines
+    bool is_combatant = str_contains_icase(variant_name, "Destroyer") || str_contains_icase(data.name, "DDG") ||
+                        str_contains_icase(variant_name, "Cruiser") || str_contains_icase(data.name, "CG-") ||
+                        str_contains_icase(variant_name, "Frigate") || str_contains_icase(data.name, "FFG") ||
+                        str_contains_icase(variant_name, "Corvette") || str_contains_icase(data.name, "FS-") ||
+                        str_contains_icase(variant_name, "Supercarrier") || str_contains_icase(variant_name, "Aircraft Carrier") ||
+                        str_contains_icase(data.name, "CVN");
+    if (is_combatant) return data;
+
     // Keyword detection
     bool kw_lpd = str_contains_icase(variant_name, "San Antonio") || str_contains_icase(data.name, "San Antonio") ||
-                  str_contains_icase(variant_name, "Austin") || str_contains_icase(data.name, "Austin") ||
+                  str_contains_icase(variant_name, "Austin Class") || (str_contains_icase(data.name, "Austin") && str_contains_icase(data.name, "LPD")) ||
                   str_contains_icase(variant_name, "Whidbey") || str_contains_icase(data.name, "Whidbey") ||
                   str_contains_icase(variant_name, "Harpers Ferry") || str_contains_icase(data.name, "Harpers Ferry") ||
                   str_contains_icase(variant_name, "LPD") || str_contains_icase(data.name, "LPD") ||
@@ -619,11 +630,40 @@ MK_HOOK(ui_tf_tooltip, uintptr_t, (uintptr_t entry, uintptr_t hovered, uintptr_t
             extra.append(ship_line);
         }
 
-        uintptr_t body_str_addr = tooltip_obj + 0x18;
-        ((std::string *)body_str_addr)->append(extra);
+        std::string *s = (std::string *)tooltip_obj;
+        if (s) {
+            if (s->empty()) {
+                *s = extra;
+            } else {
+                s->append(extra);
+            }
+            mk_log("[amph] Displayed Task Force tooltip for '%s': Lift %d pts (%d ships)",
+                   f_data.fleet_name.c_str(), f_data.total_lift, f_data.ship_count);
+            return 1;
+        }
     }
 
     return res;
+}
+
+// ---- Exported Hook Helper: Ship Row Amphibious Telemetry ---------------------
+void mk_amph_append_ship_tooltip(uintptr_t ship, void *tooltip_str) {
+    if (!amph::ptr_like(ship) || !tooltip_str) return;
+    amph::ShipLiftData s_data = amph::analyze_ship(ship);
+    if (!s_data.is_amphibious || s_data.lift_points <= 0) return;
+
+    char badge[256];
+    int battalions = s_data.lift_points / 4;
+    snprintf(badge, sizeof(badge),
+             "\n--------------------\n"
+             "§YAmphibious Assault Vessel§!\n"
+             "  Role: §W%s§!\n"
+             "  Amphibious Lift: §G+%d pts§! (~%d Marine Battalions)",
+             s_data.role.c_str(), s_data.lift_points, battalions);
+
+    std::string *s = (std::string *)tooltip_str;
+    s->append(badge);
+    mk_log("[amph] Appended ship tooltip for '%s': +%d pts", s_data.name.c_str(), s_data.lift_points);
 }
 
 } // extern "C"
