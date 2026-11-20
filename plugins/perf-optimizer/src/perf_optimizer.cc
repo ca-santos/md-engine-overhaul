@@ -130,6 +130,8 @@ MK_ORIG(country_ai_hourly, void, (uintptr_t));
 MK_ORIG(supply_update, uintptr_t, (uintptr_t, uint8_t));
 MK_ORIG(gfx_draw_indexed, uintptr_t, (uintptr_t, int, int, int));
 MK_ORIG(autosave_game, void, (uintptr_t));
+MK_ORIG(autosave_cloud_game, void, (uintptr_t));
+MK_ORIG(autosave_ironman_game, void, (uintptr_t));
 
 // 1. Hook CGameState::DoAIHourlyUpdates (0x1007346e0)
 MK_HOOK(ai_hourly_update, void, (uintptr_t closure)) {
@@ -270,27 +272,27 @@ MK_HOOK(gfx_draw_indexed, uintptr_t, (uintptr_t this_ptr, int mode, int count, i
     return mkhook_orig_gfx_draw_indexed(this_ptr, mode, count, type);
 }
 
-// 5. Hook Autosave (0x1007b2d60) - Zero-Stutter Copy-on-Write Background Save via fork()
-MK_HOOK(autosave_game, void, (uintptr_t this_ptr)) {
+// 5. Hook Autosaves - Zero-Stutter Copy-on-Write Background Save via fork()
+static void dispatch_async_save(const char* tag, void (*orig)(uintptr_t), uintptr_t this_ptr) {
     if (!perf::is_perf_enabled() || !perf::is_async_save_enabled()) {
-        mk_log("P80 [autosave] Executing synchronous autosave (async save disabled)");
-        mkhook_orig_autosave_game(this_ptr);
+        mk_log("P80 [autosave] Executing synchronous %s autosave (async save disabled)", tag);
+        orig(this_ptr);
         return;
     }
 
     auto t0 = std::chrono::high_resolution_clock::now();
     pid_t pid = fork();
     if (pid < 0) {
-        mk_log("P80 [autosave] fork() failed with errno %d; fallback to synchronous autosave", errno);
-        mkhook_orig_autosave_game(this_ptr);
+        mk_log("P80 [autosave] fork() failed with errno %d; fallback to synchronous %s autosave", errno, tag);
+        orig(this_ptr);
         return;
     }
 
     if (pid == 0) {
         // --- CHILD PROCESS ---
         // Duplicated virtual memory via Copy-on-Write (COW).
-        // Writes autosave.hoi4 in background without blocking parent simulation.
-        mkhook_orig_autosave_game(this_ptr);
+        // Writes save file in background without blocking parent simulation.
+        orig(this_ptr);
         _exit(0); // Immediately exit child without running parent atexit or global destructors
     }
 
@@ -303,8 +305,23 @@ MK_HOOK(autosave_game, void, (uintptr_t this_ptr)) {
     perf::g_last_async_save_pid.store(pid, std::memory_order_relaxed);
     perf::g_async_save_in_progress.store(true, std::memory_order_relaxed);
 
-    mk_log("P80 [autosave] Background save dispatched! Child PID: %d | fork time: %.2f ms | 0 frame drops in simulation!",
-           pid, fork_us / 1000.0);
+    mk_log("P80 [autosave] Background %s save dispatched! Child PID: %d | fork time: %.2f ms | 0 frame drops in simulation!",
+           tag, pid, fork_us / 1000.0);
+}
+
+// 5a. Local Autosave (0x1007b36b0)
+MK_HOOK(autosave_game, void, (uintptr_t this_ptr)) {
+    dispatch_async_save("local", mkhook_orig_autosave_game, this_ptr);
+}
+
+// 5b. Cloud Autosave (0x1007b2d60)
+MK_HOOK(autosave_cloud_game, void, (uintptr_t this_ptr)) {
+    dispatch_async_save("cloud", mkhook_orig_autosave_cloud_game, this_ptr);
+}
+
+// 5c. Ironman Autosave (0x1007b2bd0)
+MK_HOOK(autosave_ironman_game, void, (uintptr_t this_ptr)) {
+    dispatch_async_save("ironman", mkhook_orig_autosave_ironman_game, this_ptr);
 }
 } // extern "C"
 
