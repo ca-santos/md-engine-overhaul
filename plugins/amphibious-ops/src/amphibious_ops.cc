@@ -1,6 +1,7 @@
 // amphibious_ops.cc: Native Amphibious Operations & Lift System Plugin for Millennium Dawn.
-// Implements operational amphibious lift modeling, dynamic invasion cap enforcement,
-// Task Force UI tooltip telemetry, and in-game console commands.
+// Implements operational amphibious lift modeling across 4 physical categories:
+// (1) Troops (infantry/marines), (2) Vehicles (AAV/ACV/armor/artillery),
+// (3) Aircraft Spots (rotary-wing/tiltrotor/STOVL), (4) Connectors (LCAC/LCU/LCM well-deck).
 // All engine memory reads are strictly guarded via mach_vm_read (zero-crash constraint).
 
 #include <cstdint>
@@ -76,24 +77,47 @@ static bool str_contains_icase(const std::string &haystack, const std::string &n
 }
 
 // ---- Data Structures & Configuration ----------------------------------------
+struct CategoryLift {
+    int troops = 0;             // Troop lift points (1 pt ≈ 1 infantry/marine battalion)
+    int vehicles = 0;           // Heavy vehicle/armor points (1 pt ≈ 1 AAV/mechanized/armor battalion)
+    int aircraft_spots = 0;     // Aviation capacity (rotary-wing, tiltrotor, STOVL)
+    int connectors = 0;         // Well-deck connector slots (LCAC, LCU, LCM)
+    bool beach_assault = false; // Capable of raw beachhead assault without port
+
+    CategoryLift& operator+=(const CategoryLift &o) {
+        troops += o.troops;
+        vehicles += o.vehicles;
+        aircraft_spots += o.aircraft_spots;
+        connectors += o.connectors;
+        beach_assault = beach_assault || o.beach_assault;
+        return *this;
+    }
+
+    int composite_lift() const {
+        return troops + vehicles + connectors * 2;
+    }
+};
+
 struct ShipLiftData {
     bool is_amphibious = false;
-    int lift_points = 0;
     std::string name;
     std::string role;
+    CategoryLift cap;
+    int lift_points = 0;
 };
 
 struct FleetLiftData {
     uintptr_t fleet_ptr = 0;
     std::string fleet_name;
+    CategoryLift total_cap;
     int total_lift = 0;
     int ship_count = 0;
     std::vector<ShipLiftData> ships;
 };
 
 // TSV Configuration Tables
-static std::unordered_map<std::string, int> g_hull_lift;
-static std::unordered_map<std::string, int> g_module_lift;
+static std::unordered_map<std::string, CategoryLift> g_hull_caps;
+static std::unordered_map<std::string, CategoryLift> g_module_caps;
 static bool g_config_loaded = false;
 
 static void load_config() {
@@ -101,18 +125,29 @@ static void load_config() {
     g_config_loaded = true;
 
     // Hardcoded fallback baseline values (matching MD helicopter operator specs)
-    g_hull_lift["helicopter_operator_hull_1"] = 10;
-    g_hull_lift["helicopter_operator_hull_2"] = 12;
-    g_hull_lift["helicopter_operator_hull_3"] = 14;
-    g_hull_lift["helicopter_operator_hull_4"] = 16;
-    g_hull_lift["helicopter_operator_hull_5"] = 18;
-    g_hull_lift["helicopter_operator_hull_6"] = 20;
+    g_hull_caps["helicopter_operator_hull_1"] = {2, 2, 2, 1, true};
+    g_hull_caps["helicopter_operator_hull_2"] = {3, 2, 2, 1, true};
+    g_hull_caps["helicopter_operator_hull_3"] = {3, 3, 4, 1, true};
+    g_hull_caps["helicopter_operator_hull_4"] = {4, 3, 6, 2, true};
+    g_hull_caps["helicopter_operator_hull_5"] = {5, 4, 8, 2, true};
+    g_hull_caps["helicopter_operator_hull_6"] = {6, 5, 10, 3, true};
 
-    g_module_lift["module_light_flight_deck_1"] = 12;        // LPD / LSD (Amphibious Transport Dock)
-    g_module_lift["module_light_flight_deck_2"] = 16;        // LPH (Multipurpose Helicopter Assault)
-    g_module_lift["module_light_flight_deck_3"] = 24;        // LHA / LHD (Landing Helicopter Assault)
-    g_module_lift["module_light_flight_deck_future_1"] = 28; // Advanced LPD
-    g_module_lift["module_light_flight_deck_future_2"] = 32; // Hyper Advanced LHA
+    // Specialized Modules
+    // module_light_flight_deck_1: LPD / LSD (Amphibious Transport Dock) - High vehicle & well-deck
+    g_module_caps["module_light_flight_deck_1"] = {4, 6, 4, 4, true};
+
+    // module_light_flight_deck_2: LPH (Multipurpose Helicopter Assault) - Balanced aviation assault
+    g_module_caps["module_light_flight_deck_2"] = {5, 3, 16, 1, true};
+
+    // module_light_flight_deck_3: LHA / LHD (Landing Helicopter Assault) - Flagship air & troop lift
+    g_module_caps["module_light_flight_deck_3"] = {8, 4, 28, 2, true};
+
+    // Advanced & Future
+    g_module_caps["module_light_flight_deck_future_1"] = {6, 9, 6, 5, true};
+    g_module_caps["module_light_flight_deck_future_2"] = {10, 6, 36, 3, true};
+
+    // Commercial Ro-Ro / Sealift auxiliary (No well deck, cannot assault raw beaches)
+    g_module_caps["module_sealift_ro_ro"] = {4, 12, 0, 0, false};
 
     // Attempt to load from data/amph_lift.tsv if present
     const char *data_paths[] = {
@@ -128,18 +163,19 @@ static void load_config() {
             while (std::getline(file, line)) {
                 if (line.empty() || line[0] == '#') continue;
                 std::istringstream iss(line);
-                std::string type, id, desc;
-                int points = 0;
-                if (iss >> type >> id >> points) {
-                    if (type == "hull") g_hull_lift[id] = points;
-                    else if (type == "module") g_module_lift[id] = points;
+                std::string type, id;
+                int tr = 0, veh = 0, air = 0, conn = 0, b_assault = 0;
+                if (iss >> type >> id >> tr >> veh >> air >> conn >> b_assault) {
+                    CategoryLift cap = {tr, veh, air, conn, b_assault != 0};
+                    if (type == "hull") g_hull_caps[id] = cap;
+                    else if (type == "module") g_module_caps[id] = cap;
                 }
             }
-            mk_log("[amph] Loaded lift configuration from '%s'", path);
+            mk_log("[amph] Loaded multi-category lift configuration from '%s'", path);
             return;
         }
     }
-    mk_log("[amph] Using embedded default lift configuration table");
+    mk_log("[amph] Using embedded default multi-category lift table");
 }
 
 // ---- Memory Scanner for VTables ---------------------------------------------
@@ -319,36 +355,67 @@ static ShipLiftData analyze_ship(uintptr_t ship) {
                   str_contains_icase(variant_name, "Dokdo") || str_contains_icase(variant_name, "Mistral") ||
                   str_contains_icase(data.name, "Dokdo") || str_contains_icase(data.name, "Mistral");
 
-    // 6. Map to Amphibious Role and Lift Points
-    // Tier 1: Amphibious Transport Dock (LPD/LSD) - 320.0 cannon attack in MD
+    bool kw_roro = str_contains_icase(variant_name, "Ro-Ro") || str_contains_icase(data.name, "Ro-Ro") ||
+                   str_contains_icase(variant_name, "Sealift") || str_contains_icase(data.name, "Sealift") ||
+                   str_contains_icase(variant_name, "LST") || str_contains_icase(data.name, "LST");
+
+    // Hull base identification (defaults to Hull IV if unknown)
+    CategoryLift hull_base = {3, 2, 4, 1, true};
+    for (int h = 6; h >= 1; h--) {
+        std::string hkey = "helicopter_operator_hull_" + std::to_string(h);
+        if (str_contains_icase(variant_name, hkey)) {
+            hull_base = g_hull_caps[hkey];
+            break;
+        }
+    }
+
+    // 6. Map to Physical Categories (Phase 1 Model)
+    // Profile 1: Amphibious Transport Dock (LPD/LSD) - Heavy vehicle & well-deck connectors
     if ((lg_attack >= 280.0 && lg_attack <= 360.0) || kw_lpd) {
         data.is_amphibious = true;
         data.role = "LPD / LSD (Amphibious Transport Dock)";
-        data.lift_points = 12;
+        data.cap = g_module_caps["module_light_flight_deck_1"];
+        data.cap += hull_base;
+        data.lift_points = data.cap.composite_lift();
     }
-    // Tier 2: Advanced LPD - 460.0 cannon attack in MD
+    // Profile 2: Advanced LPD - 460.0 cannon attack in MD
     else if (lg_attack >= 420.0 && lg_attack <= 500.0) {
         data.is_amphibious = true;
         data.role = "Advanced LPD";
-        data.lift_points = 28;
+        data.cap = g_module_caps["module_light_flight_deck_future_1"];
+        data.cap += hull_base;
+        data.lift_points = data.cap.composite_lift();
     }
-    // Tier 3: Multipurpose Helicopter Assault (LPH) - 180.0 cannon attack, carrier_size 1 in MD
+    // Profile 3: Multipurpose Helicopter Assault (LPH) - 180.0 cannon attack, carrier_size 1 in MD
     else if (kw_lph || (carrier_size == 1 && lg_attack >= 140.0 && lg_attack <= 220.0)) {
         data.is_amphibious = true;
         data.role = "LPH (Multipurpose Helicopter Assault)";
-        data.lift_points = 16;
+        data.cap = g_module_caps["module_light_flight_deck_2"];
+        data.cap += hull_base;
+        data.lift_points = data.cap.composite_lift();
     }
-    // Tier 5: Hyper Advanced LHA - 240.0 cannon attack, carrier_size 2 in MD
+    // Profile 4: Hyper Advanced LHA - 240.0 cannon attack, carrier_size 2 in MD
     else if (carrier_size >= 2 && lg_attack >= 210.0 && lg_attack <= 270.0) {
         data.is_amphibious = true;
         data.role = "Hyper Advanced LHA";
-        data.lift_points = 32;
+        data.cap = g_module_caps["module_light_flight_deck_future_2"];
+        data.cap += hull_base;
+        data.lift_points = data.cap.composite_lift();
     }
-    // Tier 4: Landing Helicopter Assault (LHA/LHD) - 40.0 cannon attack, carrier_size 2 in MD
+    // Profile 5: Landing Helicopter Assault (LHA/LHD) - 40.0 cannon attack, carrier_size 2 in MD
     else if (kw_lha || (carrier_size >= 2 && lg_attack >= 20.0 && lg_attack <= 80.0)) {
         data.is_amphibious = true;
         data.role = "LHA / LHD (Landing Helicopter Assault)";
-        data.lift_points = 24;
+        data.cap = g_module_caps["module_light_flight_deck_3"];
+        data.cap += hull_base;
+        data.lift_points = data.cap.composite_lift();
+    }
+    // Profile 6: Commercial Ro-Ro / Heavy Sealift (Administrative: requires port or secured beachhead)
+    else if (kw_roro) {
+        data.is_amphibious = true;
+        data.role = "Ro-Ro Vehicle Sealift (Administrative Only)";
+        data.cap = g_module_caps["module_sealift_ro_ro"];
+        data.lift_points = data.cap.composite_lift();
     }
 
     return data;
@@ -374,6 +441,7 @@ static FleetLiftData analyze_fleet(uintptr_t fleet) {
         ShipLiftData s_data = analyze_ship(ship);
         if (s_data.is_amphibious) {
             data.ships.push_back(s_data);
+            data.total_cap += s_data.cap;
             data.total_lift += s_data.lift_points;
             data.ship_count++;
         }
@@ -384,11 +452,12 @@ static FleetLiftData analyze_fleet(uintptr_t fleet) {
 
 // Global scan across all live fleets in memory (with caching)
 static int g_cached_total_lift = 0;
+static CategoryLift g_cached_national_cap;
 static std::vector<FleetLiftData> g_cached_fleets;
 static std::chrono::steady_clock::time_point g_last_scan_time;
 static std::unordered_set<uintptr_t> g_ui_observed_fleets;
 
-static int get_player_national_lift(std::vector<FleetLiftData> *out_fleets = nullptr) {
+static int get_player_national_lift(std::vector<FleetLiftData> *out_fleets = nullptr, CategoryLift *out_cap = nullptr) {
     load_config();
 
     auto now = std::chrono::steady_clock::now();
@@ -396,6 +465,7 @@ static int get_player_national_lift(std::vector<FleetLiftData> *out_fleets = nul
 
     // Use cached data for fast hook execution (TTL = 2500ms) unless a full report is requested
     if (out_fleets == nullptr && elapsed_ms < 2500 && g_last_scan_time.time_since_epoch().count() > 0) {
+        if (out_cap) *out_cap = g_cached_national_cap;
         return g_cached_total_lift;
     }
 
@@ -464,6 +534,7 @@ static int get_player_national_lift(std::vector<FleetLiftData> *out_fleets = nul
     }
 
     int total_lift = 0;
+    CategoryLift national_cap;
     std::vector<FleetLiftData> active_amph_fleets;
 
     for (auto &pair : fleet_groups) {
@@ -476,6 +547,7 @@ static int get_player_national_lift(std::vector<FleetLiftData> *out_fleets = nul
         f_data.ships = ships;
         f_data.ship_count = (int)ships.size();
         for (const auto &s : ships) {
+            f_data.total_cap += s.cap;
             f_data.total_lift += s.lift_points;
         }
 
@@ -489,19 +561,25 @@ static int get_player_national_lift(std::vector<FleetLiftData> *out_fleets = nul
         }
 
         total_lift += f_data.total_lift;
+        national_cap += f_data.total_cap;
         active_amph_fleets.push_back(f_data);
     }
 
-    mk_log("[amph] Memory scan: %zu ships scanned -> %zu amph ships across %zu task forces (National Lift: %d pts)",
-           ships_found.size(), amph_count, active_amph_fleets.size(), total_lift);
+    mk_log("[amph] Memory scan: %zu ships scanned -> %zu amph ships across %zu task forces (Troops: %d, Veh: %d, Air: %d, Conn: %d)",
+           ships_found.size(), amph_count, active_amph_fleets.size(),
+           national_cap.troops, national_cap.vehicles, national_cap.aircraft_spots, national_cap.connectors);
 
     // Update cache
     g_cached_total_lift = total_lift;
+    g_cached_national_cap = national_cap;
     g_cached_fleets = active_amph_fleets;
     g_last_scan_time = now;
 
     if (out_fleets) {
         *out_fleets = active_amph_fleets;
+    }
+    if (out_cap) {
+        *out_cap = national_cap;
     }
 
     return total_lift;
@@ -532,16 +610,20 @@ MK_HOOK(country_invasion_cap, int, (uintptr_t country)) {
         return engine_cap;
     }
 
-    int lift = amph::get_player_national_lift();
-    int allowed_divs = lift / 12;
+    amph::CategoryLift national_cap;
+    int lift = amph::get_player_national_lift(nullptr, &national_cap);
 
-    // Allow at least 1 division for minor marine raiding / infiltration
+    // Each balanced division requires ~4 composite lift points or 3 troop points
+    int allowed_divs = std::min(national_cap.troops / 3, lift / 12);
+
+    // Allow at least 1 division for minor marine raiding / commando infiltration
     int effective_cap = std::max(1, std::min(engine_cap, allowed_divs));
 
     static int logged_cap = -1;
     if (logged_cap != effective_cap) {
         logged_cap = effective_cap;
-        mk_log("[amph] Player naval invasion division cap evaluated: %d divs (Engine: %d, Lift: %d pts)", effective_cap, engine_cap, lift);
+        mk_log("[amph] Player naval invasion division cap evaluated: %d divs (Engine: %d, Troops: %d, Veh: %d, Conn: %d)",
+               effective_cap, engine_cap, national_cap.troops, national_cap.vehicles, national_cap.connectors);
     }
 
     return effective_cap;
@@ -563,27 +645,47 @@ MK_HOOK(order_invasion_ready, char, (uintptr_t order, uintptr_t tooltip_str)) {
     int div_count = 0;
     if (!amph::rd(order + 0x1ec, &div_count, 4) || div_count <= 0) return ready;
 
-    int required_lift = div_count * 12; // 12 pts per division
-    int national_lift = amph::get_player_national_lift();
+    // Multi-Category Physical Demand for the invasion task:
+    // Standard Marine Division: 3 troop battalions, 2 vehicle/armor battalions (AAVs/tanks), 1 connector slot
+    int req_troops = div_count * 3;
+    int req_vehicles = div_count * 2;
+    int req_connectors = div_count * 1;
+    int req_composite_lift = div_count * 12;
+
+    amph::CategoryLift national_cap;
+    int national_lift = amph::get_player_national_lift(nullptr, &national_cap);
+
+    bool has_troops = national_cap.troops >= req_troops;
+    bool has_vehicles = national_cap.vehicles >= req_vehicles;
+    bool has_connectors = national_cap.connectors >= req_connectors;
+    bool has_beach_assault = national_cap.beach_assault;
+    bool physically_ready = has_troops && has_vehicles && has_connectors && has_beach_assault;
 
     if (tooltip_str && amph::ptr_like(tooltip_str)) {
-        char msg[256];
-        bool has_lift = national_lift >= required_lift;
+        char msg[512];
         snprintf(msg, sizeof(msg),
-                 "\n§YAmphibious Warfare Telemetry:§!\n"
+                 "\n§YAmphibious Operation Physical Lift Audit:§!\n"
                  "  Assigned Divisions: §W%d§!\n"
-                 "  Required Lift: §Y%d pts§!\n"
-                 "  Available Fleet Lift: %s%d pts§! (%s)",
-                 div_count, required_lift,
-                 has_lift ? "§G" : "§R", national_lift,
-                 has_lift ? "§GREADY§!" : "§RINSUFFICIENT LIFT§!");
+                 "  • Troops Lift: %s%d / %d pts§!\n"
+                 "  • Vehicle Decks: %s%d / %d pts§!\n"
+                 "  • Well-Deck Connectors: %s%d / %d slots§!\n"
+                 "  • Air Wing Spots: §G%d available§!\n"
+                 "  • Beachhead Assault: %s§!\n"
+                 "  • Status: %s",
+                 div_count,
+                 has_troops ? "§G" : "§R", national_cap.troops, req_troops,
+                 has_vehicles ? "§G" : "§R", national_cap.vehicles, req_vehicles,
+                 has_connectors ? "§G" : "§R", national_cap.connectors, req_connectors,
+                 national_cap.aircraft_spots,
+                 has_beach_assault ? "§GCAPABLE (LPD/LHA)§!" : "§RRESTRICTED (Ro-Ro/Port Only)§!",
+                 physically_ready ? "§GREADY§!" : "§RINSUFFICIENT LIFT CATEGORIES§!");
 
         ((std::string *)tooltip_str)->append(msg);
     }
 
     const char *strict_env = getenv("MK_AMPH_STRICT");
-    if (strict_env && !strcmp(strict_env, "1") && national_lift < required_lift) {
-        return 0; // Not ready
+    if (strict_env && !strcmp(strict_env, "1") && (!physically_ready || national_lift < req_composite_lift)) {
+        return 0; // Strictly block launch if physical categories are not satisfied
     }
 
     return ready;
@@ -615,18 +717,28 @@ MK_HOOK(ui_tf_tooltip, uintptr_t, (uintptr_t entry, uintptr_t hovered, uintptr_t
 
     if (f_data.total_lift > 0) {
         char badge[512];
-        int divs_supported = f_data.total_lift / 12;
+        int divs_supported = std::min(f_data.total_cap.troops / 3, f_data.total_lift / 12);
         snprintf(badge, sizeof(badge),
                  "\n--------------------\n"
-                 "§YAmphibious Assault Lift:§! §G%d pts§! (~%d Marine Divs)\n"
+                 "§YAmphibious Ready Group (ARG) Profile:§!\n"
+                 "  • Troop Lift: §G%d pts§! (~%d Battalions / ~%d Divs)\n"
+                 "  • Vehicle Decks: §G%d pts§! (AAV & Armor Slots)\n"
+                 "  • Flight Deck Spots: §G%d slots§! (Helo/V-STOL)\n"
+                 "  • Well-Deck Connectors: §G%d slots§! (LCAC/LCU)\n"
+                 "  • Raw Beachhead Assault: %s§!\n"
                  "§TAssault Vessels:§!",
-                 f_data.total_lift, divs_supported);
+                 f_data.total_cap.troops, f_data.total_cap.troops, divs_supported,
+                 f_data.total_cap.vehicles,
+                 f_data.total_cap.aircraft_spots,
+                 f_data.total_cap.connectors,
+                 f_data.total_cap.beach_assault ? "§GCAPABLE§!" : "§RPORT REQUIRED§!");
 
         std::string extra(badge);
         for (const auto &s : f_data.ships) {
-            char ship_line[128];
-            snprintf(ship_line, sizeof(ship_line), "\n  • §W%s§! (%s): §G+%d pts§!",
-                     s.name.c_str(), s.role.c_str(), s.lift_points);
+            char ship_line[256];
+            snprintf(ship_line, sizeof(ship_line), "\n  • §W%s§! (%s):\n     [Trp: §G+%d§! | Veh: §G+%d§! | Air: §G+%d§! | Conn: §G+%d§!]",
+                     s.name.c_str(), s.role.c_str(),
+                     s.cap.troops, s.cap.vehicles, s.cap.aircraft_spots, s.cap.connectors);
             extra.append(ship_line);
         }
 
@@ -637,8 +749,10 @@ MK_HOOK(ui_tf_tooltip, uintptr_t, (uintptr_t entry, uintptr_t hovered, uintptr_t
             } else {
                 s->append(extra);
             }
-            mk_log("[amph] Displayed Task Force tooltip for '%s': Lift %d pts (%d ships)",
-                   f_data.fleet_name.c_str(), f_data.total_lift, f_data.ship_count);
+            mk_log("[amph] Displayed Task Force category tooltip for '%s': Trp %d, Veh %d, Air %d, Conn %d (%d ships)",
+                   f_data.fleet_name.c_str(),
+                   f_data.total_cap.troops, f_data.total_cap.vehicles,
+                   f_data.total_cap.aircraft_spots, f_data.total_cap.connectors, f_data.ship_count);
             return 1;
         }
     }
@@ -652,18 +766,27 @@ void mk_amph_append_ship_tooltip(uintptr_t ship, void *tooltip_str) {
     amph::ShipLiftData s_data = amph::analyze_ship(ship);
     if (!s_data.is_amphibious || s_data.lift_points <= 0) return;
 
-    char badge[256];
-    int battalions = s_data.lift_points / 4;
+    char badge[384];
     snprintf(badge, sizeof(badge),
              "\n--------------------\n"
              "§YAmphibious Assault Vessel§!\n"
              "  Role: §W%s§!\n"
-             "  Amphibious Lift: §G+%d pts§! (~%d Marine Battalions)",
-             s_data.role.c_str(), s_data.lift_points, battalions);
+             "  • Troop Capacity: §G+%d pts§! (~%d Battalions)\n"
+             "  • Vehicle Decks: §G+%d pts§! (AAV/Armor)\n"
+             "  • Flight Deck Spots: §G+%d slots§! (Helo/STOVL)\n"
+             "  • Well-Deck Connectors: §G+%d slots§! (LCAC/LCU)\n"
+             "  • Beachhead Assault: %s§!",
+             s_data.role.c_str(),
+             s_data.cap.troops, s_data.cap.troops,
+             s_data.cap.vehicles,
+             s_data.cap.aircraft_spots,
+             s_data.cap.connectors,
+             s_data.cap.beach_assault ? "§GCAPABLE§!" : "§RPORT REQUIRED§!");
 
     std::string *s = (std::string *)tooltip_str;
     s->append(badge);
-    mk_log("[amph] Appended ship tooltip for '%s': +%d pts", s_data.name.c_str(), s_data.lift_points);
+    mk_log("[amph] Appended ship category tooltip for '%s': Trp %d, Veh %d, Conn %d",
+           s_data.name.c_str(), s_data.cap.troops, s_data.cap.vehicles, s_data.cap.connectors);
 }
 
 } // extern "C"
@@ -671,35 +794,51 @@ void mk_amph_append_ship_tooltip(uintptr_t ship, void *tooltip_str) {
 // =============================================================================
 // In-Game Console Command: mk_amph
 // =============================================================================
-MK_COMMAND(amph, "mk_amph", "Displays naval amphibious lift capacity and task-force breakdown.", mk::NoArgs) {
+MK_COMMAND(amph, "mk_amph", "Displays naval amphibious lift capacity across all 4 categories and task-force breakdown.", mk::NoArgs) {
     std::vector<amph::FleetLiftData> fleets;
-    int total_lift = amph::get_player_national_lift(&fleets);
-    int divs = total_lift / 12;
+    amph::CategoryLift national_cap;
+    int total_lift = amph::get_player_national_lift(&fleets, &national_cap);
+    int divs = std::min(national_cap.troops / 3, total_lift / 12);
 
     int pc = mk::player_country();
     std::string date_str = mk::format_date(mk::hours());
 
     char summary[1024];
     snprintf(summary, sizeof(summary),
-             "=== AMPHIBIOUS OPERATIONS REPORT ===\n"
+             "=== AMPHIBIOUS OPERATIONS REPORT (4-CATEGORY MODEL) ===\n"
              "Date: %s | Player Tag ID: %d\n"
-             "National Amphibious Lift: %d pts (Supports ~%d Marine Divisions)\n"
+             "National Physical Capacity:\n"
+             "  • Troop Lift: %d pts (Supports ~%d Marine Divisions)\n"
+             "  • Vehicle Decks: %d pts (AAV & Armor Slots)\n"
+             "  • Flight Deck Spots: %d slots (Helicopters & STOVL)\n"
+             "  • Well-Deck Connectors: %d slots (LCAC / LCU)\n"
+             "  • Beachhead Assault Status: %s\n"
              "Active Amphibious Task Forces: %zu\n",
-             date_str.c_str(), pc, total_lift, divs, fleets.size());
+             date_str.c_str(), pc,
+             national_cap.troops, divs,
+             national_cap.vehicles,
+             national_cap.aircraft_spots,
+             national_cap.connectors,
+             national_cap.beach_assault ? "CAPABLE" : "PORT REQUIRED",
+             fleets.size());
 
     std::string out(summary);
     int idx = 1;
     for (const auto &f : fleets) {
         char f_buf[256];
         std::string fname = !f.fleet_name.empty() ? f.fleet_name : ("Task Force #" + std::to_string(idx));
-        snprintf(f_buf, sizeof(f_buf), "\n[%s] Lift: %d pts (%d ship%s)\n",
-                 fname.c_str(), f.total_lift, f.ship_count, f.ship_count > 1 ? "s" : "");
+        snprintf(f_buf, sizeof(f_buf), "\n[%s] Ships: %d | Trp: %d | Veh: %d | Air: %d | Conn: %d (%s)\n",
+                 fname.c_str(), f.ship_count,
+                 f.total_cap.troops, f.total_cap.vehicles,
+                 f.total_cap.aircraft_spots, f.total_cap.connectors,
+                 f.total_cap.beach_assault ? "Beach Assault: YES" : "Beach Assault: NO (Port Only)");
         out.append(f_buf);
         idx++;
         for (const auto &s : f.ships) {
-            char s_buf[128];
-            snprintf(s_buf, sizeof(s_buf), "  - %s: %s (+%d pts)\n",
-                     s.name.c_str(), s.role.c_str(), s.lift_points);
+            char s_buf[160];
+            snprintf(s_buf, sizeof(s_buf), "  - %s (%s): Trp +%d, Veh +%d, Air +%d, Conn +%d\n",
+                     s.name.c_str(), s.role.c_str(),
+                     s.cap.troops, s.cap.vehicles, s.cap.aircraft_spots, s.cap.connectors);
             out.append(s_buf);
         }
     }

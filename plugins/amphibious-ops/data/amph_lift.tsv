@@ -1,16 +1,33 @@
-# Millennium Dawn - Amphibious Lift Definitions
-# Format: <type>	<identifier>	<lift_points>	<description>
-# Type: 'hull' for ship hulls, 'module' for ship flight deck / well-deck modules
+# Millennium Dawn - Amphibious Warfare Category Definitions (Phase 1)
+# Format: <type>	<identifier>	<troops>	<vehicles>	<aircraft>	<connectors>	<beach_assault>	<description>
+# Units:
+#   troops: Troop lift points (1 pt ≈ 1 infantry/marine battalion equivalent)
+#   vehicles: Vehicle/Armor lift points (1 pt ≈ 1 mechanized/AAV/tank battalion equivalent)
+#   aircraft: Aviation spots on flight deck & hangar (rotary-wing, tiltrotor, STOVL)
+#   connectors: Well-deck landing craft capacity (LCAC hovercraft, LCU, LCM slots)
+#   beach_assault: 1 if capable of assault on raw beaches without port, 0 if administrative sealift (Ro-Ro/LST)
 
-hull	helicopter_operator_hull_1	10	Helicopter Operator Hull I (Basic LPD)
-hull	helicopter_operator_hull_2	12	Helicopter Operator Hull II (Improved LPD)
-hull	helicopter_operator_hull_3	14	Helicopter Operator Hull III (Multipurpose LPH)
-hull	helicopter_operator_hull_4	16	Helicopter Operator Hull IV (Modern LPH/LHD)
-hull	helicopter_operator_hull_5	18	Helicopter Operator Hull V (Landing Helicopter Assault)
-hull	helicopter_operator_hull_6	20	Helicopter Operator Hull VI (Advanced LHA)
+# ---- Ship Hulls (Base Displacement Contribution) ----------------------------
+hull	helicopter_operator_hull_1	2	2	2	1	1	Helicopter Operator Hull I (Basic LPD)
+hull	helicopter_operator_hull_2	3	2	2	1	1	Helicopter Operator Hull II (Improved LPD)
+hull	helicopter_operator_hull_3	3	3	4	1	1	Helicopter Operator Hull III (Multipurpose LPH)
+hull	helicopter_operator_hull_4	4	3	6	2	1	Helicopter Operator Hull IV (Modern LPH/LHD)
+hull	helicopter_operator_hull_5	5	4	8	2	1	Helicopter Operator Hull V (Landing Helicopter Assault)
+hull	helicopter_operator_hull_6	6	5	10	3	1	Helicopter Operator Hull VI (Advanced LHA)
 
-module	module_light_flight_deck_1	12	Amphibious Transport Dock (LPD/LSD)
-module	module_light_flight_deck_2	16	Multipurpose Helicopter Assault (LPH)
-module	module_light_flight_deck_3	24	Landing Helicopter Assault (LHA/LHD)
-module	module_light_flight_deck_future_1	28	Advanced Amphibious Transport
-module	module_light_flight_deck_future_2	32	Hyper Advanced Helicopter Assault
+# ---- Specialized Flight Deck / Well-Deck Modules ----------------------------
+# LPD / LSD: Heavy vehicles and massive well-deck connectors; minimal air wing
+module	module_light_flight_deck_1	4	6	4	4	1	Amphibious Transport Dock (LPD/LSD)
+
+# LPH: Multipurpose rotary-wing assault; balanced troops and aviation, small dock
+module	module_light_flight_deck_2	5	3	16	1	1	Multipurpose Helicopter Assault (LPH)
+
+# LHA / LHD: Flagship expeditionary assault; massive troop & aviation, moderate well-deck
+module	module_light_flight_deck_3	8	4	28	2	1	Landing Helicopter Assault (LHA/LHD)
+
+# Future Generations
+module	module_light_flight_deck_future_1	6	9	6	5	1	Advanced Amphibious Transport Dock (Adv LPD)
+module	module_light_flight_deck_future_2	10	6	36	3	1	Hyper Advanced Helicopter Assault (Adv LHA)
+
+# Ro-Ro / Heavy Vehicle Commercial Sealift (Requires Captured Port or Beachhead)
+module	module_sealift_ro_ro	4	12	0	0	0	Heavy Ro-Ro Vehicle Sealift (Administrative Only)
