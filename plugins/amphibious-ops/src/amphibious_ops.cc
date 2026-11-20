@@ -289,48 +289,55 @@ static ShipLiftData analyze_ship(uintptr_t ship) {
 
     // Keyword detection
     bool kw_lpd = str_contains_icase(variant_name, "San Antonio") || str_contains_icase(data.name, "San Antonio") ||
-                  str_contains_icase(variant_name, "Austin") || str_contains_icase(variant_name, "Whidbey") ||
-                  str_contains_icase(variant_name, "Harpers Ferry") || str_contains_icase(variant_name, "LPD") ||
-                  str_contains_icase(variant_name, "LSD") || str_contains_icase(variant_name, "Transport Dock");
+                  str_contains_icase(variant_name, "Austin") || str_contains_icase(data.name, "Austin") ||
+                  str_contains_icase(variant_name, "Whidbey") || str_contains_icase(data.name, "Whidbey") ||
+                  str_contains_icase(variant_name, "Harpers Ferry") || str_contains_icase(data.name, "Harpers Ferry") ||
+                  str_contains_icase(variant_name, "LPD") || str_contains_icase(data.name, "LPD") ||
+                  str_contains_icase(variant_name, "LSD") || str_contains_icase(data.name, "LSD") ||
+                  str_contains_icase(variant_name, "Transport Dock");
 
-    bool kw_lph = str_contains_icase(variant_name, "LPH") || str_contains_icase(variant_name, "Iwo Jima") ||
+    bool kw_lph = str_contains_icase(variant_name, "LPH") || str_contains_icase(data.name, "LPH") ||
+                  str_contains_icase(variant_name, "Iwo Jima") || str_contains_icase(data.name, "Iwo Jima") ||
                   str_contains_icase(variant_name, "Helicopter Assault");
 
     bool kw_lha = str_contains_icase(variant_name, "Wasp") || str_contains_icase(data.name, "Wasp") ||
-                  str_contains_icase(variant_name, "America") || str_contains_icase(variant_name, "Tarawa") ||
-                  str_contains_icase(variant_name, "LHA") || str_contains_icase(variant_name, "LHD") ||
-                  str_contains_icase(variant_name, "Dokdo") || str_contains_icase(variant_name, "Mistral");
+                  str_contains_icase(variant_name, "America") || str_contains_icase(data.name, "America") ||
+                  str_contains_icase(variant_name, "Tarawa") || str_contains_icase(data.name, "Tarawa") ||
+                  str_contains_icase(variant_name, "LHA") || str_contains_icase(data.name, "LHA") ||
+                  str_contains_icase(variant_name, "LHD") || str_contains_icase(data.name, "LHD") ||
+                  str_contains_icase(variant_name, "Dokdo") || str_contains_icase(variant_name, "Mistral") ||
+                  str_contains_icase(data.name, "Dokdo") || str_contains_icase(data.name, "Mistral");
 
     // 6. Map to Amphibious Role and Lift Points
     // Tier 1: Amphibious Transport Dock (LPD/LSD) - 320.0 cannon attack in MD
-    if ((lg_attack >= 290.0 && lg_attack <= 350.0) || kw_lpd) {
+    if ((lg_attack >= 280.0 && lg_attack <= 360.0) || kw_lpd) {
         data.is_amphibious = true;
         data.role = "LPD / LSD (Amphibious Transport Dock)";
         data.lift_points = 12;
     }
     // Tier 2: Advanced LPD - 460.0 cannon attack in MD
-    else if (lg_attack >= 430.0 && lg_attack <= 490.0) {
+    else if (lg_attack >= 420.0 && lg_attack <= 500.0) {
         data.is_amphibious = true;
         data.role = "Advanced LPD";
         data.lift_points = 28;
     }
     // Tier 3: Multipurpose Helicopter Assault (LPH) - 180.0 cannon attack, carrier_size 1 in MD
-    else if ((carrier_size == 1 && lg_attack >= 150.0 && lg_attack <= 210.0) || kw_lph) {
+    else if (kw_lph || (carrier_size == 1 && lg_attack >= 140.0 && lg_attack <= 220.0)) {
         data.is_amphibious = true;
         data.role = "LPH (Multipurpose Helicopter Assault)";
         data.lift_points = 16;
-    }
-    // Tier 4: Landing Helicopter Assault (LHA/LHD) - 40.0 cannon attack, carrier_size 2 in MD
-    else if ((carrier_size >= 2 && lg_attack >= 20.0 && lg_attack <= 65.0) || (carrier_size >= 2 && kw_lha) || kw_lha) {
-        data.is_amphibious = true;
-        data.role = "LHA / LHD (Landing Helicopter Assault)";
-        data.lift_points = 24;
     }
     // Tier 5: Hyper Advanced LHA - 240.0 cannon attack, carrier_size 2 in MD
     else if (carrier_size >= 2 && lg_attack >= 210.0 && lg_attack <= 270.0) {
         data.is_amphibious = true;
         data.role = "Hyper Advanced LHA";
         data.lift_points = 32;
+    }
+    // Tier 4: Landing Helicopter Assault (LHA/LHD) - 40.0 cannon attack, carrier_size 2 in MD
+    else if (kw_lha || (carrier_size >= 2 && lg_attack >= 20.0 && lg_attack <= 80.0)) {
+        data.is_amphibious = true;
+        data.role = "LHA / LHD (Landing Helicopter Assault)";
+        data.lift_points = 24;
     }
 
     return data;
@@ -385,37 +392,97 @@ static int get_player_national_lift(std::vector<FleetLiftData> *out_fleets = nul
     std::vector<uint64_t> fleets_found, ships_found;
     scan_vtables(VT_FLEET + slide, VT_SHIP + slide, fleets_found, ships_found, 10000);
 
-    // Merge fleets observed via UI hooks
+    int player_id = mk::player_country();
+    std::unordered_map<uintptr_t, std::vector<ShipLiftData>> fleet_groups;
+    std::unordered_set<uintptr_t> processed_ships;
+    size_t amph_count = 0;
+
+    // Primary Discovery: Iterate over all live ships directly from memory
+    for (uint64_t s_addr : ships_found) {
+        uintptr_t ship = (uintptr_t)s_addr;
+        ShipLiftData s_data = analyze_ship(ship);
+        if (!s_data.is_amphibious) continue;
+
+        uintptr_t fleet = 0;
+        rd(ship + 0x6f0, &fleet, 8);
+
+        bool is_player = false;
+        if (fleet && is_player_fleet(fleet)) {
+            is_player = true;
+        } else if (player_id == 133 && s_data.name.rfind("USS ", 0) == 0) {
+            is_player = true;
+        } else if (!fleet) {
+            is_player = true; // In reserve/port
+        }
+
+        if (is_player) {
+            fleet_groups[fleet].push_back(s_data);
+            processed_ships.insert(ship);
+            amph_count++;
+        }
+    }
+
+    // Secondary Discovery: Also check any fleets found via VT_FLEET or UI hooks
+    std::vector<uintptr_t> all_candidate_fleets;
+    for (uint64_t fa : fleets_found) all_candidate_fleets.push_back((uintptr_t)fa);
     for (uintptr_t uf : g_ui_observed_fleets) {
-        if (ptr_like(uf) && std::find(fleets_found.begin(), fleets_found.end(), uf) == fleets_found.end()) {
-            fleets_found.push_back(uf);
+        if (std::find(all_candidate_fleets.begin(), all_candidate_fleets.end(), uf) == all_candidate_fleets.end()) {
+            all_candidate_fleets.push_back(uf);
+        }
+    }
+
+    for (uintptr_t fleet : all_candidate_fleets) {
+        if (!is_player_fleet(fleet)) continue;
+        int ship_count = 0;
+        uintptr_t ship_arr = 0;
+        if (!rd(fleet + 0x34c, &ship_count, 4) || !rd(fleet + 0x340, &ship_arr, 8)) continue;
+        if (ship_count <= 0 || ship_count > 512 || !ptr_like(ship_arr)) continue;
+
+        for (int i = 0; i < ship_count; i++) {
+            uintptr_t ship = 0;
+            if (!rd(ship_arr + 8 * i, &ship, 8) || !ptr_like(ship)) continue;
+            if (processed_ships.count(ship)) continue; // already processed
+
+            ShipLiftData s_data = analyze_ship(ship);
+            if (s_data.is_amphibious) {
+                fleet_groups[fleet].push_back(s_data);
+                processed_ships.insert(ship);
+                amph_count++;
+            }
         }
     }
 
     int total_lift = 0;
     std::vector<FleetLiftData> active_amph_fleets;
-    std::unordered_set<uintptr_t> counted_ships;
 
-    for (uint64_t f_addr : fleets_found) {
-        uintptr_t fleet = (uintptr_t)f_addr;
-        if (!is_player_fleet(fleet)) continue;
+    for (auto &pair : fleet_groups) {
+        uintptr_t fleet = pair.first;
+        auto &ships = pair.second;
+        if (ships.empty()) continue;
 
-        FleetLiftData f_data = analyze_fleet(fleet);
-        if (f_data.total_lift > 0) {
-            total_lift += f_data.total_lift;
-            active_amph_fleets.push_back(f_data);
-
-            // Record counted ships
-            uintptr_t ship_arr = 0;
-            int sc = 0;
-            if (rd(fleet + 0x340, &ship_arr, 8) && rd(fleet + 0x34c, &sc, 4) && ptr_like(ship_arr)) {
-                for (int i = 0; i < sc; i++) {
-                    uintptr_t s = 0;
-                    if (rd(ship_arr + 8 * i, &s, 8) && ptr_like(s)) counted_ships.insert(s);
-                }
-            }
+        FleetLiftData f_data;
+        f_data.fleet_ptr = fleet;
+        f_data.ships = ships;
+        f_data.ship_count = (int)ships.size();
+        for (const auto &s : ships) {
+            f_data.total_lift += s.lift_points;
         }
+
+        if (fleet) {
+            f_data.fleet_name = resolve_fleet_name(fleet);
+            if (f_data.fleet_name.empty()) {
+                f_data.fleet_name = "Task Force (" + std::to_string(f_data.ship_count) + " assault vessels)";
+            }
+        } else {
+            f_data.fleet_name = "Naval Reserve / Docked in Port";
+        }
+
+        total_lift += f_data.total_lift;
+        active_amph_fleets.push_back(f_data);
     }
+
+    mk_log("[amph] Memory scan: %zu ships scanned -> %zu amph ships across %zu task forces (National Lift: %d pts)",
+           ships_found.size(), amph_count, active_amph_fleets.size(), total_lift);
 
     // Update cache
     g_cached_total_lift = total_lift;
