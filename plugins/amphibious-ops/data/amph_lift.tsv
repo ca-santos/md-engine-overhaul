@@ -1,0 +1,16 @@
+# Millennium Dawn - Amphibious Lift Definitions
+# Format: <type>	<identifier>	<lift_points>	<description>
+# Type: 'hull' for ship hulls, 'module' for ship flight deck / well-deck modules
+
+hull	helicopter_operator_hull_1	10	Helicopter Operator Hull I (Basic LPD)
+hull	helicopter_operator_hull_2	12	Helicopter Operator Hull II (Improved LPD)
+hull	helicopter_operator_hull_3	14	Helicopter Operator Hull III (Multipurpose LPH)
+hull	helicopter_operator_hull_4	16	Helicopter Operator Hull IV (Modern LPH/LHD)
+hull	helicopter_operator_hull_5	18	Helicopter Operator Hull V (Landing Helicopter Assault)
+hull	helicopter_operator_hull_6	20	Helicopter Operator Hull VI (Advanced LHA)
+
+module	module_light_flight_deck_1	12	Amphibious Transport Dock (LPD/LSD)
+module	module_light_flight_deck_2	16	Multipurpose Helicopter Assault (LPH)
+module	module_light_flight_deck_3	24	Landing Helicopter Assault (LHA/LHD)
+module	module_light_flight_deck_future_1	28	Advanced Amphibious Transport
+module	module_light_flight_deck_future_2	32	Hyper Advanced Helicopter Assault

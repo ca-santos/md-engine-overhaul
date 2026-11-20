@@ -1,0 +1,19 @@
+{
+  "id": "amphibious-ops",
+  "name": "Amphibious Operations & Lift System",
+  "version": "0.1.0",
+  "description": "Native amphibious lift model for helicopter operators (LHA/LHD/LPD), invasion cap enforcement, and task-force UI telemetry.",
+  "activation": "always",
+  "requires_mods": [],
+  "sources": [
+    "src/amphibious_ops.cc"
+  ],
+  "hooks": "hooks.tsv",
+  "game_builds": [
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "uuid": "C9EFC934-BD4F-38E6-A3B7-366D79A1BD67"
+    }
+  ]
+}

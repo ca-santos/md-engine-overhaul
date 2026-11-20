@@ -1,0 +1,4 @@
+# hook name <TAB> function address (unslid, Ghidra); one line per function this plugin replaces
+country_invasion_cap	0x101236bc0
+order_invasion_ready	0x100911a90
+ui_tf_tooltip	0x101e15430
