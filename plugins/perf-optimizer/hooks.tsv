@@ -3,3 +3,4 @@ ai_hourly_update	0x1007346e0
 country_ai_hourly	0x100c270c0
 supply_update	0x101750a00
 gfx_draw_indexed	0x102b57550
+autosave_game	0x1007b2d60
