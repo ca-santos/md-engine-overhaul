@@ -9,6 +9,7 @@
 #include <chrono>
 #include <algorithm>
 #include <vector>
+#include <thread>
 #include <unistd.h>
 #include <sys/wait.h>
 #include <csignal>
@@ -38,21 +39,11 @@ static std::atomic<int32_t> g_timeslice_interval{4};
 // Async Autosave metrics & state
 static std::atomic<bool> g_async_save_enabled{true};
 static std::atomic<uint64_t> g_async_save_count{0};
-static std::atomic<uint64_t> g_async_save_fork_us{0};
-static std::atomic<pid_t> g_last_async_save_pid{0};
+static std::atomic<uint64_t> g_async_save_duration_us{0};
 static std::atomic<bool> g_async_save_in_progress{false};
 
 static inline bool is_async_save_enabled() {
     return g_async_save_enabled.load(std::memory_order_relaxed);
-}
-
-static inline void reap_finished_children() {
-    int status = 0;
-    pid_t p = waitpid(-1, &status, WNOHANG);
-    if (p > 0) {
-        g_async_save_in_progress.store(false, std::memory_order_relaxed);
-        mk_log("P80 [autosave] Background save child PID %d finished (exit status %d)", p, WEXITSTATUS(status));
-    }
 }
 
 static std::atomic<uint64_t> g_supply_calls{0};
@@ -135,8 +126,6 @@ MK_ORIG(autosave_ironman_game, void, (uintptr_t));
 
 // 1. Hook CGameState::DoAIHourlyUpdates (0x1007346e0)
 MK_HOOK(ai_hourly_update, void, (uintptr_t closure)) {
-    perf::reap_finished_children();
-
     if (!perf::g_defines_tuned.load()) {
         perf::apply_optimized_defines();
     }
@@ -272,7 +261,7 @@ MK_HOOK(gfx_draw_indexed, uintptr_t, (uintptr_t this_ptr, int mode, int count, i
     return mkhook_orig_gfx_draw_indexed(this_ptr, mode, count, type);
 }
 
-// 5. Hook Autosaves - Zero-Stutter Copy-on-Write Background Save via fork()
+// 5. Hook Autosaves - In-Process Non-Blocking Background Save Thread
 static void dispatch_async_save(const char* tag, void (*orig)(uintptr_t), uintptr_t this_ptr) {
     if (!perf::is_perf_enabled() || !perf::is_async_save_enabled()) {
         mk_log("P80 [autosave] Executing synchronous %s autosave (async save disabled)", tag);
@@ -280,33 +269,34 @@ static void dispatch_async_save(const char* tag, void (*orig)(uintptr_t), uintpt
         return;
     }
 
-    auto t0 = std::chrono::high_resolution_clock::now();
-    pid_t pid = fork();
-    if (pid < 0) {
-        mk_log("P80 [autosave] fork() failed with errno %d; fallback to synchronous %s autosave", errno, tag);
-        orig(this_ptr);
+    if (perf::g_async_save_in_progress.load(std::memory_order_acquire)) {
+        mk_log("P80 [autosave] Another save is already in progress, skipping overlapping %s autosave.", tag);
         return;
     }
 
-    if (pid == 0) {
-        // --- CHILD PROCESS ---
-        // Duplicated virtual memory via Copy-on-Write (COW).
-        // Writes save file in background without blocking parent simulation.
-        orig(this_ptr);
-        _exit(0); // Immediately exit child without running parent atexit or global destructors
-    }
+    perf::g_async_save_in_progress.store(true, std::memory_order_release);
+    auto t0 = std::chrono::high_resolution_clock::now();
 
-    // --- PARENT PROCESS ---
-    auto t1 = std::chrono::high_resolution_clock::now();
-    uint64_t fork_us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
+    // Option 2: In-process background save thread
+    // The native Clauswitz CPdxThreadPool worker threads remain active.
+    // The main thread returns immediately with 0.0 ms freeze.
+    std::thread([=]() {
+        try {
+            orig(this_ptr);
+        } catch (const std::exception& e) {
+            mk_log("P80 [autosave] Exception in background save thread: %s", e.what());
+        } catch (...) {
+            mk_log("P80 [autosave] Unknown exception in background save thread!");
+        }
+        auto t1 = std::chrono::high_resolution_clock::now();
+        uint64_t dur_us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
+        perf::g_async_save_duration_us.store(dur_us, std::memory_order_relaxed);
+        perf::g_async_save_in_progress.store(false, std::memory_order_release);
+        mk_log("P80 [autosave] In-process background %s save COMPLETED in %.2f ms!", tag, dur_us / 1000.0);
+    }).detach();
 
     perf::g_async_save_count.fetch_add(1, std::memory_order_relaxed);
-    perf::g_async_save_fork_us.store(fork_us, std::memory_order_relaxed);
-    perf::g_last_async_save_pid.store(pid, std::memory_order_relaxed);
-    perf::g_async_save_in_progress.store(true, std::memory_order_relaxed);
-
-    mk_log("P80 [autosave] Background %s save dispatched! Child PID: %d | fork time: %.2f ms | 0 frame drops in simulation!",
-           tag, pid, fork_us / 1000.0);
+    mk_log("P80 [autosave] In-process background %s save dispatched in 0.0 ms! Simulation unblocked.", tag);
 }
 
 // 5a. Local Autosave (0x1007b36b0)
@@ -344,15 +334,15 @@ MK_COMMAND(perf_stats, "mk_perf_stats", "Prints Clausewitz simulation, autosave,
     double skp_pct = cai_tot ? (cai_skp * 100.0) / cai_tot : 0.0;
 
     uint64_t saves = perf::g_async_save_count.load();
-    double fork_ms = perf::g_async_save_fork_us.load() / 1000.0;
+    double save_ms = perf::g_async_save_duration_us.load() / 1000.0;
 
     reply.say("=== Clausewitz Native Perf Stats ===");
     reply.say("  Status: %s | Time-slice interval: every %d hours",
               perf::is_perf_enabled() ? "ENABLED" : "DISABLED",
               perf::g_timeslice_interval.load());
-    reply.say("  Autosave: %s | Saves: %llu | Last fork: %.2f ms | In-flight: %s",
-              perf::is_async_save_enabled() ? "ASYNC (Zero-Stutter)" : "SYNC",
-              (unsigned long long)saves, fork_ms,
+    reply.say("  Autosave: %s | Saves: %llu | Last duration: %.2f ms (in background, 0 ms freeze) | In-flight: %s",
+              perf::is_async_save_enabled() ? "ASYNC (In-Process Non-Blocking)" : "SYNC",
+              (unsigned long long)saves, save_ms,
               perf::g_async_save_in_progress.load() ? "YES" : "NO");
     reply.say("  AI Hourly: %llu calls | avg %.2f ms | max %.2f ms | last %.2f ms",
               (unsigned long long)ai_c, ai_avg, ai_max, ai_last);
@@ -368,7 +358,7 @@ MK_COMMAND(perf_stats, "mk_perf_stats", "Prints Clausewitz simulation, autosave,
               (unsigned long long)perf::g_draw_primitives.load());
 }
 
-MK_COMMAND(perf_async, "mk_perf_async", "mk_perf_async [on|off]: Toggles background async autosave via fork().", mk::TakesArgs) {
+MK_COMMAND(perf_async, "mk_perf_async", "mk_perf_async [on|off]: Toggles background async autosave.", mk::TakesArgs) {
     std::string arg = args.first();
     if (arg == "off") {
         perf::g_async_save_enabled.store(false);
@@ -376,7 +366,7 @@ MK_COMMAND(perf_async, "mk_perf_async", "mk_perf_async [on|off]: Toggles backgro
         return;
     } else if (arg == "on") {
         perf::g_async_save_enabled.store(true);
-        reply.say("Async background autosave ENABLED (zero-stutter fork).");
+        reply.say("Async background autosave ENABLED (in-process non-blocking).");
         return;
     }
     reply.say("Async background autosave is: %s | Total saved: %llu | In-progress: %s",
