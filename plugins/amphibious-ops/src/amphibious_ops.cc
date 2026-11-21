@@ -865,41 +865,75 @@ MK_COMMAND(amph, "mk_amph", "Displays naval amphibious lift capacity across all 
 }
 
 // =============================================================================
-// Lab: "bound transfers" (P0/P1 experiment, see docs/amphibious-embarkation-plan.md).
+// Bound transfers (embarkation core, see docs/amphibious-embarkation-plan.md and docs/amphibious-engine-notes.md sections 8-10).
 // A bound transfer is a CNavalUnitTransfer whose per-tick processing (FUN_1008afbe0: arrival test, re-routing, landing) is taken over by this plugin:
-// the original is skipped and the embarked unit is relocated to the province of its task force (fleet+0x1f0) with CUnit::SetLocation whenever that province changes.
-// The table is filled by test snippets (tools/inject/amph_lab_*.cc) through the exported functions; nothing is bound by default, so the hook is a pass-through.
+//  - the original is skipped and the embarked unit is relocated to the province of its task force (fleet+0x1f0) with CUnit::SetLocation when that province changes;
+//  - organisation rule (owner decision "c"): the engine lowers the organisation of a unit inside a transfer once and stops its regeneration; while bound the plugin keeps the organisation at
+//    the value it had when the unit was bound (never below it); the penalty is applied only by mk_amph_disembark(unit, beach=1), i.e. when landing on a beach;
+//  - the binding (unit key <-> fleet key) is written to a sidecar file at every change and re-applied once after a save is loaded (the engine saves the transfer and its units, not the link).
+// The table is filled through the exported functions (test snippets tools/inject/amph_lab.cc today); nothing is bound by default, so the hooks are pass-through.
 // =============================================================================
+#include <dlfcn.h>
 extern "C" {
-__attribute__((visibility("default"))) uint64_t mk_amph_bound[32][3];      // {transfer, unit, fleet}
+__attribute__((visibility("default"))) uint64_t mk_amph_bound[32][4];      // {transfer, unit, fleet, organisation held (x1e5)}
 __attribute__((visibility("default"))) volatile int mk_amph_bound_n = 0;
-__attribute__((visibility("default"))) volatile uint64_t mk_amph_stat[8];  // 0 ticks seen, 1 ticks skipped, 2 relocations, 3 relocation failures
+__attribute__((visibility("default"))) volatile uint64_t mk_amph_stat[8];  // 0 ticks seen, 1 ticks skipped, 2 relocations, 3 relocation failures, 4 organisation restored, 5 rebound from sidecar, 6 landings with penalty
+__attribute__((visibility("default"))) volatile int mk_amph_landing_org_factor = 50;   // percent of the organisation kept when landing on a beach
 
-__attribute__((visibility("default"))) void mk_amph_bind(uint64_t transfer, uint64_t unit, uint64_t fleet) {
-    for (int i = 0; i < mk_amph_bound_n; i++) if (mk_amph_bound[i][0] == transfer) { mk_amph_bound[i][1] = unit; mk_amph_bound[i][2] = fleet; return; }
-    if (mk_amph_bound_n < 32) { int n = mk_amph_bound_n; mk_amph_bound[n][0] = transfer; mk_amph_bound[n][1] = unit; mk_amph_bound[n][2] = fleet; mk_amph_bound_n = n + 1; }
+static std::string amph_sidecar_path() { const char *h = getenv("HOME"); return std::string(h ? h : "/tmp") + "/Documents/Paradox Interactive/Hearts of Iron IV/amph_bound.txt"; }
+static void amph_sidecar_write() {
+    FILE *f = fopen(amph_sidecar_path().c_str(), "w"); if (!f) return;
+    for (int i = 0; i < mk_amph_bound_n && i < 32; i++) { uint64_t uk = 0, fk = 0; if (amph::rd((uintptr_t)mk_amph_bound[i][1] + 0x18, &uk, 8) && amph::rd((uintptr_t)mk_amph_bound[i][2] + 0x18, &fk, 8)) fprintf(f, "%llx %llx %lld\n", (unsigned long long)uk, (unsigned long long)fk, (long long)mk_amph_bound[i][3]); }
+    fclose(f);
 }
-__attribute__((visibility("default"))) void mk_amph_unbind_all() { mk_amph_bound_n = 0; }
+static uintptr_t amph_resolve(uint64_t key) { if (!key) return 0; typedef uintptr_t (*fn_t)(const void *); uintptr_t r = ((fn_t)(0x10280ef30ULL + mk_slide()))(&key); return r ? r - 0x10 : 0; }
+static void amph_add(uint64_t transfer, uint64_t unit, uint64_t fleet, int64_t hold = -1) {
+    int64_t org = 0; amph::rd(unit + 0x420, &org, 8); if (hold >= 0) org = hold;
+    for (int i = 0; i < mk_amph_bound_n; i++) if (mk_amph_bound[i][0] == transfer) { mk_amph_bound[i][1] = unit; mk_amph_bound[i][2] = fleet; return; }
+    if (mk_amph_bound_n < 32) { int n = mk_amph_bound_n; mk_amph_bound[n][0] = transfer; mk_amph_bound[n][1] = unit; mk_amph_bound[n][2] = fleet; mk_amph_bound[n][3] = (uint64_t)org; mk_amph_bound_n = n + 1; }
+}
+__attribute__((visibility("default"))) void mk_amph_bind(uint64_t transfer, uint64_t unit, uint64_t fleet) { amph_add(transfer, unit, fleet); amph_sidecar_write(); }
+__attribute__((visibility("default"))) void mk_amph_unbind_all() { mk_amph_bound_n = 0; amph_sidecar_write(); }
+// Disembark one unit. beach=1: it lands on a beach, so the landing penalty applies (organisation x mk_amph_landing_org_factor/100); beach=0: port or friendly shore, nothing is lost.
+__attribute__((visibility("default"))) int mk_amph_disembark(uint64_t unit, int beach) {
+    for (int i = 0; i < mk_amph_bound_n; i++) if (mk_amph_bound[i][1] == unit) {
+        int64_t org = 0, hold = (int64_t)mk_amph_bound[i][3];   // the engine lowers the organisation of a unit in a transfer every hour; the banked value is the held one
+        if (amph::rd(unit + 0x420, &org, 8)) { if (org > hold) hold = org; *(volatile int64_t *)(unit + 0x420) = beach ? hold * mk_amph_landing_org_factor / 100 : hold; if (beach) mk_amph_stat[6]++; }
+        // let the engine finish the disembark itself: its arrival test fires when the unit's province id equals the transfer target (+0x50), so the target is set to the unit's province
+        { uint64_t tr = mk_amph_bound[i][0], up = 0; int pid = -1; if (amph::ptr_like(tr) && amph::rd(unit + 0x1f0, &up, 8) && amph::ptr_like(up) && amph::rd(up + 0x9c, &pid, 4) && pid > 0) *(volatile int *)(tr + 0x50) = pid; }
+        for (int k = i; k + 1 < mk_amph_bound_n; k++) for (int c = 0; c < 4; c++) mk_amph_bound[k][c] = mk_amph_bound[k + 1][c];
+        mk_amph_bound_n = mk_amph_bound_n - 1; amph_sidecar_write(); return 1; }
+    return 0;
+}
+static bool g_amph_rebound = false;
+static void amph_rebind_from_sidecar() {   // once per process, from the first transfer tick after a save was loaded
+    g_amph_rebound = true; FILE *f = fopen(amph_sidecar_path().c_str(), "r"); if (!f) return;
+    unsigned long long uk, fk; long long hold = -1; int ok = 0;
+    while (fscanf(f, "%llx %llx %lld", &uk, &fk, &hold) >= 2) { uintptr_t u = amph_resolve(uk), fl = amph_resolve(fk); uint64_t tr = 0, up = 0, fp = 0;
+        if (amph::ptr_like(u) && amph::ptr_like(fl) && amph::rd(u + 0x2f0, &tr, 8) && amph::ptr_like(tr) && amph::rd(u + 0x1f0, &up, 8) && amph::rd(fl + 0x1f0, &fp, 8) && up == fp) { amph_add(tr, u, fl, hold); ok++; mk_amph_stat[5]++; } }
+    fclose(f); mk_log("[amph] sidecar rebind: %d unit(s) bound again", ok);
+}
 
 // ---- command funnel (FUN_10284d480(commandInterface, command, flag): every command, UI and AI, passes here; the engine's own drop path frees the command with vfn+8 and returns 0) ----
 __attribute__((visibility("default"))) volatile int mk_amph_block_mode = 0;          // 1 = drop commands that reference a bound unit (except tokens in mk_amph_allow)
-__attribute__((visibility("default"))) uint32_t mk_amph_allow[8];
+__attribute__((visibility("default"))) uint32_t mk_amph_allow[8] = {0x304d /*order_unassign_command*/, 0x4ce9 /*set_supply_truck_buffer_ratio_command*/, 0, 0, 0, 0, 0, 0};
 __attribute__((visibility("default"))) uint32_t mk_amph_cmdlog[256][3];              // {command token (vfn+0x60), low 32 bits of vtable, flags: 1 refs bound unit, 2 dropped}
 __attribute__((visibility("default"))) volatile unsigned mk_amph_cmdlog_n = 0;
+__attribute__((visibility("default"))) volatile unsigned mk_amph_submit_seen = 0;
+static bool buf_has_key(const uint8_t *b, size_t n, const uint64_t *keys, int nk) { for (size_t o = 0; o + 8 <= n; o += 4) { uint64_t v; memcpy(&v, b + o, 8); for (int k = 0; k < nk; k++) if (v == keys[k]) return true; } return false; }
 static bool cmd_refs_bound(uintptr_t cmd) {
     uint64_t keys[32]; int nk = 0;
     for (int i = 0; i < mk_amph_bound_n && i < 32; i++) { uint64_t k = 0; if (amph::rd((uintptr_t)mk_amph_bound[i][1] + 0x18, &k, 8) && k) keys[nk++] = k; }
     if (!nk) return false;
-    uint64_t buf[32]; if (!amph::rd(cmd, buf, sizeof buf)) return false;
+    uint8_t buf[0x100]; if (!amph::rd(cmd, buf, sizeof buf)) return false;
+    if (buf_has_key(buf, sizeof buf, keys, nk)) return true;
     int followed = 0;
-    for (int q = 0; q < 32; q++) {
-        for (int k = 0; k < nk; k++) if (buf[q] == keys[k]) return true;
-        if (q >= 4 && followed < 8 && amph::ptr_like(buf[q]) && buf[q] > 0x100000000ULL) { followed++; uint64_t sub[32]; if (amph::rd(buf[q], sub, sizeof sub)) for (int j = 0; j < 32; j++) for (int k = 0; k < nk; k++) if (sub[j] == keys[k]) return true; }
-    }
+    for (size_t o = 0x20; o + 8 <= 0x100 && followed < 10; o += 8) { uint64_t p; memcpy(&p, buf + o, 8); if (!amph::ptr_like(p) || p < 0x100000000ULL) continue; followed++; uint8_t sub[0x100]; if (amph::rd(p, sub, sizeof sub) && buf_has_key(sub, sizeof sub, keys, nk)) return true; }
     return false;
 }
 MK_ORIG(amph_submit, uintptr_t, (uintptr_t iface, uintptr_t cmd, int flag));
 MK_HOOK(amph_submit, uintptr_t, (uintptr_t iface, uintptr_t cmd, int flag)) {
+    mk_amph_submit_seen++;
     if (mk_amph_bound_n > 0 && amph::ptr_like(cmd)) {
         uint64_t vt = 0, f60 = 0; uint32_t token = 0;
         if (amph::rd(cmd, &vt, 8) && amph::rd(vt + 0x60, &f60, 8) && amph::ptr_like(f60)) {
@@ -916,6 +950,7 @@ MK_HOOK(amph_submit, uintptr_t, (uintptr_t iface, uintptr_t cmd, int flag)) {
 MK_ORIG(amph_transfer_tick, uintptr_t, (uintptr_t transfer));
 MK_HOOK(amph_transfer_tick, uintptr_t, (uintptr_t transfer)) {
     mk_amph_stat[0]++;
+    if (!g_amph_rebound) amph_rebind_from_sidecar();
     int n = mk_amph_bound_n;
     for (int i = 0; i < n && i < 32; i++) {
         if (mk_amph_bound[i][0] != transfer) continue;
@@ -923,10 +958,10 @@ MK_HOOK(amph_transfer_tick, uintptr_t, (uintptr_t transfer)) {
         uintptr_t unit = (uintptr_t)mk_amph_bound[i][1], fleet = (uintptr_t)mk_amph_bound[i][2];
         uint64_t fprov = 0, uprov = 0, vt = 0, setloc = 0;
         if (!amph::ptr_like(unit) || !amph::ptr_like(fleet) || !amph::rd(fleet + 0x1f0, &fprov, 8) || !amph::rd(unit + 0x1f0, &uprov, 8) || !amph::ptr_like(fprov)) return 0;
+        int64_t org = 0; if (amph::rd(unit + 0x420, &org, 8)) { int64_t hold = (int64_t)mk_amph_bound[i][3]; if (org < hold) { *(volatile int64_t *)(unit + 0x420) = hold; mk_amph_stat[4]++; } else mk_amph_bound[i][3] = (uint64_t)org; }
         if (fprov != uprov) {
-            if (amph::rd(unit, &vt, 8) && amph::rd(vt + 0x138, &setloc, 8) && amph::ptr_like(setloc)) {
-                ((void (*)(uintptr_t, uint64_t))setloc)(unit, fprov); mk_amph_stat[2]++;
-            } else mk_amph_stat[3]++;
+            if (amph::rd(unit, &vt, 8) && amph::rd(vt + 0x138, &setloc, 8) && amph::ptr_like(setloc)) { ((void (*)(uintptr_t, uint64_t))setloc)(unit, fprov); mk_amph_stat[2]++; }
+            else mk_amph_stat[3]++;
         }
         return 0;   // original skipped: no arrival test, no re-routing, no landing for bound transfers
     }
