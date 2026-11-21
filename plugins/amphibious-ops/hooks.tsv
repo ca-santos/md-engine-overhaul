@@ -3,3 +3,4 @@ country_invasion_cap	0x101236bc0
 order_invasion_ready	0x100911a90
 ui_tf_tooltip	0x101e15430
 amph_transfer_tick	0x1008afbe0
+amph_submit	0x10284d480

@@ -8,6 +8,9 @@ NF="$(cd "$(dirname "$0")/.." && pwd)"; cd "$NF" || exit 1
 LOG=build/game/modkit/modkit.log; REP=build/lab_report.txt; : > "$REP"
 say() { echo "$*" | tee -a "$REP"; }
 export MK_UI_CMDS="$NF/build/cmds.txt" MK_UI_OUT="$NF/build/out.txt" MK_UI_SHOTS="$NF/build/shots"; mkdir -p build/shots; : > build/cmds.txt; : > build/out.txt; rm -f build/shots/*.png
+RESTORE_SRC="$HOME/Documents/hoi4-save-backups/amph-20261121-1552/continue_game.json"; RESTORE_DST="$HOME/Documents/Paradox Interactive/Hearts of Iron IV/continue_game.json"
+restore_save() { [ -f "$RESTORE_SRC" ] && cp -c "$RESTORE_SRC" "$RESTORE_DST"; }   # the game rewrites continue_game.json (autosave) during a run: always start from the owner's AMPH.hoi4
+restore_save
 pgrep -x hoi4 >/dev/null && { say "game already running"; exit 1; }
 nohup ./hoi4nf run --yes -- -continuelastsave > build/run.out 2>&1 &
 for i in $(seq 1 80); do grep -q "P25 idle hook tick 1" "$LOG" 2>/dev/null && [ "$(find "$LOG" -mmin -4 | wc -l)" = 1 ] && break; sleep 3; done
@@ -24,4 +27,4 @@ say "== 3 task force sails to 865"; lab "movetf 865" 4
 for i in 1 2 3 4 5 6 7 8 9 10; do sleep 12; say "-- sample $i"; lab "watch" 4; fp=$(fleetprov); if [ -n "$fp" ] && [ $((i % 3)) = 0 ]; then lab "goto $fp" 3; shot "t3_sailing_$i"; fi; done
 say "== 4 arrival check: unbind and let the engine finish"; lab "watch" 4; lab "unbind" 3; sleep 10; lab "watch" 4; lab "goto 865" 3; shot t4_after_unbind
 say "== 5 end"; lab "stats" 3
-printf 'key 49 \n' >> build/cmds.txt; sleep 2; kill -9 $(pgrep -x hoi4) 2>/dev/null; sleep 1; pgrep -x hoi4 >/dev/null || say "game closed"
+printf 'key 49 \n' >> build/cmds.txt; sleep 2; kill -9 $(pgrep -x hoi4) 2>/dev/null; sleep 1; restore_save; pgrep -x hoi4 >/dev/null || say "game closed"

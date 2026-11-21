@@ -881,6 +881,38 @@ __attribute__((visibility("default"))) void mk_amph_bind(uint64_t transfer, uint
 }
 __attribute__((visibility("default"))) void mk_amph_unbind_all() { mk_amph_bound_n = 0; }
 
+// ---- command funnel (FUN_10284d480(commandInterface, command, flag): every command, UI and AI, passes here; the engine's own drop path frees the command with vfn+8 and returns 0) ----
+__attribute__((visibility("default"))) volatile int mk_amph_block_mode = 0;          // 1 = drop commands that reference a bound unit (except tokens in mk_amph_allow)
+__attribute__((visibility("default"))) uint32_t mk_amph_allow[8];
+__attribute__((visibility("default"))) uint32_t mk_amph_cmdlog[256][3];              // {command token (vfn+0x60), low 32 bits of vtable, flags: 1 refs bound unit, 2 dropped}
+__attribute__((visibility("default"))) volatile unsigned mk_amph_cmdlog_n = 0;
+static bool cmd_refs_bound(uintptr_t cmd) {
+    uint64_t keys[32]; int nk = 0;
+    for (int i = 0; i < mk_amph_bound_n && i < 32; i++) { uint64_t k = 0; if (amph::rd((uintptr_t)mk_amph_bound[i][1] + 0x18, &k, 8) && k) keys[nk++] = k; }
+    if (!nk) return false;
+    uint64_t buf[32]; if (!amph::rd(cmd, buf, sizeof buf)) return false;
+    int followed = 0;
+    for (int q = 0; q < 32; q++) {
+        for (int k = 0; k < nk; k++) if (buf[q] == keys[k]) return true;
+        if (q >= 4 && followed < 8 && amph::ptr_like(buf[q]) && buf[q] > 0x100000000ULL) { followed++; uint64_t sub[32]; if (amph::rd(buf[q], sub, sizeof sub)) for (int j = 0; j < 32; j++) for (int k = 0; k < nk; k++) if (sub[j] == keys[k]) return true; }
+    }
+    return false;
+}
+MK_ORIG(amph_submit, uintptr_t, (uintptr_t iface, uintptr_t cmd, int flag));
+MK_HOOK(amph_submit, uintptr_t, (uintptr_t iface, uintptr_t cmd, int flag)) {
+    if (mk_amph_bound_n > 0 && amph::ptr_like(cmd)) {
+        uint64_t vt = 0, f60 = 0; uint32_t token = 0;
+        if (amph::rd(cmd, &vt, 8) && amph::rd(vt + 0x60, &f60, 8) && amph::ptr_like(f60)) {
+            token = ((uint32_t (*)(uintptr_t))f60)(cmd);
+            bool refs = cmd_refs_bound(cmd); bool drop = false;
+            if (refs && mk_amph_block_mode == 1) { drop = true; for (int i = 0; i < 8; i++) if (mk_amph_allow[i] == token) drop = false; }
+            if (refs) { unsigned n = mk_amph_cmdlog_n; mk_amph_cmdlog[n % 256][0] = token; mk_amph_cmdlog[n % 256][1] = (uint32_t)vt; mk_amph_cmdlog[n % 256][2] = 1 | (drop ? 2 : 0); mk_amph_cmdlog_n = n + 1; }
+            if (drop) { uint64_t dtor = 0; if (amph::rd(vt + 8, &dtor, 8) && amph::ptr_like(dtor)) { ((void (*)(uintptr_t))dtor)(cmd); return 0; } }
+        }
+    }
+    return mkhook_orig_amph_submit(iface, cmd, flag);
+}
+
 MK_ORIG(amph_transfer_tick, uintptr_t, (uintptr_t transfer));
 MK_HOOK(amph_transfer_tick, uintptr_t, (uintptr_t transfer)) {
     mk_amph_stat[0]++;

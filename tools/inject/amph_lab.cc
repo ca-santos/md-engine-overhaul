@@ -39,6 +39,8 @@ static uint64_t rdq(uint64_t a) { uint64_t v = 0; mag::rd(a, &v, 8); return v; }
 struct State { uint64_t fleet = 0; std::vector<uint64_t> bound, trs; uint64_t control = 0; };
 static State load_state() { State s; FILE *f = fopen("/private/tmp/nf_lab_state", "r"); if (!f) return s; char t; unsigned long long a, b;
     while (fscanf(f, " %c %llx %llx", &t, &a, &b) >= 2) { if (t == 'F') s.fleet = a; else if (t == 'B') { s.bound.push_back(a); s.trs.push_back(b); } else if (t == 'C') s.control = a; } fclose(f); return s; }
+static void stats_line(const char *tag, uint64_t u) { int64_t org = 0, str = 0, exp = 0, sr = 0, ms = 0; mag::rd(u + 0x420, &org, 8); mag::rd(u + 0x418, &str, 8); mag::rd(u + 0x428, &exp, 8); mag::rd(u + 0x600, &sr, 8); mag::rd(u + 0x5f0, &ms, 8);
+    mk_log("INJ LAB   %s stats: org %.3f str %.3f exp %.3f supply_ratio %.3f max_supply %.3f", tag, org / 1e5, str / 1e5, exp / 1e5, sr / 1e5, ms / 1e5); }
 static void snap_path(uint64_t u, char *p, size_t n) { snprintf(p, n, "/private/tmp/nf_lab_base_%llx.bin", (unsigned long long)u); }
 static void diff_unit(const char *tag, uint64_t u) {
     static const int N = 0x600; uint8_t cur[N]; if (!mag::rd(u, cur, N)) { mk_log("INJ LAB %s diff: unreadable", tag); return; }
@@ -53,8 +55,11 @@ extern "C" void nf_inject_main(const NfEnv *env) {
     typedef void (*bind_t)(uint64_t, uint64_t, uint64_t); typedef void (*unb_t)();
     void *h = dlopen("/Volumes/Secundario/Games/steamapps/common/Hearts of Iron IV - Native MD/hoi4-new-features-amphibious/build/game/modkit/plugins/amphibious-ops/amphibious_ops.dylib", RTLD_NOLOAD | RTLD_NOW); if (!h) h = RTLD_DEFAULT;
     auto bindf = (bind_t)dlsym(h, "mk_amph_bind"); auto unbf = (unb_t)dlsym(h, "mk_amph_unbind_all"); auto stat = (volatile uint64_t *)dlsym(h, "mk_amph_stat");
+    auto blockmode = (volatile int *)dlsym(h, "mk_amph_block_mode"); auto cmdlog = (uint32_t (*)[3])dlsym(h, "mk_amph_cmdlog"); auto cmdn = (volatile unsigned *)dlsym(h, "mk_amph_cmdlog_n");
     mk_log("INJ LAB command '%s' %d (plugin symbols: bind %p unbind %p stat %p)", cmd, arg, (void *)bindf, (void *)unbf, (void *)stat);
     if (!strcmp(cmd, "stats")) { if (stat) mk_log("INJ LAB stats ticks %llu skipped %llu relocations %llu failures %llu", (unsigned long long)stat[0], (unsigned long long)stat[1], (unsigned long long)stat[2], (unsigned long long)stat[3]); return; }
+    if (!strcmp(cmd, "block")) { if (blockmode) *blockmode = arg; mk_log("INJ LAB block mode = %d", arg); return; }
+    if (!strcmp(cmd, "cmdlog")) { unsigned n = cmdn ? *cmdn : 0; mk_log("INJ LAB command log: %u entries touching bound units", n); for (unsigned i = 0; i < n && i < 40 && cmdlog; i++) mk_log("INJ LAB   token %#x vtable-low %#x flags %u", cmdlog[i][0], cmdlog[i][1], cmdlog[i][2]); return; }
     if (!strcmp(cmd, "unbind")) { if (unbf) unbf(); mk_log("INJ LAB unbound all"); return; }
     if (!strcmp(cmd, "goto")) {   // same virtual call as ConsoleCmd_goto_province (0x100162820): camera controller global 0x10372be80, vfn +0x1d8(controller, provinceId)
         uint64_t gp = rdq(0x10372be80ULL + sl); uint64_t vt = rdq(gp); uint64_t fn = rdq(vt + 0x1d8); uint64_t gs = rdq(0x10372bf00ULL + sl); int pcount = 0; mag::rd(gs + 0x284, &pcount, 4);
@@ -77,10 +82,29 @@ extern "C" void nf_inject_main(const NfEnv *env) {
             if (mag::ptr_like(tr) && bindf) { bindf(tr, u, fleet); ((reset_t)(uintptr_t)(0x101923df0ULL + sl))(u, rdq(u + 0x1f0)); mk_log("INJ LAB bound %llx to fleet, path reset", (unsigned long long)u); fprintf(sf, "B %llx %llx\n", (unsigned long long)u, (unsigned long long)tr); } }
         fclose(sf); return;
     }
+    if (!strcmp(cmd, "orgtest")) {   // does the engine's transport command itself lower organisation? read it before/after Execute in the same call, with and without the path reset
+        auto ships = scan_word(0x10351a380ULL + sl, 20000); uint64_t fleet = 0; for (uint64_t sh : ships) { if (mag::ship_name(sh).find("Bonhomme Richard") == std::string::npos) continue; fleet = rdq(sh + 0x6f0); break; }
+        uint64_t fprov = rdq(fleet + 0x1f0); int fid = pid_of(fprov); auto units = scan_word(0x1034ace60ULL + sl, 100000); std::vector<uint64_t> pick;
+        for (uint64_t u : units) { int type = -1, owner = -1; mag::rd(u + 8, &type, 4); mag::rd(u + 0x1e0, &owner, 4); if (type == 0 && owner == 133 && rdq(u + 0x1f0) == fprov && rdq(u + 0x2f0) == 0 && pick.size() < 2) pick.push_back(u); }
+        typedef void (*ctor_t)(void *, uint64_t, int, int, uint8_t, uint8_t); typedef char (*valid_t)(void *, int); typedef void (*exec_t)(void *); typedef void (*reset_t)(uint64_t, uint64_t);
+        for (size_t i = 0; i < pick.size(); i++) { uint64_t u = pick[i]; stats_line("before", u); alignas(16) uint8_t c[0x60]; memset(c, 0, sizeof c); ((ctor_t)(uintptr_t)(0x100b3adc0ULL + sl))(c, u, fid, 865, 0, 0);
+            if (!((valid_t)(uintptr_t)(0x100b3ae20ULL + sl))(c, 0)) { mk_log("INJ LAB orgtest IsValid=0"); continue; }
+            ((exec_t)(uintptr_t)(0x100b3add0ULL + sl))(c); stats_line("after Execute", u);
+            if (i == 1) { ((reset_t)(uintptr_t)(0x101923df0ULL + sl))(u, rdq(u + 0x1f0)); stats_line("after path reset", u); } mk_log("INJ LAB orgtest unit %llx variant %s done (transfer %llx)", (unsigned long long)u, i ? "execute+reset" : "execute only", (unsigned long long)rdq(u + 0x2f0)); }
+        return;
+    }
+    if (!strcmp(cmd, "submit_test")) {   // submit a CTransportUnitCommand through the engine funnel FUN_10284d480 for (arg=1) the first bound unit and (arg=0) the control unit
+        uint64_t u = arg ? (st.bound.empty() ? 0 : st.bound[0]) : st.control; if (!u) { mk_log("INJ LAB submit_test: no unit"); return; }
+        uint64_t gobj = rdq(0x10372be88ULL + sl), vt = rdq(gobj); uint64_t getif = rdq(vt + 0x90); if (!mag::ptr_like(getif)) { mk_log("INJ LAB no command interface"); return; }
+        uint64_t iface = ((uint64_t (*)(uint64_t))(uintptr_t)getif)(gobj); mk_log("INJ LAB command interface %llx", (unsigned long long)iface);
+        void *c = malloc(0x60); memset(c, 0, 0x60); typedef void (*ctor_t)(void *, uint64_t, int, int, uint8_t, uint8_t);
+        ((ctor_t)(uintptr_t)(0x100b3adc0ULL + sl))(c, u, pid_of(rdq(u + 0x1f0)), 865, 0, 0);
+        uint64_t r = ((uint64_t (*)(uint64_t, void *, int))(uintptr_t)(0x10284d480ULL + sl))(iface, c, 0); mk_log("INJ LAB submit_test (%s unit %llx): funnel returned %llu; unit transfer now %llx", arg ? "BOUND" : "control", (unsigned long long)u, (unsigned long long)r, (unsigned long long)rdq(u + 0x2f0)); return;
+    }
     if (!strcmp(cmd, "watch")) {
         uint64_t fp = rdq(st.fleet + 0x1f0); mk_log("INJ LAB fleet province %d", pid_of(fp));
-        for (size_t i = 0; i < st.bound.size(); i++) { uint64_t u = st.bound[i]; int pc = -1; mag::rd(u + 0x20c, &pc, 4); mk_log("INJ LAB bound %zu unit %llx province %d transfer %llx (saved %llx) pathcount %d", i, (unsigned long long)u, pid_of(rdq(u + 0x1f0)), (unsigned long long)rdq(u + 0x2f0), (unsigned long long)st.trs[i], pc); }
-        if (st.control) { int pc = -1; mag::rd(st.control + 0x20c, &pc, 4); mk_log("INJ LAB control %llx province %d transfer %llx pathcount %d", (unsigned long long)st.control, pid_of(rdq(st.control + 0x1f0)), (unsigned long long)rdq(st.control + 0x2f0), pc); }
+        for (size_t i = 0; i < st.bound.size(); i++) { uint64_t u = st.bound[i]; int pc = -1; mag::rd(u + 0x20c, &pc, 4); mk_log("INJ LAB bound %zu unit %llx province %d transfer %llx (saved %llx) pathcount %d", i, (unsigned long long)u, pid_of(rdq(u + 0x1f0)), (unsigned long long)rdq(u + 0x2f0), (unsigned long long)st.trs[i], pc); stats_line("bound", u); }
+        if (st.control) { int pc = -1; mag::rd(st.control + 0x20c, &pc, 4); mk_log("INJ LAB control %llx province %d transfer %llx pathcount %d", (unsigned long long)st.control, pid_of(rdq(st.control + 0x1f0)), (unsigned long long)rdq(st.control + 0x2f0), pc); stats_line("control", st.control); }
         if (stat) mk_log("INJ LAB stats ticks %llu skipped %llu relocations %llu failures %llu", (unsigned long long)stat[0], (unsigned long long)stat[1], (unsigned long long)stat[2], (unsigned long long)stat[3]);
         if (!st.bound.empty()) diff_unit("bound0", st.bound[0]); if (st.control) diff_unit("control", st.control); return;
     }
