@@ -1,0 +1,132 @@
+# Amphibious operations: engine facts (static analysis, 2026-11-21)
+
+Source: three read-only passes over the decompiled pseudo-C in `re-lab/out/src/{named,class,anon}` plus `re-lab/tools/script_tokens.tsv`. Nothing here was verified at run time. Evidence levels: **Confirmed** = the code was read (function address given); **Hypothesis** = inferred. Pseudo-C is a hint and a `_hyp` name is never evidence. Offsets are object-based unless marked "ref-based" (a reference object pointer is `object+0x10`; handle resolution `FUN_10280ef30` returns that interior pointer).
+
+## 1. How a division crosses the sea today
+
+- A division is a `CArmy`/`CUnit` (map counter). There is **no boat object and no embarked flag**. The state "at sea / being transported" is `unit+0x2f0 != 0`: a pointer to its `CNavalUnitTransfer` (vtable `0x103510980`, size `0xb0`). Confirmed.
+- The unit moves by its **own path**: `FUN_101929b40` (`SetPath`) writes the province id array at `unit+0x200` (count `+0x20c`). The per-tick mover is `FUN_1019231c0`: progress `unit+0x240`, pops a hop when progress >= cost, then calls the virtual at `+0x138`, `SetLocation` (`0x1019241b0`, extended by `CArmy` `0x10008df40`). Confirmed.
+- **Gate:** if the next province is sea (province `+0xb8 -> +0xca` bits 0/1 clear, Hypothesis on the bit names) and `unit+0x2f0 == 0`, the move is aborted (`1019231c0`, label `LAB_1019233bc`). So any unit located in a sea province must belong to a transfer. Confirmed.
+- Speed: `101917340`: `NNavy::NAVAL_TRANSFER_BASE_SPEED (DAT_103729448)` times `101917570()` (modifier id 0x29), used by `100086420` (CArmy speed). Landing hop cost: `101929770` returns `AMPHIBIOUS_INVADE_MOVEMENT_COST` when sea -> land. Confirmed.
+- Whether the unit sits in the port or in a sea province during the trip: **unknown** (probe needed).
+
+### Naval transfer / invasion group (`CNavalUnitTransfer`)
+
+| Offset | Meaning | Token | Status |
+|---|---|---|---|
+| +0x18 / +0x24 | combat refs, count | combat 0x2916 | Confirmed |
+| +0x30 | spotter ref | spotter 0x3c80 | Confirmed |
+| +0x38 / +0x40 / +0x44 | unit refs, cap, count | unit 0x28a3 | Confirmed |
+| +0x50 | target province id | target_provinces 0x2d15 | Confirmed |
+| +0x54 | origin province id | province 0x2840 | Confirmed |
+| +0x58 | owner country | country 0x289a | Confirmed |
+| +0x5c | invasion flag (`_bIsInvasion`) | invasion_group 0x316a | Confirmed |
+| +0x5d / +0x5e / +0x60 | is_returning / force_revalidate / cooldown | 0x3938 / 0x393f / 0x391e | Confirmed |
+| +0x68 / +0x70 / +0x74 | path ids, cap, count | path 0x174 | Confirmed |
+| +0x88 | `CConvoySubscriber` | convoys 0x3062 | Confirmed |
+| +0x90 | convoys allocated | n/a | Confirmed (read in `1008b0c70`) |
+| +0x80 | meaning unknown | n/a | Hypothesis |
+
+Unit fields: `+8` type (0 = army division, 1 navy, 0xd allowed for transfer but not invasion, identity of 0xd is a Hypothesis); `+0x1f0` current province object (`+0x9c` = province id); `+0x1f8` previous province; `+0x2b8/+0x2c4` queued actions; `+0x138 -> +0x2a0` stat block holding the transport weight (see section 3).
+
+Lifecycle functions (all Confirmed):
+- `FUN_100a48ef0(country, unitRefs, fromProvId, toProvId, order)`: detaches units from old transfers, pathfinds (`10134fc30`; invasion branch `100910290`), checks convoys (`1001bc110(country+0xf88) >= 1001bcf80(units)`), allocates the transfer (`0xb0`), `1008ae000` ctor, `1008aeeb0` (origin), `1008aead0` (target, path, units), appends to the country list at `country+0x130` (count `+0x13c`). Asserts "Trying to assign non-invasion unit to an invasion".
+- `1008aec00` / `1008b10a0` add units (sets `unit+0x2f0`, then `RequestConvoys`); `1008af080` removes one (clears `+0x2f0`, runs `101922c90`); `1008af1d0` disbands.
+- `100a3e8b0` per-country tick: if `1008af3b0` (non-empty and valid) is false it disbands and deletes the transfer; otherwise `1008afbe0(transfer)`.
+- `1008afbe0` per transfer tick and landing: destination `= +0x50 + is_returning*4`; a unit has arrived when `*(unit+0x1e0 -> +0x9c) == destination`; for invasions it fires `on_naval_invasion` (scopes 0x1c6/0x1c9/0x1cd) and registers the floating-harbor modifier; arrived units are removed with `1008af080`; others re-routed by `1008af4d0`.
+- `1008b0c70(transfer, x, n)`: convoy loss; spends `n` from the pool, damages every unit with `1008b0960`.
+- `FUN_1025eb010`: a naval combatant can hold a transfer (dynamic_cast typeinfo `0x1035109d8`); in combat the transfer is represented by virtual `CConvoyShip` objects (`+0x38 transfer_navy` ref). Confirmed.
+- Safe unit removal from a transfer and relocation: `teleport_armies` (`101148170`): `101925510` (leave combat), `101922c90` (cancel movement, leaves the transfer), then the `+0x138` virtual. Confirmed reading.
+
+### Invasion orders
+
+- `COrderInstance` (`operator_new(0x398)` in `10095bed0`): `+0x30` type (3 naval, 4 air), `+0x70/+0x7c` target province ids, `+0xb8` invasion source province, `+0xd8` preparation progress (x1e5), `+0x11a` ready flag, `+0x1e0/+0x1ec` assigned units, `+0x368` floating-harbor ref, `+0x10` transport capacity (Hypothesis). Confirmed otherwise.
+- `COrderSetInvasionSourceCommand::Execute` `0x100947e30`: fields `+0x24` group, `+0x2c` order index, `+0x34` source province, `+0x38` unit refs, `+0x50` floating harbor. `CAddNavalInvasionTargetCommand::Execute` `0x100948f10`, `CRemove...` `0x100948a30`. IsValid calls `FUN_100948350` which emits `NAVAL_INVASION_PLAN_CAP_REACHED` using `FUN_101236bc0/101236ec0` on the country (the cap getter; the name "GetNavalInvasionDivisionCap" is NOT proven).
+- `FUN_100911a90`: sums `1001bd000(unit)` over order units with `type==0 && unit+0x2f0==0` and compares with `order+0x10`; emits `NAVAL_INVASION_LACK_TRANSPORT`, then `NAVAL_INVASION_LACK_PREPARATION` (`FUN_1008fafe0` = required hours), then `FUN_10090ffa0` (`NO_UNITS_ASSIGNED_TO_ORDER`, `NAVAL_INVASION_NOT_REACHED_START`, route check). Confirmed.
+- `CanTransport` `0x101929270`: needed `= 1001bd000(unit)`, free `= 1001bc000(country+0xf88, NAVAL_TRANSFER_PRIORITY)`; errors `TRANSPORT_NOT_ENOUGH`, `TRANSPORT_NO_NAVAL_BASE`, `TRANSPORT_NO_FROM_NAVAL_BASE`, `TRANSPORT_NOT_DURING_COMBAT`, `TRANSPORT_ALREADY_ACTIVE`, `TRANSPORT_NO_ACCESS`, `TRANSPORT_NO_SEA_ROUTE`. Confirmed.
+
+## 2. No link between ships and carried units
+
+Confirmed absence (grep of CShip*, CFleet*, CTaskForce*, CStrategicNavy*): no field points to a transfer or to units, and no cargo/embark token exists. Only indirect links: `CConvoyShip` (combat only), `CNavyTheaterTaskForceItem` (UI casts a ref at `+0x3e0` to `CNavalUnitTransfer`, so the UI already treats a transfer like a task-force-like entity), and AI invasion support objectives.
+
+## 3. Transport weight
+
+- Stored, not derived at read time: `unit+0x138 -> +0x2a0`, fixed point x100000. Getter `0x1019290f0` (pure read, no gamestate assert). Convoys needed: `1001bd000(unit) = ceil(weight/100000)`; sum helpers `1001bced0` (handle array) and `1001bcf80` (raw pointers). The UI (`FUN_101fa9d20`, textbox `transport_weight`) shows `ceil(sum/100000)`. Confirmed.
+- The writer of `+0x2a0` (how battalions/equipment produce the weight) is **not found**. The stat block merge `1000b7a10` sums it, so it is an aggregated stat. Whether a per-`CDivision` equivalent exists is unknown; these functions take the `CUnit*`.
+- Equipment weight (`1011c1510`, `EQUIPMENT_BASE_LEND_LEASE_WEIGHT`) feeds lend-lease/market only, not unit weight.
+
+## 4. Save/load
+
+- Writers are hand-written per class (keyed tokens); readers are `vfn5(obj, reader, token)` switches. **Unknown tokens are skipped with a parse error and the load continues** (`FUN_10280feb0` -> `102c0b240`/`102c0ac90`); whether the error list ever aborts the load is a Hypothesis. Dynamic tokens exist (`FUN_102c01b80`, id = static count + dynamic count + 1; names must be non-empty and not start with `-` or a digit) and round-trip by name in binary mode (tag 0x17).
+- **The engine already persists embarked units:** `CStrategicNavy` (`100a41150` writer, `100a41b40` reader) writes one `naval_transport` (0x330a) block per transfer; `CNavalUnitTransfer` writer `1008ae700`, reader `1008ae280` (list `unit` 0x28a3, order: id, target_provinces, province, country, path, convoys, invasion_group, is_returning, force_revalidate_route, unit, combat, spotter, cooldown). On load the reader sets `unit+0x2f0` (the back pointer is not serialized). Units are read before orders/navy; the reader asserts "Units are not created yet" if a handle does not resolve.
+- The order persists `transported_member` (0x3352), `all_transported_members` (0x3e90), `invasion_source` (0x3176), `attach` (0x152).
+- Ships/fleets: `CShip` writer `1009d6760`, reader `1009d5b80` (definition, organisation, strength, experience, equipment, ship_name, ...). `CTaskForce` writer `100ac22f0` (ship 0x28a0, mission 0x2cba, convoys 0x3062, fuel, ...). `CFleet` writer `100608350`, reader `100608bb0`. **None has a cargo/embark field.**
+- Options for a NEW persisted link (transfer <-> task force): (A) hook writer and reader of `CNavalUnitTransfer` or `CTaskForce` and emit a dynamic token (most viable, untested, needs hook relocatability check on `1008ae700`, `1008ae280`, `100ac22f0` and its reader); (B) a side file keyed by save and unit id (lowest risk, fragile); (C) reuse an existing int field (collision risk).
+
+## 5. Existing hooks and plugin state (from the repo, not the engine)
+
+`hooks.tsv` of `amphibious-ops` replaces `0x101236bc0`, `0x100911a90`, `0x101e15430`. See `amphibious-embarkation-plan.md` for the assessment of that prototype.
+
+## 6. Open unknowns (cheapest probes)
+
+1. Province of an embarked unit during a trip (port or sea) and per-tick values: hook `100a3e8b0`, log `unit+0x1f0 -> +0x9c`, `+0xca`.
+2. Speed source for the unit at sea: hook `100086420`, log `unit+0x138 -> +0x278`, result, `unit+0x2f0`.
+3. Validity rule `FUN_1008af3b0` (what keeps a transfer alive); can a transfer exist with target = current province?
+4. Writer of `stat+0x2a0` and whether divisions have an own stat block (log the object type in `101fa9d20`).
+5. Teleport safety: `101922c90(unit,0)` then `1019241b0(unit, prov)` on a unit with `+0x2f0 != 0`; check `+0x2f0 == 0` and the convoy reservation released.
+6. Identity of unit type `0xd`; `order+0x10` and `transfer+0x80` meaning (log at `100911a90`).
+7. Landing penalty gates: `FUN_100106c80`, `FUN_1001079b0` (log `unit+0x2f0` and the amphibious flag at a landing).
+8. Cargo loss on ship sinking: only convoy loss `1008b0c70` exists; probe `1025eb010`.
+9. Save format (text vs binary), parse-error behaviour with an unknown token, dynamic-token interning on read.
+10. Hook relocatability of the writer/reader targets (patcher dry run).
+
+## 7. Run-time results (P0, 2026-11-21, save `AMPH.hoi4`, USA 2000.1.2.8, probe `tools/inject/amph_modules.cc`)
+
+All **Confirmed at run time on one save** (2082 `CShip` objects found by vtable scan; 63 with the carrier hull flag `ship+0x5f2 & 0x40`):
+
+- **Ship -> design:** the map at `ship+0x40` (data `+0x60`, count `+0x6c`, entries 16 bytes `{ptr, amount x1e5}`) has exactly one entry for these ships: `ptr` is the ship's **design object** `D` (shared by all ships of the same class). `D+0x28` is the class name as a `std::string` (`Wasp Class`, `Tarawa Class`, `Iwo Jima Class`, `San Antonio Class`, `Rotterdam Class`, `Nimitz Class`...). `ship+0x88` is NOT the design (it holds a small mask/key, e.g. `0x100004e8c`).
+- **Hull id:** `*(D+0x3e0)` is an object whose `std::string` at `+0x10` is the hull id (`helicopter_operator_hull_1`, `helicopter_operator_hull_2`, `carrier_hull_1/2`).
+- **Installed modules:** `*(D+0xa8)` is the data pointer of an array of 16-byte entries `{key, ModuleDef*}` (key is the slot id, e.g. `0x7ddd` = the flight deck slot); the module id is the `std::string` at `ModuleDef+0x10` (`module_light_flight_deck_1`, `module_helipads_2`, `module_naval_vls_cells_64`, ...). The array ends with a zero entry; the entry count is the high dword of the qword at `D+0xb0` (capacity is the low dword), matching the observed lists (14 and 11 entries). `D+0x60` is NOT the module list (it holds equipment-upgrade definitions).
+- **Real MD designs found:** Wasp (Kearsarge) = `helicopter_operator_hull_2` + `module_light_flight_deck_2` (MPH) + 2x `module_helipads_2` (its ship `carrier_size` stat reads 1.0); Tarawa (Peleliu) = hull_1 + `module_light_flight_deck_1` (ATD) + 2x helipads_1 (carrier_size 0); Iwo Jima (Guam) = hull_1 + deck_1; San Antonio (Green Bay) = hull_2 + deck_1 + 2x helipads_2 + `module_naval_vls_cells_64`; Rotterdam = hull_2 + deck_2. Full carriers use `module_flight_deck_N` (Nimitz: `module_flight_deck_6`, carrier_size 6).
+- Consequence: identifying LPD/LHA/LHD by module id is feasible and exact, so no keyword or `lg_attack` heuristics are needed. Reading is done with `mach_vm_read` only; nothing was written to the game.
+
+**Static, not yet run:** the player "move/transport" order is built by `FUN_100b3adc0(cmd[0x50], CUnit*, fromProvId, toProvId, 0, 0)` and submitted with `FUN_10284d480(<command interface from vfn +0x90>, cmd, 0)` (`anon/100b.c` ~36160-36200). That is the engine's command-queue path, the one a multiplayer-safe implementation would use. The queued retry `CPendingTransportUnit::vfn7` (`0x100b5f860`) instead builds the command on the stack, runs `IsValid` and `Execute` directly. Neither was run yet.
+
+**Still open from section 6:** items 1-10 (transfer behaviour at sea, validity rule, teleport safety, save format, hook relocatability). They need a division (`CArmy`) discovery in the injector first (vtable address not yet recorded).
+
+## 8. Run-time results: transfer lifecycle (P0 part 2, 2026-11-21, same save, probes `tools/inject/amph_units.cc`, `amph_transfer.cc`, `amph_exec.cc`, `amph_watch.cc`, `amph_move.cc`)
+
+All **Confirmed at run time** (one save, one division, two trips; game stayed alive; test copy only, save backed up).
+
+- **CArmy vtable = `0x1034ace60`** (derived from the vtable slot of `CArmy__vfn21`; scan found 3145 objects, 146 owned by tag 133). Unit-based offsets verified: `+8` type (0 for divisions), `+0x1e0` owner tag (int), `+0x1f0` province object (`+0x9c` = province id), `+0x2f0` owning transfer pointer, `+0x138 -> +0x2a0` transport weight (x1e5; the sampled divisions weigh 0.10 to 0.44, so one convoy each after `ceil`). Offsets are object-based when the pointer comes from a vtable scan; a handle resolved by `FUN_10280ef30` is `object+0x10`.
+- **Country list at `country+0x130` is NOT the transfer list** (its entry had another vtable `0x103521560`). Live transfers have vtable `0x103510980`; the save had none until we created one. The list owner is probably `CStrategicNavy` (it writes the `naval_transport` blocks), not `CCountry`. Not yet located.
+- **Creating a transfer with the engine's own command works from the injector (main thread):** `FUN_100b3adc0(cmd[0x50], CUnit*, fromProvId, toProvId, 0, 0)` + `IsValid 0x100b3ae20` (returned 1) + `Execute 0x100b3add0` (the recipe of `CPendingTransportUnit::vfn7`). Result: a `CNavalUnitTransfer` (vtable `0x103510980`) with `+0x50` target = requested destination (865), `+0x54` origin (1562), `+0x58` country 133, `+0x5c` invasion 0, `+0x44` units 1, `+0x90` convoys 1, subscriber reservation 1. The unit got `+0x2f0 = transfer`, `+0x200` a path of province ids (31 entries for the first trip, 51 for the second) and `+0x20c` the count.
+- **Movement at sea:** the unit's own province (`+0x1f0`) changes hop by hop through sea provinces (the byte at `province->+0xb8->+0xca` was `0x09` in the port, `0x10` in most sea provinces and `0x00` in some others, so the bit meaning is still unknown), the path count drops by 2 per sampling interval (game at speed ~5), `+0x1f8` holds the previous province, `+0x240` the progress. The unit is therefore **physically in the sea province** while embarked, and the transfer persisted the whole way.
+- **Arrival:** relocating the unit with `SetLocation` (vtable slot `0x138`, `0x10008df40`) onto the destination province made the engine's normal arrival logic run on the next tick: `+0x2f0` became 0, path count 0, the transfer disappeared, no crash. So "unit province == transfer target" is the disembark trigger.
+- **Relocation while embarked (mid-ocean):** `SetLocation` to a province 3 hops ahead on the path kept the unit in the transfer and the game alive, but the engine then **re-routed**: the path was replaced and the transfer fields changed (`+0x54` origin became the relocation province; `+0x50` target became 13323 although 1158 was requested; cause not verified, probably the revalidate branch `1008af4d0`). A call to `FUN_101923df0(unit, currentProvince)` did not stop the movement in that run (the unit kept hopping), so path control is still not understood.
+
+### Consequences for the design (see `amphibious-embarkation-plan.md`)
+1. Embarking with the engine's own command is feasible and safe from the main thread; the container is the existing `CNavalUnitTransfer`.
+2. Mirroring a task force position onto embarked units with `SetLocation` is safe per se, but the engine re-routes the transfer after a displacement, so the plugin must also control the routing: candidates are a hook on the route recompute `FUN_1008af4d0` (skip it for bound transfers), setting `+0x5e` force-revalidate to 0 each tick, or keeping the unit's path/target fields consistent. This is the next probe (does a transfer survive a long displacement while `+0x1fc` and `+0x5e` are forced, and what exactly is `+0x1fc`).
+3. Disembark in port = relocate the unit onto the port province (the engine removes it from the transfer), or `FUN_1008af080`.
+4. Convoy reservation is made by the command; the plugin must release it (request 0) to avoid consuming the country pool for warship-borne troops.
+5. Still open: the transfer list owner, `+0x1fc` meaning, behaviour of a transfer with target == current province, the save format questions (section 6 items 9 and 10), cargo loss.
+
+## 9. Run-time results: bound-transfer lab (one automated session, 2026-11-21, `tools/amph_lab.sh`, snippet `tools/inject/amph_lab.cc`, plugin code at the end of `plugins/amphibious-ops/src/amphibious_ops.cc`)
+
+Design under test ("embark = real unit, engine transfer kept, plugin takes over its tick"): hook `FUN_1008afbe0` (per-transfer tick, 2948 bytes) skips the original for transfers in a plugin table and relocates the embarked unit to the province of its task force (`fleet+0x1f0`) with `SetLocation`. Setup: fleet of "USS Bonhomme Richard" (port 1562), 3 divisions embarked with the engine's own transport command (dest. 865), then bound; 1 control division in the same province; time at speed 5 (~8 real minutes, ~17,700 transfer ticks of all countries, 2,061 skipped); the fleet was sent to 865 with the engine's `CNavalMoveCommand`.
+
+**Confirmed at run time (one save):**
+1. **Inert bound transfers survive.** With the original tick skipped and the unit path reset (`FUN_101923df0`, path count 1 then 0) the three units stayed in port 1562 with their transfers alive while days passed: the validity function `FUN_1008af3b0` keeps them (no hook needed).
+2. **Task force movement can be commanded with the engine's own command:** `FUN_10087a320(cmd[0x80], fleetObject, provinceId, 0, 0)` (constructor; `fleet+0x18` is read as the key), `IsValid 0x10087b520` (returned 1), `Execute 0x10087a8d0`. The fleet sailed 1562 -> 5655 -> 2307 -> 2284 -> 8492 -> 865.
+3. **Mirroring works:** at every sample the three bound units were in exactly the fleet's province; 90 relocations, 0 failures, no re-routing (the transfer fields stayed untouched, path count stayed 0), control unit stayed in 1562 with `+0x2f0 = 0`. No crash, no assertion, game alive to the end.
+4. **Unbinding at the destination makes the engine finish the job:** after the plugin table was cleared, the next engine tick saw "unit province == transfer target" and removed the units: `+0x2f0` became 0 and `+0x248` became 0, units stayed in port 865.
+5. **All 22 candidate hook targets are relocatable** (offline `patch.py plan_window` check): transfer writer `1008ae700` / reader `1008ae280`, `CTaskForce` writer `100ac22f0`, `CShip` writer/reader `1009d6760`/`1009d5b80`, `CFleet` writer/reader `100608350`/`100608bb0`, command submit `10284d480`, `1008af4d0`, `100a3e8b0`, `101929270`, `100a48ef0`, `1008af080`, `1008aec00`, `101923df0`, `100911a90`, `101236bc0`, `100948350`, the unit mover `1019231c0`, both command `IsValid`s. (Save persistence by hooking the writer/reader pairs is therefore technically open; not yet tried.)
+6. A call of the console handler `ConsoleCmd_goto_province` from the injector with hand-built arguments **crashed the game** (SIGSEGV at `0x100162858`); the camera is moved instead by the virtual call `(*0x10372be80)->vfn[0x1d8/8](controller, provinceId)` after the province count check (`gamestate+0x284`), which worked.
+
+**Observed, not explained (important for gameplay):** compared with the control division, the embarked unit's object changed these words: `+0x450` 10.3 -> 4.0 (x1e5), `+0x498` 1.0 -> 0.30 (x1e5) already while parked in port after embarking, `+0x1e8` cleared, several date-like fields (`+0x30/+0x38/+0x50/+0x78/+0x88`, value `0x3913` rising by one per day, zeroed while the fleet was under way). The control showed only the normal daily change (`+0xe0`, `+0x368`, `+0x420`). Candidates are organisation/strength/supply of the embarked unit; the fields are not yet identified, so whether embarking costs organisation or supply is **unknown**.
+
+**Screenshots (`build/shots/`):** news popups covered most views and the fleet had moved on by the time the camera arrived, so the marker layout is not settled. One shot (Norfolk, 865) shows land-style unit counters ("2") standing in the sea next to the coast, so the map does draw land counters in sea provinces; adjacency to the naval marker is unverified.
+
+### Next battery (to run in one session)
+Pause before every shot and close popups; identify `+0x450/+0x498` (compare with the unit panel values and with the save writer order); which commands the engine already refuses for a bound unit (IsValid of transport/move/reinforce/template/army-group commands, where the constructors are known); behaviour of the bound unit under naval combat and air attack at sea; supply and organisation of an embarked unit over 30 days against a control; a save and reload with bound units (needs the writer/reader hooks); embark more units into one transfer (`1008b10a0`); launching the engine's invasion pipeline from a bound unit.

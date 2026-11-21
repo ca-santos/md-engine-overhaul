@@ -3,7 +3,7 @@
   "name": "Amphibious Operations & Lift System",
   "version": "0.1.0",
   "description": "Native amphibious lift model for helicopter operators (LHA/LHD/LPD), invasion cap enforcement, and task-force UI telemetry.",
-  "activation": "always",
+  "activation": "manual",
   "requires_mods": [],
   "sources": [
     "src/amphibious_ops.cc"

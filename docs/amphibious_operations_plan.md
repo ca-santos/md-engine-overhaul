@@ -1,3 +1,5 @@
+> **SUPERSEDED (2026-11-21):** this draft models capacity only and has no physical embarkation. The current plan is `amphibious-embarkation-plan.md` (facts in `amphibious-engine-notes.md`). Several claims below were not verified (for example that module reading was already used by this plugin).
+
 # Amphibious Operations & Lift System — Native Architecture & Execution Plan
 
 **Document Version:** 1.0.0  

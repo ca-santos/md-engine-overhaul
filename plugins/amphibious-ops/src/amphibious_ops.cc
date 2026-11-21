@@ -28,6 +28,12 @@ namespace amph {
 static const uint64_t VT_FLEET = 0x1034fc698ULL; // CFleet vtable #0 (16 slots)
 static const uint64_t VT_SHIP  = 0x10351a380ULL; // CShip vtable #0
 
+// Feature flag: the gameplay hooks and tooltips are OFF unless MK_AMPH=on (P-1 stabilisation, see docs/amphibious-embarkation-plan.md).
+inline bool enabled() {
+    const char *e = getenv("MK_AMPH");
+    return e && !strcmp(e, "on");
+}
+
 // ---- Safe Memory Utilities --------------------------------------------------
 inline bool rd(uintptr_t addr, void *buf, size_t size) {
     mach_vm_size_t read_bytes = 0;
@@ -597,8 +603,7 @@ MK_ORIG(country_invasion_cap, int, (uintptr_t country));
 MK_HOOK(country_invasion_cap, int, (uintptr_t country)) {
     int engine_cap = mkhook_orig_country_invasion_cap(country);
 
-    const char *env_off = getenv("MK_AMPH");
-    if (env_off && !strcmp(env_off, "off")) return engine_cap;
+    if (!amph::enabled()) return engine_cap;
 
     int player_id = mk::player_country();
     if (player_id <= 0) return engine_cap;
@@ -634,8 +639,7 @@ MK_ORIG(order_invasion_ready, char, (uintptr_t order, uintptr_t tooltip_str));
 MK_HOOK(order_invasion_ready, char, (uintptr_t order, uintptr_t tooltip_str)) {
     char ready = mkhook_orig_order_invasion_ready(order, tooltip_str);
 
-    const char *env_off = getenv("MK_AMPH");
-    if (env_off && !strcmp(env_off, "off")) return ready;
+    if (!amph::enabled()) return ready;
 
     if (!amph::ptr_like(order)) return ready;
 
@@ -704,8 +708,7 @@ MK_ORIG(ui_tf_tooltip, uintptr_t, (uintptr_t entry, uintptr_t hovered, uintptr_t
 MK_HOOK(ui_tf_tooltip, uintptr_t, (uintptr_t entry, uintptr_t hovered, uintptr_t tooltip_obj)) {
     uintptr_t res = mkhook_orig_ui_tf_tooltip(entry, hovered, tooltip_obj);
 
-    const char *env_off = getenv("MK_AMPH");
-    if (env_off && !strcmp(env_off, "off")) return res;
+    if (!amph::enabled()) return res;
 
     if (!amph::ptr_like(entry) || !amph::ptr_like(tooltip_obj)) return res;
 
@@ -770,6 +773,7 @@ MK_HOOK(ui_tf_tooltip, uintptr_t, (uintptr_t entry, uintptr_t hovered, uintptr_t
 
 // ---- Exported Hook Helper: Ship Row Amphibious Telemetry ---------------------
 bool mk_amph_append_ship_tooltip(uintptr_t ship, void *tooltip_str) {
+    if (!amph::enabled()) return false;
     if (!amph::ptr_like(ship) || !tooltip_str) return false;
     amph::ShipLiftData s_data = amph::analyze_ship(ship);
     if (!s_data.is_amphibious || s_data.lift_points <= 0) return false;
@@ -859,3 +863,41 @@ MK_COMMAND(amph, "mk_amph", "Displays naval amphibious lift capacity across all 
     mk_log("%s", out.c_str());
     reply.say("%s", out.c_str());
 }
+
+// =============================================================================
+// Lab: "bound transfers" (P0/P1 experiment, see docs/amphibious-embarkation-plan.md).
+// A bound transfer is a CNavalUnitTransfer whose per-tick processing (FUN_1008afbe0: arrival test, re-routing, landing) is taken over by this plugin:
+// the original is skipped and the embarked unit is relocated to the province of its task force (fleet+0x1f0) with CUnit::SetLocation whenever that province changes.
+// The table is filled by test snippets (tools/inject/amph_lab_*.cc) through the exported functions; nothing is bound by default, so the hook is a pass-through.
+// =============================================================================
+extern "C" {
+__attribute__((visibility("default"))) uint64_t mk_amph_bound[32][3];      // {transfer, unit, fleet}
+__attribute__((visibility("default"))) volatile int mk_amph_bound_n = 0;
+__attribute__((visibility("default"))) volatile uint64_t mk_amph_stat[8];  // 0 ticks seen, 1 ticks skipped, 2 relocations, 3 relocation failures
+
+__attribute__((visibility("default"))) void mk_amph_bind(uint64_t transfer, uint64_t unit, uint64_t fleet) {
+    for (int i = 0; i < mk_amph_bound_n; i++) if (mk_amph_bound[i][0] == transfer) { mk_amph_bound[i][1] = unit; mk_amph_bound[i][2] = fleet; return; }
+    if (mk_amph_bound_n < 32) { int n = mk_amph_bound_n; mk_amph_bound[n][0] = transfer; mk_amph_bound[n][1] = unit; mk_amph_bound[n][2] = fleet; mk_amph_bound_n = n + 1; }
+}
+__attribute__((visibility("default"))) void mk_amph_unbind_all() { mk_amph_bound_n = 0; }
+
+MK_ORIG(amph_transfer_tick, uintptr_t, (uintptr_t transfer));
+MK_HOOK(amph_transfer_tick, uintptr_t, (uintptr_t transfer)) {
+    mk_amph_stat[0]++;
+    int n = mk_amph_bound_n;
+    for (int i = 0; i < n && i < 32; i++) {
+        if (mk_amph_bound[i][0] != transfer) continue;
+        mk_amph_stat[1]++;
+        uintptr_t unit = (uintptr_t)mk_amph_bound[i][1], fleet = (uintptr_t)mk_amph_bound[i][2];
+        uint64_t fprov = 0, uprov = 0, vt = 0, setloc = 0;
+        if (!amph::ptr_like(unit) || !amph::ptr_like(fleet) || !amph::rd(fleet + 0x1f0, &fprov, 8) || !amph::rd(unit + 0x1f0, &uprov, 8) || !amph::ptr_like(fprov)) return 0;
+        if (fprov != uprov) {
+            if (amph::rd(unit, &vt, 8) && amph::rd(vt + 0x138, &setloc, 8) && amph::ptr_like(setloc)) {
+                ((void (*)(uintptr_t, uint64_t))setloc)(unit, fprov); mk_amph_stat[2]++;
+            } else mk_amph_stat[3]++;
+        }
+        return 0;   // original skipped: no arrival test, no re-routing, no landing for bound transfers
+    }
+    return mkhook_orig_amph_transfer_tick(transfer);
+}
+}  // extern "C"
