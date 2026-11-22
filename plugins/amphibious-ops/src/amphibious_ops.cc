@@ -894,7 +894,9 @@ MK_HOOK(amph_submit, uintptr_t, (uintptr_t iface, uintptr_t cmd, int flag)) {
 }
 
 // Copy the sub-province motion of the task force (next hop + progress fraction) to the embarked unit, so its map marker travels with the ship instead of jumping province by province.
+__attribute__((visibility("default"))) volatile int mk_amph_mirror = 0;   // 1 = copy the task force hop/progress into the embarked division (made it look "moving" to the engine; the map counter no longer needs it)
 static void amph_mirror_motion(uintptr_t unit, uintptr_t tf) {
+    if (!mk_amph_mirror) { if (amph::ptr_like(unit)) { *(volatile int *)(unit + 0x20c) = 0; *(volatile int64_t *)(unit + 0x240) = 0; } return; }
     int tcnt = 0, ucap = 0; uint64_t tpath = 0, upath = 0;
     if (!amph::rd(tf + 0x20c, &tcnt, 4) || !amph::rd(unit + 0x208, &ucap, 4) || !amph::rd(unit + 0x200, &upath, 8) || !amph::ptr_like(upath) || ucap < 1) return;
     uintptr_t sl = mk_slide();
@@ -931,7 +933,7 @@ static void set_sprite(uintptr_t w, const char *name) { uintptr_t f = vf(w, 0x2e
 static void set_text(uintptr_t tb, const std::string &t) { std::string c = t; ((void (*)(uintptr_t, std::string *))(0x1029624a0ULL + mk_slide()))(tb, &c); }
 }
 static std::chrono::steady_clock::time_point g_chip_t0;
-static const int CHIPS = 12;
+static const int CHIPS = 1;   // one chip per counter (mk_amph_b1 / mk_amph_t1)
 static uintptr_t chip_cont(uintptr_t item) { uint64_t c = 0; return (amph::ptr_like(item) && amph::rd(item + 0x28, &c, 8) && amph::ptr_like(c)) ? (uintptr_t)c : 0; }
 static bool chips_real(uintptr_t cont) { uintptr_t b1 = amph::find_in(cont, 0x88, "mk_amph_b1"); return b1 && b1 != amph::find_in(cont, 0x88, "mk_amph_no_such_widget"); }   // a missing name returns one shared dummy widget, so a real chip differs from it
 static void chip_units_at(uint64_t arr, int n, std::vector<uintptr_t> &units) {   // list entries are task force keys, or ship keys on the port counters
@@ -942,6 +944,40 @@ static void chip_units_at(uint64_t arr, int n, std::vector<uintptr_t> &units) { 
     for (uintptr_t tf : tfs) for (int k = 0; k < mk_amph_bound_n && k < 256; k++) if (mk_amph_bound[k][2] == tf) units.push_back((uintptr_t)mk_amph_bound[k][1]);
 }
 static void chip_units(uintptr_t item, std::vector<uintptr_t> &units) { int n = 0; uint64_t arr = 0; if (amph::rd(item + 0x44, &n, 4) && amph::rd(item + 0x38, &arr, 8)) chip_units_at(arr, n, units); }   // CUnitCounterItem: list at +0x38, count +0x44
+namespace amph { static double unit_weight(uintptr_t unit); static double tf_capacity(uintptr_t tf); }
+static void chip_units_mis(uintptr_t item, std::vector<uintptr_t> &units) { int n = 0; uint64_t arr = 0; if (amph::rd(item + 0x3c, &n, 4) && amph::rd(item + 0x30, &arr, 8)) chip_units_at(arr, n, units); }   // CNavalMissionUnitItem: list at +0x30, count +0x3c
+static double chip_org(uintptr_t unit) {   // organisation shown on the map: the held value of a bound division (no flicker between the engine's drain and the plugin's restore)
+    for (int k = 0; k < mk_amph_bound_n && k < 256; k++) if (mk_amph_bound[k][1] == unit) return (double)(int64_t)mk_amph_bound[k][3] / 100000.0;
+    int64_t org = 0; amph::rd(unit + 0x420, &org, 8); return (double)org / 100000.0; }
+static std::string chip_label(const std::vector<uintptr_t> &u) {   // text of the single chip: number of embarked divisions and their average organisation
+    double sum = 0; for (uintptr_t d : u) sum += chip_org(d);
+    char t[48]; snprintf(t, sizeof t, "%zu div  org %d", u.size(), u.empty() ? 0 : (int)(sum / (double)u.size())); return t; }
+static std::string chip_loc(const char *key) {   // localized string through the engine's own function (FUN_10281c840), so colour markup is converted like in every other tooltip; "" when the key is missing
+    uint64_t str[3] = {0, 0, 0}; ((void (*)(uint64_t *, const char *, long, long))(uintptr_t)(0x10281c840ULL + mk_slide()))(str, key, 0, 0);
+    bool lng = str[0] & 1; const char *d = lng ? (const char *)str[2] : (const char *)str + 1; size_t n = lng ? (size_t)str[1] : (size_t)((str[0] & 0xff) >> 1); std::string r(d ? d : "", d ? n : 0); if (lng && str[2]) ::operator delete((void *)str[2]);
+    return r == key ? std::string() : r; }
+static std::string chip_tip(const std::vector<uintptr_t> &u) {   // tooltip of the single chip: the whole group (MK_AMPH_Y = yellow open, MK_AMPH_E = colour end, defined in the submod localisation)
+    std::string Y = chip_loc("MK_AMPH_Y"), E = chip_loc("MK_AMPH_E"), t = Y + "Embarked divisions" + E + " (" + std::to_string(u.size()) + ")"; char b[260]; double w = 0, minorg = 1e18, sumorg = 0; int shown = 0;
+    for (uintptr_t d : u) { double o = chip_org(d); sumorg += o; if (o < minorg) minorg = o; w += amph::unit_weight(d);
+        if (shown < 12) { snprintf(b, sizeof b, "\n  Division %d:  organisation %s%d%s  weight %.2f", shown + 1, Y.c_str(), (int)o, E.c_str(), amph::unit_weight(d)); t += b; shown++; } }
+    if ((int)u.size() > shown) { snprintf(b, sizeof b, "\n  ... and %d more", (int)u.size() - shown); t += b; }
+    double cap = 0; for (int k = 0; k < mk_amph_bound_n && k < 256 && !u.empty(); k++) if (mk_amph_bound[k][1] == u[0]) { cap = amph::tf_capacity((uintptr_t)mk_amph_bound[k][2]); break; }
+    snprintf(b, sizeof b, "\n--------------\nAverage organisation: %s%d%s  lowest: %s%d%s\nLift used: %s%.2f%s / %.2f\nClick to select all embarked divisions.", Y.c_str(), u.empty() ? 0 : (int)(sumorg / (double)u.size()), E.c_str(), Y.c_str(), (int)(u.empty() ? 0 : minorg), E.c_str(), Y.c_str(), w, E.c_str(), cap); t += b; return t; }
+static bool chip_set_tip(uintptr_t cont, uintptr_t hovered, const std::vector<uintptr_t> &units, uintptr_t tooltip_obj) {   // the tooltip object is a std::string the handlers append to (FUN_100136da0 = std::string::append)
+    if (!cont || units.empty() || !amph::ptr_like(tooltip_obj) || !hovered || amph::find_in(cont, 0x88, "mk_amph_b1") != hovered) return false;
+    *(std::string *)tooltip_obj = chip_tip(units); return true; }
+static void chip_select_group(const std::vector<uintptr_t> &units) {   // same calls as the naval base icon: first unit replaces the selection, the rest are added
+    uint64_t g = 0; if (units.empty() || !amph::rd(0x10372be88ULL + mk_slide(), &g, 8) || !amph::ptr_like(g)) return; uintptr_t sl = mk_slide();
+    for (size_t i = 0; i < units.size(); i++) ((void (*)(uint64_t, uint64_t, int, char))(uintptr_t)(0x1006bce50ULL + sl))(g, units[i], i == 0 ? 1 : 0, 1);
+    mk_log("[amph] chip clicked: %zu embarked division(s) selected", units.size()); }
+static void chip_click_cnt(uintptr_t item) { std::vector<uintptr_t> u; chip_units(item, u); chip_select_group(u); }
+static void chip_click_mis(uintptr_t item) { std::vector<uintptr_t> u; chip_units_mis(item, u); chip_select_group(u); }
+typedef void (*sig_ctor_t)(uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t);
+static void chip_bind(uintptr_t btn, uintptr_t owner, uintptr_t handler) {   // click signal on the button's listener list (+0x70), same recipe as the missile plugin's bind_button_plain
+    uintptr_t sig = (uintptr_t)calloc(1, 0x500); if (!sig) return;
+    ((sig_ctor_t)(uintptr_t)(0x101e1b900ULL + mk_slide()))(sig, owner, handler, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    uint64_t vt70 = 0, add = 0; if (!amph::rd(btn + 0x70, &vt70, 8) || !vt70 || !amph::rd(vt70 + 0x10, &add, 8) || !add) return; ((void (*)(uintptr_t, uintptr_t))add)(btn + 0x70, sig);
+}
 static void chip_show_all(uintptr_t cont, int count) {
     for (int i = 0; i < CHIPS; i++) { char nb[16], nt[16]; snprintf(nb, sizeof nb, "mk_amph_b%d", i + 1); snprintf(nt, sizeof nt, "mk_amph_t%d", i + 1);
         uintptr_t bt = amph::find_in(cont, 0x88, nb), tx = amph::find_in(cont, 0x98, nt); bool on = i < count;
@@ -954,9 +990,8 @@ static void chip_apply(uintptr_t item) {   // fill and show / clear the chips of
     bool log = mk_amph_chip_log && !units.empty() && std::chrono::duration<double>(std::chrono::steady_clock::now() - g_chip_t0).count() > 2.0;
     if (log) { g_chip_t0 = std::chrono::steady_clock::now(); mk_log("[amph] chips: item %llx divisions %zu, first division in %s", (unsigned long long)item, units.size(), amph_unit_in_land_province(units[0]) ? "a land province (port)" : "the sea"); }
     if (!mk_amph_chip_on) { chip_show_all(cont, 0); return; }
-    for (int i = 0; i < CHIPS; i++) { char nt[16]; snprintf(nt, sizeof nt, "mk_amph_t%d", i + 1); uintptr_t tx = amph::find_in(cont, 0x98, nt);
-        if (tx && i < (int)units.size()) { int64_t org = 0; amph::rd(units[i] + 0x420, &org, 8); char t[48]; snprintf(t, sizeof t, "Div %d  org %d", i + 1, (int)(org / 100000)); amph::set_text(tx, t); } }
-    chip_show_all(cont, (int)units.size());
+    if (!units.empty()) { uintptr_t tx = amph::find_in(cont, 0x98, "mk_amph_t1"); if (tx) amph::set_text(tx, chip_label(units)); }
+    chip_show_all(cont, units.empty() ? 0 : 1);
 }
 MK_ORIG(amph_cnt_refresh, uintptr_t, (uintptr_t item, uint32_t a, uintptr_t b));
 MK_HOOK(amph_cnt_refresh, uintptr_t, (uintptr_t item, uint32_t a, uintptr_t b)) {
@@ -979,13 +1014,12 @@ static std::set<uintptr_t> g_mis_items;
 MK_ORIG(amph_mis_bind, uintptr_t, (uintptr_t item));
 MK_HOOK(amph_mis_bind, uintptr_t, (uintptr_t item)) {
     uintptr_t r = mkhook_orig_amph_mis_bind(item);
-    uint64_t c = 0; if (amph::ptr_like(item) && amph::rd(item + 0x970, &c, 8) && amph::ptr_like(c) && chips_real((uintptr_t)c)) { chip_show_all((uintptr_t)c, 0); g_mis_items.insert(item); if (mk_amph_chip_log) mk_log("[amph] chips: mission item %llx hidden (%zu)", (unsigned long long)item, g_mis_items.size()); }
+    uint64_t c = 0; if (amph::ptr_like(item) && amph::rd(item + 0x970, &c, 8) && amph::ptr_like(c) && chips_real((uintptr_t)c)) { uintptr_t b1 = amph::find_in((uintptr_t)c, 0x88, "mk_amph_b1"); if (b1) { chip_bind(b1, item, (uintptr_t)chip_click_mis); uintptr_t own = amph::vf(b1, 0x240); if (own) ((void (*)(uintptr_t, uintptr_t))own)(b1, item + 0x18); } chip_show_all((uintptr_t)c, 0); /* tooltips of this class are registered per widget (vfn +0x240 with the item+0x18 interface), not on the window */ g_mis_items.insert(item); if (mk_amph_chip_log) mk_log("[amph] chips: mission item %llx hidden (%zu)", (unsigned long long)item, g_mis_items.size()); }
     return r;
 }
 static void chip_fill(uintptr_t cont, const std::vector<uintptr_t> &units) {
-    for (int i = 0; i < CHIPS && i < (int)units.size(); i++) { char nt[16]; snprintf(nt, sizeof nt, "mk_amph_t%d", i + 1); uintptr_t tx = amph::find_in(cont, 0x98, nt);
-        if (tx) { int64_t org = 0; amph::rd(units[i] + 0x420, &org, 8); char t[48]; snprintf(t, sizeof t, "Div %d  org %d", i + 1, (int)(org / 100000)); amph::set_text(tx, t); } }
-    chip_show_all(cont, (int)units.size());
+    if (!units.empty()) { uintptr_t tx = amph::find_in(cont, 0x98, "mk_amph_t1"); if (tx) amph::set_text(tx, chip_label(units)); }
+    chip_show_all(cont, units.empty() ? 0 : 1);
 }
 static void chip_poll_mis() {   // mission counter: task force key list at +0x30, count at +0x3c
     uintptr_t mvt = 0x1035e0948ULL + mk_slide();
@@ -1019,6 +1053,21 @@ extern "C" __attribute__((visibility("default"))) void mk_amph_chip_dump() {
         std::vector<uintptr_t> u; chip_units_at(arr, n, u); uintptr_t b1 = real ? amph::find_in(cont, 0x88, "mk_amph_b1") : 0; uint8_t f = 0; if (b1) amph::rd(b1 + 0x65, &f, 1);
         mk_log("[amph] chip dump: %s %llx kind %d n %d chips %d divisions %zu flag65 %02x", pass ? "MISSION" : "counter", (unsigned long long)item, kind, n, real ? 1 : 0, u.size(), f); }
 }
+// diagnostic (flow command "tiptest"): call the tooltip handler of every chip-carrying item that has embarked divisions, through the item's own vtable slot 20 (+0xa0), with the chip as hovered widget, and print the text
+extern "C" __attribute__((visibility("default"))) void mk_amph_chip_tiptest() {
+    int done = 0;
+    for (int pass = 0; pass < 2; pass++) { const std::set<uintptr_t> &set = pass ? g_mis_items : g_chip_items;
+        for (uintptr_t item : set) { std::vector<uintptr_t> u; uintptr_t cont = 0;
+            if (pass) { uint64_t c = 0; if (amph::rd(item + 0x970, &c, 8) && amph::ptr_like(c)) cont = (uintptr_t)c; chip_units_mis(item, u); } else { cont = chip_cont(item); chip_units(item, u); }
+            if (!cont || u.empty()) continue; uintptr_t b1 = amph::find_in(cont, 0x88, "mk_amph_b1"); uint64_t vt = 0, fn = 0; if (!b1 || !amph::rd(item, &vt, 8) || !amph::rd(vt + 0xa0, &fn, 8) || !fn) continue;
+            { uintptr_t bg = amph::find_in(cont, 0x88, "count_bg"); int ob = -1, oc = -1; for (int o = 0x60; o < 0x300; o += 8) { uint64_t v = 0; if (b1 && ob < 0 && amph::rd(b1 + o, &v, 8) && v == item + 0x18) ob = o; v = 0; if (bg && oc < 0 && amph::rd(bg + o, &v, 8) && v == item + 0x18) oc = o; }
+              mk_log("[amph] tiptest: tooltip owner (item+0x18) found in chip at +0x%x, in count_bg at +0x%x (-1 = not found)", ob, oc); }
+            std::string tip; ((uintptr_t (*)(uintptr_t, uintptr_t, uintptr_t))fn)(item, b1, (uintptr_t)&tip); done++;
+            mk_log("[amph] tiptest: %s item %llx chip %llx divisions %zu label '%s' tooltip: %s", pass ? "mission" : "counter", (unsigned long long)item, (unsigned long long)b1, u.size(), chip_label(u).c_str(), tip.c_str()); } }
+    { std::string y = chip_loc("MK_AMPH_Y"), e = chip_loc("MK_AMPH_E"), g = chip_loc("MK_AMPH_TT_PICK"); char h[200]; int m = 0; for (unsigned char c : y) m += snprintf(h + m, sizeof h - m, "%02x ", c); m += snprintf(h + m, sizeof h - m, "| "); for (unsigned char c : e) m += snprintf(h + m, sizeof h - m, "%02x ", c);
+      mk_log("[amph] tiptest: loc MK_AMPH_Y/E bytes: %s (len %zu/%zu); MK_AMPH_TT_PICK len %zu", h, y.size(), e.size(), g.size()); }
+    mk_log("[amph] tiptest: %d item(s) tested", done);
+}
 // every ~250 ms from the idle poll: a counter is only refreshed by the engine when it changes, so an embark in port would not show; re-apply to the known items
 static void chip_scan() {   // every counter item of the game, found by its vtable: the registry above only knows items that went through a hooked call
     static auto t0 = std::chrono::steady_clock::now() - std::chrono::seconds(100); auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - t0).count() < 6.0) return; t0 = now;
@@ -1027,7 +1076,18 @@ static void chip_scan() {   // every counter item of the game, found by its vtab
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - now).count();
     static int lim = 12; if (mk_amph_chip_log && lim-- > 0) mk_log("[amph] chips: scan found %zu counter items, %d with chips, %d new, registry %zu, %.0f ms", a.size(), real, added, g_chip_items.size(), ms);
 }
+static int g_org_restores = 0;
+__attribute__((visibility("default"))) volatile int mk_amph_orgtrace = 0;   // >0: log the organisation of the first bound divisions at every poll, that many times
 static void chip_poll() {
+    if (false && mk_amph_orgtrace > 0 && mk_amph_bound_n > 0) { mk_amph_orgtrace = mk_amph_orgtrace - 1; char l[400]; int m = 0; for (int k = 0; k < mk_amph_bound_n && k < 4; k++) { int64_t raw = 0; amph::rd((uintptr_t)mk_amph_bound[k][1] + 0x420, &raw, 8); m += snprintf(l + m, sizeof l - m, " [raw %.1f hold %.1f]", (double)raw / 100000.0, (double)(int64_t)mk_amph_bound[k][3] / 100000.0); }
+        std::vector<uintptr_t> all; for (int k = 0; k < mk_amph_bound_n && k < 256; k++) all.push_back((uintptr_t)mk_amph_bound[k][1]); mk_log("[amph] orgtrace unit0 %llx%s label '%s'", (unsigned long long)mk_amph_bound[0][1], l, chip_label(all).c_str()); }
+    for (int k = 0; k < mk_amph_bound_n && k < 256; k++) { uintptr_t u = (uintptr_t)mk_amph_bound[k][1]; int64_t raw = 0, hold = (int64_t)mk_amph_bound[k][3]; if (amph::ptr_like(u) && amph::rd(u + 0x420, &raw, 8) && raw < hold && hold > 0) { *(volatile int64_t *)(u + 0x420) = hold; g_org_restores++; } }   // organisation of an embarked division is held (owner rule): put it back every frame, so the engine's hourly drain is never on screen
+    if (mk_amph_orgtrace > 0 && mk_amph_bound_n > 0) { mk_amph_orgtrace = mk_amph_orgtrace - 1; static uint64_t last[6]; static int frame = 0; frame++; uintptr_t u = (uintptr_t)mk_amph_bound[0][1]; uint64_t cur[6] = {0, 0, 0, 0, 0, 0}; uint64_t pv = 0; int pid = -1, cnt = 0; int64_t raw = 0, prog = 0, stat = 0; uint64_t tf = mk_amph_bound[0][2], tpv = 0; int tpid = -1;
+        amph::rd(u + 0x1f0, &pv, 8); if (amph::ptr_like(pv)) amph::rd(pv + 0x9c, &pid, 4); amph::rd(u + 0x20c, &cnt, 4); amph::rd(u + 0x420, &raw, 8); amph::rd(u + 0x240, &prog, 8); amph::rd(tf + 0x1f0, &tpv, 8); if (amph::ptr_like(tpv)) amph::rd(tpv + 0x9c, &tpid, 4);
+        stat = ((char (*)(uintptr_t))(0x10192b510ULL + mk_slide()))(u);
+        cur[0] = (uint64_t)pid; cur[1] = (uint64_t)cnt; cur[2] = (uint64_t)raw; cur[3] = (uint64_t)prog; cur[4] = (uint64_t)stat; cur[5] = (uint64_t)tpid;
+        if (memcmp(cur, last, sizeof cur)) { memcpy(last, cur, sizeof cur); mk_log("[amph] orgchange frame %d: unit prov %d (tf prov %d) pathcount %d progress %lld state %d raw org %.1f hold %.1f", frame, pid, tpid, cnt, (long long)prog, (int)stat, (double)raw / 100000.0, (double)(int64_t)mk_amph_bound[0][3] / 100000.0); } }
+    if (mk_amph_orgtrace > 0 && mk_amph_bound_n > 0) { static int fr = 0; fr++; if (fr % 200 == 0) { std::string l; for (int k = 0; k < mk_amph_bound_n && k < 3; k++) { int64_t raw = 0; amph::rd((uintptr_t)mk_amph_bound[k][1] + 0x420, &raw, 8); char b2[80]; snprintf(b2, sizeof b2, " [raw %.1f hold %.1f]", (double)raw / 100000.0, (double)(int64_t)mk_amph_bound[k][3] / 100000.0); l += b2; } mk_log("[amph] orgcheck frame %d: restores needed so far %d,%s", fr, g_org_restores, l.c_str()); } }
     chip_poll_mis();
     static auto t0 = std::chrono::steady_clock::now(); auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - t0).count() < 0.25) return; t0 = now;
     uintptr_t ivt = 0x1035e24e0ULL + mk_slide(), cvt = 0x1036bb808ULL + mk_slide();
@@ -1040,49 +1100,52 @@ static void chip_poll() {
         bool ok = amph::rd(item, &v, 8) && v == ivt && amph::rd(item + 0x28, &c, 8) && amph::ptr_like(c) && amph::rd(c, &cv, 8) && cv == cvt;
         if (!ok) { it = g_chip_items.erase(it); continue; } chip_apply(item); ++it; }
 }
-// constructor binding (FUN_1019dacb0): every chip starts hidden; its click selects the division it stands for
-static void chip_click(uintptr_t item, int idx) {
-    std::vector<uintptr_t> units; chip_units(item, units); if (idx < 0 || idx >= (int)units.size()) return;
-    uint64_t g = 0; if (!amph::rd(0x10372be88ULL + mk_slide(), &g, 8) || !amph::ptr_like(g)) return; uintptr_t sl = mk_slide();
-    ((void (*)(uint64_t))(uintptr_t)(0x1006bd0e0ULL + sl))(g); ((void (*)(uint64_t, uint64_t, int, char))(uintptr_t)(0x1006bce50ULL + sl))(g, units[idx], 0, 0);
-    mk_log("[amph] chip %d clicked: division %llx selected", idx + 1, (unsigned long long)units[idx]);
-}
-#define MK_CHIP_CLICK(N) static void chip_click_##N(uintptr_t item) { chip_click(item, N); }
-MK_CHIP_CLICK(0) MK_CHIP_CLICK(1) MK_CHIP_CLICK(2) MK_CHIP_CLICK(3) MK_CHIP_CLICK(4) MK_CHIP_CLICK(5) MK_CHIP_CLICK(6) MK_CHIP_CLICK(7) MK_CHIP_CLICK(8) MK_CHIP_CLICK(9) MK_CHIP_CLICK(10) MK_CHIP_CLICK(11)
-static void (*const g_chip_click[CHIPS])(uintptr_t) = {chip_click_0, chip_click_1, chip_click_2, chip_click_3, chip_click_4, chip_click_5, chip_click_6, chip_click_7, chip_click_8, chip_click_9, chip_click_10, chip_click_11};
-typedef void (*sig_ctor_t)(uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t);
-static void chip_bind(uintptr_t btn, uintptr_t owner, uintptr_t handler) {   // same recipe as the missile plugin's bind_button_plain: a click signal on the button's listener list (+0x70)
-    uintptr_t sig = (uintptr_t)calloc(1, 0x500); if (!sig) return;
-    ((sig_ctor_t)(uintptr_t)(0x101e1b900ULL + mk_slide()))(sig, owner, handler, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-    uint64_t vt70 = 0, add = 0; if (!amph::rd(btn + 0x70, &vt70, 8) || !vt70 || !amph::rd(vt70 + 0x10, &add, 8) || !add) return; ((void (*)(uintptr_t, uintptr_t))add)(btn + 0x70, sig);
-}
+// constructor binding (FUN_1019dacb0): every chip starts hidden; the click of the single chip selects all embarked divisions of the counter
 MK_ORIG(amph_cnt_ctor, uintptr_t, (uintptr_t item));
 MK_HOOK(amph_cnt_ctor, uintptr_t, (uintptr_t item)) {
     uintptr_t r = mkhook_orig_amph_cnt_ctor(item);
-    if (!amph::ptr_like(item)) return r; int kind = -1; amph::rd(item + 0x180, &kind, 4);
+    if (!amph::ptr_like(item)) return r;
     uintptr_t cont = chip_cont(item); if (!cont || !chips_real(cont)) return r;
-    if (mk_amph_chip_log) mk_log("[amph] chips: ctor item %llx kind %d", (unsigned long long)item, kind);
-    for (int i = 0; i < CHIPS; i++) { char nb[16]; snprintf(nb, sizeof nb, "mk_amph_b%d", i + 1); uintptr_t bt = amph::find_in(cont, 0x88, nb); if (bt) chip_bind(bt, item, (uintptr_t)g_chip_click[i]); }
+    uintptr_t b1 = amph::find_in(cont, 0x88, "mk_amph_b1"); if (b1) chip_bind(b1, item, (uintptr_t)chip_click_cnt);
     chip_show_all(cont, 0);
     return r;
 }
-// tooltip: when the mouse is over a chip, the engine's own tooltip builder runs as if the counter were that division's army counter (kind, key and unit list swapped for the call, restored right after)
+// tooltips: the engine builds its normal text first; when the mouse is over the chip the text is replaced by the group summary
 MK_ORIG(amph_cnt_tooltip, uintptr_t, (uintptr_t item, uintptr_t hovered, uintptr_t tooltip_obj));
 MK_HOOK(amph_cnt_tooltip, uintptr_t, (uintptr_t item, uintptr_t hovered, uintptr_t tooltip_obj)) {
-    { static int lim = 40; if (mk_amph_chip_log && lim > 0 && amph::ptr_like(item)) { int k2 = -1, n2 = 0; uint64_t iv = 0, c2 = 0, cv = 0; amph::rd(item, &iv, 8); amph::rd(item + 0x180, &k2, 4); amph::rd(item + 0x44, &n2, 4); amph::rd(item + 0x28, &c2, 8); if (amph::ptr_like(c2)) amph::rd(c2, &cv, 8);
-        std::vector<uintptr_t> u2; chip_units(item, u2); lim--; mk_log("[amph] tooltip on item %llx vt %llx kind %d n %d cont_vt %llx hovered %llx bound-divisions %zu", (unsigned long long)item, (unsigned long long)(iv - mk_slide()), k2, n2, (unsigned long long)(cv - mk_slide()), (unsigned long long)hovered, u2.size()); } }
-    if (!amph::ptr_like(item) || mk_amph_bound_n <= 0) return mkhook_orig_amph_cnt_tooltip(item, hovered, tooltip_obj);
-    uintptr_t cont = chip_cont(item); if (!cont || !chips_real(cont)) return mkhook_orig_amph_cnt_tooltip(item, hovered, tooltip_obj); int idx = -1;
-    if (cont) for (int i = 0; i < CHIPS; i++) { char nb[16]; snprintf(nb, sizeof nb, "mk_amph_b%d", i + 1); if (amph::find_in(cont, 0x88, nb) == hovered) idx = i; }
-    std::vector<uintptr_t> units; if (idx >= 0) chip_units(item, units);
-    if (idx < 0 || idx >= (int)units.size()) return mkhook_orig_amph_cnt_tooltip(item, hovered, tooltip_obj);
-    uint64_t ukey = 0; if (!amph::rd(units[idx] + 0x18, &ukey, 8) || !ukey) return mkhook_orig_amph_cnt_tooltip(item, hovered, tooltip_obj);
-    uint64_t okey = 0, olist = 0; int ocount = 0; amph::rd(item + 0x30, &okey, 8); amph::rd(item + 0x38, &olist, 8); amph::rd(item + 0x44, &ocount, 4);
-    static uint64_t one[2]; one[0] = ukey;
-    int okind = 0; amph::rd(item + 0x180, &okind, 4); *(volatile int *)(item + 0x180) = 0; *(volatile uint64_t *)(item + 0x30) = ukey; *(volatile uint64_t *)(item + 0x38) = (uint64_t)(uintptr_t)one; *(volatile int *)(item + 0x44) = 1;
     uintptr_t r = mkhook_orig_amph_cnt_tooltip(item, hovered, tooltip_obj);
-    *(volatile int *)(item + 0x180) = okind; *(volatile uint64_t *)(item + 0x30) = okey; *(volatile uint64_t *)(item + 0x38) = olist; *(volatile int *)(item + 0x44) = ocount;
-    if (mk_amph_chip_log) mk_log("[amph] chip tooltip: chip %d division %llx", idx + 1, (unsigned long long)units[idx]);
+    if (!amph::ptr_like(item) || mk_amph_bound_n <= 0) return r;
+    uintptr_t cont = chip_cont(item); if (!cont) return r;
+    std::vector<uintptr_t> units; chip_units(item, units); if (chip_set_tip(cont, hovered, units, tooltip_obj) && mk_amph_chip_log) mk_log("[amph] chip tooltip (counter item %llx): %zu divisions", (unsigned long long)item, units.size());
+    return r;
+}
+MK_ORIG(amph_mis_tooltip, uintptr_t, (uintptr_t item, uintptr_t hovered, uintptr_t tooltip_obj));
+MK_HOOK(amph_mis_tooltip, uintptr_t, (uintptr_t item, uintptr_t hovered, uintptr_t tooltip_obj)) {
+    uintptr_t r = mkhook_orig_amph_mis_tooltip(item, hovered, tooltip_obj);
+    if (!amph::ptr_like(item) || mk_amph_bound_n <= 0) return r;
+    uint64_t c = 0; if (!amph::rd(item + 0x970, &c, 8) || !amph::ptr_like(c)) return r;
+    std::vector<uintptr_t> units; chip_units_mis(item, units); if (chip_set_tip((uintptr_t)c, hovered, units, tooltip_obj) && mk_amph_chip_log) mk_log("[amph] chip tooltip (mission item %llx): %zu divisions", (unsigned long long)item, units.size());
+    return r;
+}
+// Organisation of an embarked division. The engine's hourly organisation update (FUN_100080bd0(unit)) clamps org to STRATEGIC_REDEPLOY_ORG_RATIO x max org (0.3 in MD) for a unit in a
+// non-invasion naval transfer (condition: unit+0x2f0 != 0 and transfer+0x5c == 0), and the organisation tooltip (FUN_100076380(out, unit)) describes that cap. That clamp is what made
+// the green bar jump between the held value and ~19 every hour. For a bound unit the transfer flag is set to 1 (the "invasion transfer" value, which is not capped) only while those two
+// functions run, so regeneration works and the clamp does not.
+static uint64_t amph_bound_transfer_of(uintptr_t unit) { for (int i = 0; i < mk_amph_bound_n && i < 256; i++) if (mk_amph_bound[i][1] == unit) return mk_amph_bound[i][0]; return 0; }
+MK_ORIG(amph_org_update, uintptr_t, (uintptr_t unit));
+MK_HOOK(amph_org_update, uintptr_t, (uintptr_t unit)) {
+    uint64_t tr = amph_bound_transfer_of(unit); uint8_t old = 0; bool patched = false;
+    if (tr && amph::ptr_like(tr) && amph::rd(tr + 0x5c, &old, 1)) { *(volatile uint8_t *)(tr + 0x5c) = 1; patched = true; }
+    uintptr_t r = mkhook_orig_amph_org_update(unit);
+    if (patched) *(volatile uint8_t *)(tr + 0x5c) = old;
+    return r;
+}
+MK_ORIG(amph_org_tooltip, uintptr_t, (uintptr_t out, uintptr_t unit));
+MK_HOOK(amph_org_tooltip, uintptr_t, (uintptr_t out, uintptr_t unit)) {
+    uint64_t tr = amph_bound_transfer_of(unit); uint8_t old = 0; bool patched = false;
+    if (tr && amph::ptr_like(tr) && amph::rd(tr + 0x5c, &old, 1)) { *(volatile uint8_t *)(tr + 0x5c) = 1; patched = true; }
+    uintptr_t r = mkhook_orig_amph_org_tooltip(out, unit);
+    if (patched) *(volatile uint8_t *)(tr + 0x5c) = old;
     return r;
 }
 MK_ORIG(amph_transfer_tick, uintptr_t, (uintptr_t transfer));

@@ -43,6 +43,8 @@ extern "C" void nf_inject_main(const NfEnv *env) {
         uint64_t prov = rdq(tf + 0x1f0); auto units = scan_word(0x1034ace60ULL + sl, 100000); int n = 0;
         for (uint64_t u : units) { int type = -1, owner = -1; mag::rd(u + 8, &type, 4); mag::rd(u + 0x1e0, &owner, 4); if (type == 0 && owner == 133 && rdq(u + 0x1f0) == prov && rdq(u + 0x2f0) == 0 && !selected(u) && n < arg) { add_sel(u); n++; } }
         int cnt = 0; mag::rd(sel + 0x40, &cnt, 4); mk_log("INJ FLOW | selected %d division(s) in province %d (selection now %d)", n, pid_of(prov), cnt); return; }
+    if (!strcmp(cmd, "orgtrace")) { auto v = (volatile int *)dlsym(h, "mk_amph_orgtrace"); if (v) *v = arg > 0 ? arg : 400; mk_log("INJ FLOW | orgtrace armed"); return; }
+    if (!strcmp(cmd, "tiptest")) { auto fn = (void (*)())dlsym(h, "mk_amph_chip_tiptest"); if (fn) fn(); mk_log("INJ FLOW | tiptest done"); return; }
     if (!strcmp(cmd, "chipdump")) { auto fn = (void (*)())dlsym(h, "mk_amph_chip_dump"); if (fn) fn(); mk_log("INJ FLOW | chip dump done"); return; }
     if (!strcmp(cmd, "selbound")) { auto tbl = (uint64_t (*)[4])dlsym(h, "mk_amph_bound"); auto tn = (volatile int *)dlsym(h, "mk_amph_bound_n"); int n = 0; for (int i = 0; i < *tn; i++) { add_sel(tbl[i][1]); n++; } mk_log("INJ FLOW | selected %d bound division(s)", n); return; }
     if (!strcmp(cmd, "debug")) { ((doit_t)dlsym(h, "mk_amph_do_debug"))(buf, sizeof buf); say(buf); return; }

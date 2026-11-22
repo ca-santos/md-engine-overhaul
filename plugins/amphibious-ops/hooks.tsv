@@ -12,3 +12,6 @@ amph_cnt_tooltip	0x1019dc910
 amph_cnt_ctor	0x1019dacb0
 amph_item_add	0x1019db4f0
 amph_mis_bind	0x1019c2f60
+amph_mis_tooltip	0x1019c36a0
+amph_org_update	0x100080bd0
+amph_org_tooltip	0x100076380
