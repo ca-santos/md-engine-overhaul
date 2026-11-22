@@ -56,7 +56,7 @@ extern "C" void nf_inject_main(const NfEnv *env) {
     void *h = dlopen("/Volumes/Secundario/Games/steamapps/common/Hearts of Iron IV - Native MD/hoi4-new-features-amphibious/build/game/modkit/plugins/amphibious-ops/amphibious_ops.dylib", RTLD_NOLOAD | RTLD_NOW); if (!h) h = RTLD_DEFAULT;
     auto bindf = (bind_t)dlsym(h, "mk_amph_bind"); auto unbf = (unb_t)dlsym(h, "mk_amph_unbind_all"); auto stat = (volatile uint64_t *)dlsym(h, "mk_amph_stat");
     auto blockmode = (volatile int *)dlsym(h, "mk_amph_block_mode"); auto cmdlog = (uint32_t (*)[3])dlsym(h, "mk_amph_cmdlog"); auto cmdn = (volatile unsigned *)dlsym(h, "mk_amph_cmdlog_n");
-    auto table = (uint64_t (*)[4])dlsym(h, "mk_amph_bound"); auto tablen = (volatile int *)dlsym(h, "mk_amph_bound_n"); typedef int (*dis_t)(uint64_t, int); auto disf = (dis_t)dlsym(h, "mk_amph_disembark");
+    auto table = (uint64_t (*)[8])dlsym(h, "mk_amph_bound"); auto tablen = (volatile int *)dlsym(h, "mk_amph_bound_n"); typedef int (*dis_t)(uint64_t, int); auto disf = (dis_t)dlsym(h, "mk_amph_disembark");
     mk_log("INJ LAB command '%s' %d (plugin symbols: bind %p unbind %p stat %p)", cmd, arg, (void *)bindf, (void *)unbf, (void *)stat);
     if (!strcmp(cmd, "stats")) { if (stat) mk_log("INJ LAB stats ticks %llu skipped %llu relocations %llu failures %llu", (unsigned long long)stat[0], (unsigned long long)stat[1], (unsigned long long)stat[2], (unsigned long long)stat[3]); return; }
     if (!strcmp(cmd, "table")) { int n = tablen ? *tablen : -1; mk_log("INJ LAB plugin table: %d bound", n);

@@ -15,3 +15,5 @@ amph_mis_bind	0x1019c2f60
 amph_mis_tooltip	0x1019c36a0
 amph_org_update	0x100080bd0
 amph_org_tooltip	0x100076380
+amph_load	0x1006e82d0
+amph_sink	0x100acb650
