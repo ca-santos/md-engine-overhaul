@@ -828,6 +828,7 @@ __attribute__((visibility("default"))) volatile int mk_amph_bound_n = 0;
 __attribute__((visibility("default"))) volatile uint64_t mk_amph_stat[8];  // 0 ticks seen, 1 ticks skipped, 2 relocations, 3 relocation failures, 4 organisation restored, 5 rebound from sidecar, 6 landings with penalty
 __attribute__((visibility("default"))) volatile int mk_amph_landing_org_factor = 50;   // percent of the organisation kept when landing on a beach
 namespace amph { static double tf_capacity(uintptr_t tf); static double tf_used(uintptr_t tf); static double unit_weight(uintptr_t unit); static bool is_land(uint64_t prov); static bool is_port(uint64_t prov); static void player_tfs(std::vector<uintptr_t> &out); }
+static bool amph_player_selected_bound();   // true when the player has an embarked division selected (the engine also issues some of these command tokens by itself, e.g. after a load: those must not pop a message)
 static void amph_notify_text(const std::string &body);   // one-line toast for the player (defined further down)
 static volatile bool g_amph_load_flag = false;           // set by the load hook; the idle poll resets the per-session state
 
@@ -934,7 +935,7 @@ MK_HOOK(amph_submit, uintptr_t, (uintptr_t iface, uintptr_t cmd, int flag)) {
             if (!refs && mk_amph_block_mode == 1) { for (int i = 0; i < 8; i++) if (mk_amph_tf_block[i] && mk_amph_tf_block[i] == token) { if (cmd_refs_bound_tf(cmd)) { tfref = true; drop = true; } break; } }
             if (refs || tfref) { unsigned n = mk_amph_cmdlog_n; mk_amph_cmdlog[n % 256][0] = token; mk_amph_cmdlog[n % 256][1] = (uint32_t)vt; mk_amph_cmdlog[n % 256][2] = (refs ? 1 : 4) | (drop ? 2 : 0); mk_amph_cmdlog_n = n + 1; }
             if (drop) { static uint32_t seen[32]; static int ns = 0; bool known = false; for (int k = 0; k < ns; k++) if (seen[k] == token) known = true; if (!known && ns < 32) { seen[ns++] = token; mk_log("[amph] command dropped: token 0x%x (%s)", token, tfref ? "carrier task force" : "bound division"); } }
-            if (drop) { bool player_order = false; for (uint32_t t : {0x28a2u, 0x314cu, 0x34ddu, 0x35b9u, 0x3646u, 0x28afu, 0x303eu, 0x30a0u, 0x3886u}) if (t == token) player_order = true; if (tfref) amph_notify_text("This task force carries embarked divisions: land them before merging it, moving or refitting its ships."); else if (player_order) amph_notify_text("Embarked divisions cannot be given orders until they land."); }
+            if (drop) { bool player_order = false; for (uint32_t t : {0x28a2u, 0x314cu, 0x34ddu, 0x35b9u, 0x3646u, 0x28afu, 0x303eu, 0x30a0u, 0x3886u}) if (t == token) player_order = true; if (tfref) amph_notify_text("This task force carries embarked divisions: land them before merging it, moving or refitting its ships."); else if (player_order && amph_player_selected_bound()) amph_notify_text("Embarked divisions cannot be given orders until they land."); }
             if (drop) { uint64_t dtor = 0; if (amph::rd(vt + 8, &dtor, 8) && amph::ptr_like(dtor)) { ((void (*)(uintptr_t))dtor)(cmd); return 0; } }
         }
     }
@@ -1498,6 +1499,7 @@ __attribute__((visibility("default"))) void mk_amph_set_mapmode(int mode) { uint
 // hud = controller vfn +0xd8. Never exercised by the game itself, so it is switchable; rate limited.
 __attribute__((visibility("default"))) volatile int mk_amph_notify_on = 1;
 static std::mutex g_toast_mu; static std::string g_toast_body; static bool g_toast_pending = false;
+static bool amph_player_selected_bound() { std::vector<uintptr_t> sel; amph::selection(sel); for (uintptr_t u : sel) if (amph::unit_type(u) == 0 && amph::bound_index_of_unit(u) >= 0) return true; return false; }
 static void amph_notify_text(const std::string &body) {   // may be called from anywhere (command funnel, hooks): it only queues the text; the idle poll shows it (a toast built from inside a command dispatch crashed the game)
     if (!mk_amph_notify_on) return; std::lock_guard<std::mutex> g(g_toast_mu); g_toast_body = body; g_toast_pending = true; }
 static void amph_toast_poll() {   // main loop only
