@@ -1485,8 +1485,12 @@ __attribute__((visibility("default"))) void mk_amph_set_mapmode(int mode) { uint
 // ---- one-line toast for the player (notification centre, lower right): the engine's helper FUN_10225ddd0(hud, title, body) builds a CLegacyMessagePopUpNotification and adds it to the handler at hud+0x490;
 // hud = controller vfn +0xd8. Never exercised by the game itself, so it is switchable; rate limited.
 __attribute__((visibility("default"))) volatile int mk_amph_notify_on = 1;
-static void amph_notify_text(const std::string &body) {
-    if (!mk_amph_notify_on) return; static auto last = std::chrono::steady_clock::now() - std::chrono::seconds(60); auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - last).count() < 2.5) return; last = now;
+static std::mutex g_toast_mu; static std::string g_toast_body; static bool g_toast_pending = false;
+static void amph_notify_text(const std::string &body) {   // may be called from anywhere (command funnel, hooks): it only queues the text; the idle poll shows it (a toast built from inside a command dispatch crashed the game)
+    if (!mk_amph_notify_on) return; std::lock_guard<std::mutex> g(g_toast_mu); g_toast_body = body; g_toast_pending = true; }
+static void amph_toast_poll() {   // main loop only
+    if (!g_toast_pending) return; std::string body; { std::lock_guard<std::mutex> g(g_toast_mu); body = g_toast_body; g_toast_pending = false; }
+    static auto last = std::chrono::steady_clock::now() - std::chrono::seconds(60); auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - last).count() < 2.5) return; last = now;
     uint64_t ctl = 0; if (!amph::rd(0x10372be88ULL + mk_slide(), &ctl, 8) || !amph::ptr_like(ctl)) return; uintptr_t f = amph::vf((uintptr_t)ctl, 0xd8); if (!f) return;
     uintptr_t hud = ((uintptr_t (*)(uintptr_t))f)((uintptr_t)ctl); if (!amph::ptr_like(hud)) return;
     std::string title = chip_loc("MK_AMPH_MSG_TITLE"); if (title.empty()) title = "Amphibious operations"; std::string b = body;
@@ -1560,7 +1564,7 @@ __attribute__((visibility("default"))) void mk_amph_poll() {
     if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_dim_state.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
     { static auto tr0 = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
       if (!g_amph_rebound && !g_amph_load_flag && g_amph_load_finished && std::chrono::duration<double>(nw - g_amph_load_done).count() > 1.5 && std::chrono::duration<double>(nw - tr0).count() > 0.5 && mk::hours() > 0) { tr0 = nw; amph_rebind_from_sidecar(); } }   // right after a load, from the poll: a paused game has no transfer ticks to do it
-    amph::remember_selection(); mode_tick(); chip_poll(); dim_poll(); amph_rows_poll(); amph_process_losses(); }
+    amph::remember_selection(); mode_tick(); chip_poll(); dim_poll(); amph_rows_poll(); amph_process_losses(); amph_toast_poll(); }
 // state of a task force for the UI: lift capacity, embarked weight, embarked divisions
 __attribute__((visibility("default"))) void mk_amph_tf_state(uintptr_t tf, double *cap, double *used, int *count) { *cap = amph::tf_capacity(tf); *used = amph::tf_used(tf); *count = amph::tf_bound_count(tf); }
 __attribute__((visibility("default"))) void mk_amph_do_land(int target, char *out, int n) {
