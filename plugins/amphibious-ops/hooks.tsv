@@ -6,3 +6,4 @@ amph_transfer_tick	0x1008afbe0
 amph_submit	0x10284d480
 amph_conv_free_a	0x1001bc110
 amph_conv_free_b	0x1001bc000
+amph_bucket	0x101b537d0

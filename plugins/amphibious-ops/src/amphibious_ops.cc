@@ -891,6 +891,27 @@ MK_HOOK(amph_submit, uintptr_t, (uintptr_t iface, uintptr_t cmd, int flag)) {
     return mkhook_orig_amph_submit(iface, cmd, flag);
 }
 
+// Copy the sub-province motion of the task force (next hop + progress fraction) to the embarked unit, so its map marker travels with the ship instead of jumping province by province.
+static void amph_mirror_motion(uintptr_t unit, uintptr_t tf) {
+    int tcnt = 0, ucap = 0; uint64_t tpath = 0, upath = 0;
+    if (!amph::rd(tf + 0x20c, &tcnt, 4) || !amph::rd(unit + 0x208, &ucap, 4) || !amph::rd(unit + 0x200, &upath, 8) || !amph::ptr_like(upath) || ucap < 1) return;
+    uintptr_t sl = mk_slide();
+    if (tcnt > 0 && amph::rd(tf + 0x200, &tpath, 8) && amph::ptr_like(tpath)) {
+        int hop = 0; if (!amph::rd(tpath, &hop, 4)) return;
+        *(volatile int *)upath = hop; *(volatile int *)(unit + 0x20c) = 1;
+        uint64_t ratio = ((uint64_t (*)(uintptr_t))(0x1019298e0ULL + sl))(tf);
+        if (ratio > 100000) ratio = 0;
+        ((void (*)(uintptr_t, int64_t))(0x10192a310ULL + sl))(unit, (int64_t)ratio);
+    } else { *(volatile int *)(unit + 0x20c) = 0; *(volatile int64_t *)(unit + 0x240) = 0; }
+}
+// Map counter bucket (FUN_101b537d0 decides which stack slot of a province a unit's counter uses). A bound (embarked) land unit gets its own slot so its counter does not overlap the naval counter.
+__attribute__((visibility("default"))) volatile int mk_amph_bucket_slot = 22;   // -1 = engine value; 0x16..0x1d = disembark-index slots (experiment)
+MK_ORIG(amph_bucket, int, (uintptr_t unit));
+MK_HOOK(amph_bucket, int, (uintptr_t unit)) {
+    int slot = mk_amph_bucket_slot;
+    if (slot >= 0 && mk_amph_bound_n > 0) for (int i = 0; i < mk_amph_bound_n && i < 256; i++) if (mk_amph_bound[i][1] == unit) return slot;
+    return mkhook_orig_amph_bucket(unit);
+}
 MK_ORIG(amph_transfer_tick, uintptr_t, (uintptr_t transfer));
 MK_HOOK(amph_transfer_tick, uintptr_t, (uintptr_t transfer)) {
     mk_amph_stat[0]++;
@@ -907,6 +928,7 @@ MK_HOOK(amph_transfer_tick, uintptr_t, (uintptr_t transfer)) {
             if (amph::rd(unit, &vt, 8) && amph::rd(vt + 0x138, &setloc, 8) && amph::ptr_like(setloc)) { ((void (*)(uintptr_t, uint64_t))setloc)(unit, fprov); mk_amph_stat[2]++; }
             else mk_amph_stat[3]++;
         }
+        amph_mirror_motion(unit, fleet);
         return 0;   // original skipped: no arrival test, no re-routing, no landing for bound transfers
     }
     return mkhook_orig_amph_transfer_tick(transfer);
@@ -1043,7 +1065,9 @@ static void mode_tick() {
     if (has_tf) { g_mode_saw_tf = true; return; }          // still in the task force context (the click on the button)
     if (!g_mode_saw_tf) return;
     if (sel.empty() || eligible == 0) { g_mode_tf = 0; mk_log("[amph] embark mode cancelled (nothing eligible picked)"); return; }
-    char b[4096]; std::vector<uintptr_t> f(1, g_mode_tf); uintptr_t tf = g_mode_tf; g_mode_tf = 0; embark_core(f, b, sizeof b); mk_log("[amph] embark mode: %s", b); (void)tf;
+    char b[4096]; std::vector<uintptr_t> f(1, g_mode_tf); uintptr_t tf = g_mode_tf; g_mode_tf = 0; embark_core(f, b, sizeof b); mk_log("[amph] embark mode: %s", b);
+    { uint64_t g = amph::rq(0x10372be88ULL + mk_slide());   // back to the ship screen: selection = the task force only (the same calls a map click makes)
+      if (amph::ptr_like(g)) { uintptr_t sl = mk_slide(); ((void (*)(uint64_t))(uintptr_t)(0x1006bd0e0ULL + sl))(g); ((void (*)(uint64_t, uint64_t, int, char))(uintptr_t)(0x1006bce50ULL + sl))(g, tf, 0, 0); } }
 }
 __attribute__((visibility("default"))) void mk_amph_embark_mode_start(uintptr_t tf, char *out, int n) {
     uint64_t prov = amph::rq(tf + 0x1f0); if (!amph::is_land(prov) || !amph::is_port(prov)) { snprintf(out, n, "The task force must be docked in a port."); return; }

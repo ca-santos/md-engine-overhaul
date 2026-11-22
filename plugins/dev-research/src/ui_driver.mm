@@ -2,7 +2,7 @@
 // (appended to over time), executes them and appends results to MK_UI_OUT. In-process input injection needs no Accessibility
 // permission: events are posted to the application's own queue ([NSApp postEvent:atStart:] is thread-safe) and the window is
 // captured with CGWindowListCreateImage. Commands (one per line):
-//   info | click X Y | move X Y | key KEYCODE [chars] | wait SECONDS | shot NAME | front
+//   info | scroll X Y N (N<0 zooms out) | click X Y | move X Y | key KEYCODE [chars] | wait SECONDS | shot NAME | front
 // Coordinates are window points with origin at the top-left (like the screenshots). The HOI4 menu layout is NOT proportional
 // across resolutions: the scripted flows in tests/run_gameplay.sh are calibrated for a 1920x1080 window only.
 #import <Cocoa/Cocoa.h>
@@ -95,6 +95,7 @@ static void *loop(void *) {
                 else if (sscanf(line, "move %lf %lf", &a, &b) == 2) mouse(NSEventTypeMouseMoved, a, b, 0);
                 else if (sscanf(line, "key %d %199s", &kc, nm) >= 1) key((unsigned short)kc, nm[0] ? nm : "");
                 else if (!strncmp(line, "type ", 5)) type_text(line + 5);
+                else if (sscanf(line, "scroll %lf %lf %d", &a, &b, &kc) == 3) { mouse(NSEventTypeMouseMoved, a, b, 0); usleep(150000); for (int i = 0; i < (kc < 0 ? -kc : kc); i++) { CGEventRef ce = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitLine, 1, kc < 0 ? -3 : 3); NSEvent *ne = [NSEvent eventWithCGEvent:ce]; CFRelease(ce); post(ne); usleep(80000); } }
                 else if (!strcmp(line, "enter")) key(36, "\r");
                 else if (sscanf(line, "wait %lf", &a) == 1) sleep((unsigned)a);
                 else if (sscanf(line, "shot %199s", nm) == 1) shot(nm);
