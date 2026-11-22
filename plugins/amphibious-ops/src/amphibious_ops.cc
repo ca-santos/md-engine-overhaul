@@ -949,9 +949,11 @@ static void chip_units_mis(uintptr_t item, std::vector<uintptr_t> &units) { int 
 static double chip_org(uintptr_t unit) {   // organisation shown on the map: the held value of a bound division (no flicker between the engine's drain and the plugin's restore)
     for (int k = 0; k < mk_amph_bound_n && k < 256; k++) if (mk_amph_bound[k][1] == unit) return (double)(int64_t)mk_amph_bound[k][3] / 100000.0;
     int64_t org = 0; amph::rd(unit + 0x420, &org, 8); return (double)org / 100000.0; }
-static std::string chip_label(const std::vector<uintptr_t> &u) {   // text of the single chip: number of embarked divisions and their average organisation
-    double sum = 0; for (uintptr_t d : u) sum += chip_org(d);
-    char t[48]; snprintf(t, sizeof t, "%zu div  org %d", u.size(), u.empty() ? 0 : (int)(sum / (double)u.size())); return t; }
+static std::string chip_label(const std::vector<uintptr_t> &u) { return std::to_string(u.size()); }   // number of embarked divisions (the chip shows it next to the embark icon)
+// Strength and organisation of a division as the engine's own counters read them: unit virtual calls +0x168 (strength) and +0x188 (organisation), ratios scaled by 100000 (see FUN_1019e0d30)
+static double chip_ratio(uintptr_t unit, int slot) { uintptr_t f = amph::vf(unit, slot); if (!f) return 0; int64_t v = ((int64_t (*)(uintptr_t))f)(unit); if (v < 0) v = 0; if (v > 100000) v = 100000; return (double)v / 100000.0; }
+static void chip_avg_ratios(const std::vector<uintptr_t> &u, double &str, double &org) { str = org = 0; if (u.empty()) return; for (uintptr_t d : u) { str += chip_ratio(d, 0x168); org += chip_ratio(d, 0x188); } str /= (double)u.size(); org /= (double)u.size(); }
+static void chip_set_frame(uintptr_t w, double ratio) { if (!w) return; uintptr_t f = amph::vf(w, 0xb0); if (!f) return; int fr = 1 + (int)(ratio * 20.0 + 0.5); if (fr < 1) fr = 1; if (fr > 21) fr = 21; ((void (*)(uintptr_t, int))f)(w, fr); }   // frames are 1-based
 static std::string chip_loc(const char *key) {   // localized string through the engine's own function (FUN_10281c840), so colour markup is converted like in every other tooltip; "" when the key is missing
     uint64_t str[3] = {0, 0, 0}; ((void (*)(uint64_t *, const char *, long, long))(uintptr_t)(0x10281c840ULL + mk_slide()))(str, key, 0, 0);
     bool lng = str[0] & 1; const char *d = lng ? (const char *)str[2] : (const char *)str + 1; size_t n = lng ? (size_t)str[1] : (size_t)((str[0] & 0xff) >> 1); std::string r(d ? d : "", d ? n : 0); if (lng && str[2]) ::operator delete((void *)str[2]);
@@ -959,12 +961,15 @@ static std::string chip_loc(const char *key) {   // localized string through the
 static std::string chip_tip(const std::vector<uintptr_t> &u) {   // tooltip of the single chip: the whole group (MK_AMPH_Y = yellow open, MK_AMPH_E = colour end, defined in the submod localisation)
     std::string Y = chip_loc("MK_AMPH_Y"), E = chip_loc("MK_AMPH_E"), t = Y + "Embarked divisions" + E + " (" + std::to_string(u.size()) + ")"; char b[260]; double w = 0, minorg = 1e18, sumorg = 0; int shown = 0;
     for (uintptr_t d : u) { double o = chip_org(d); sumorg += o; if (o < minorg) minorg = o; w += amph::unit_weight(d);
-        if (shown < 12) { snprintf(b, sizeof b, "\n  Division %d:  organisation %s%d%s  weight %.2f", shown + 1, Y.c_str(), (int)o, E.c_str(), amph::unit_weight(d)); t += b; shown++; } }
+        if (shown < 12) { snprintf(b, sizeof b, "\n  Division %d:  strength %s%d%%%s  organisation %s%d%%%s  weight %.2f", shown + 1, Y.c_str(), (int)(chip_ratio(d, 0x168) * 100.0 + 0.5), E.c_str(), Y.c_str(), (int)(chip_ratio(d, 0x188) * 100.0 + 0.5), E.c_str(), amph::unit_weight(d)); t += b; shown++; } }
     if ((int)u.size() > shown) { snprintf(b, sizeof b, "\n  ... and %d more", (int)u.size() - shown); t += b; }
     double cap = 0; for (int k = 0; k < mk_amph_bound_n && k < 256 && !u.empty(); k++) if (mk_amph_bound[k][1] == u[0]) { cap = amph::tf_capacity((uintptr_t)mk_amph_bound[k][2]); break; }
-    snprintf(b, sizeof b, "\n--------------\nAverage organisation: %s%d%s  lowest: %s%d%s\nLift used: %s%.2f%s / %.2f\nClick to select all embarked divisions.", Y.c_str(), u.empty() ? 0 : (int)(sumorg / (double)u.size()), E.c_str(), Y.c_str(), (int)(u.empty() ? 0 : minorg), E.c_str(), Y.c_str(), w, E.c_str(), cap); t += b; return t; }
+    double avs = 0, avo = 0; chip_avg_ratios(u, avs, avo);
+    snprintf(b, sizeof b, "\n--------------\nAverage strength: %s%d%%%s   average organisation: %s%d%%%s\nLift used: %s%.2f%s / %.2f\nClick to select all embarked divisions.", Y.c_str(), (int)(avs * 100.0 + 0.5), E.c_str(), Y.c_str(), (int)(avo * 100.0 + 0.5), E.c_str(), Y.c_str(), w, E.c_str(), cap); t += b; return t; }
 static bool chip_set_tip(uintptr_t cont, uintptr_t hovered, const std::vector<uintptr_t> &units, uintptr_t tooltip_obj) {   // the tooltip object is a std::string the handlers append to (FUN_100136da0 = std::string::append)
-    if (!cont || units.empty() || !amph::ptr_like(tooltip_obj) || !hovered || amph::find_in(cont, 0x88, "mk_amph_b1") != hovered) return false;
+    if (!cont || units.empty() || !amph::ptr_like(tooltip_obj) || !hovered) return false;
+    bool mine = amph::find_in(cont, 0x88, "mk_amph_b1") == hovered; for (const char *n : {"mk_amph_ic", "mk_amph_bs", "mk_amph_bo"}) if (amph::find_in(cont, 0xa8, n) == hovered) mine = true;
+    if (!mine) return false;
     *(std::string *)tooltip_obj = chip_tip(units); return true; }
 static void chip_select_group(const std::vector<uintptr_t> &units) {   // same calls as the naval base icon: first unit replaces the selection, the rest are added
     uint64_t g = 0; if (units.empty() || !amph::rd(0x10372be88ULL + mk_slide(), &g, 8) || !amph::ptr_like(g)) return; uintptr_t sl = mk_slide();
@@ -978,10 +983,19 @@ static void chip_bind(uintptr_t btn, uintptr_t owner, uintptr_t handler) {   // 
     ((sig_ctor_t)(uintptr_t)(0x101e1b900ULL + mk_slide()))(sig, owner, handler, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     uint64_t vt70 = 0, add = 0; if (!amph::rd(btn + 0x70, &vt70, 8) || !vt70 || !amph::rd(vt70 + 0x10, &add, 8) || !add) return; ((void (*)(uintptr_t, uintptr_t))add)(btn + 0x70, sig);
 }
+static const char *CHIP_ICONS[] = {"mk_amph_ic", "mk_amph_bs", "mk_amph_bo"};
 static void chip_show_all(uintptr_t cont, int count) {
     for (int i = 0; i < CHIPS; i++) { char nb[16], nt[16]; snprintf(nb, sizeof nb, "mk_amph_b%d", i + 1); snprintf(nt, sizeof nt, "mk_amph_t%d", i + 1);
         uintptr_t bt = amph::find_in(cont, 0x88, nb), tx = amph::find_in(cont, 0x98, nt); bool on = i < count;
-        if (bt) amph::show_widget(bt, on); if (tx) { if (!on) amph::set_text(tx, ""); amph::show_widget(tx, on); } }
+        if (bt) amph::show_widget(bt, on); if (tx) { if (!on) amph::set_text(tx, ""); amph::show_widget(tx, on); }
+        for (const char *n : CHIP_ICONS) { uintptr_t w = amph::find_in(cont, 0xa8, n); if (w) amph::show_widget(w, on); } }
+}
+static void chip_fill_parts(uintptr_t cont, const std::vector<uintptr_t> &units) {   // count text and the two bars
+    if (units.empty()) return; double st, og; chip_avg_ratios(units, st, og);
+    uintptr_t tx = amph::find_in(cont, 0x98, "mk_amph_t1"); if (tx) amph::set_text(tx, chip_label(units));
+    chip_set_frame(amph::find_in(cont, 0xa8, "mk_amph_bs"), st); chip_set_frame(amph::find_in(cont, 0xa8, "mk_amph_bo"), og);
+    static int lg = 0; if (mk_amph_chip_log && lg < 8) { lg++; uintptr_t dummy = amph::find_in(cont, 0xa8, "mk_amph_no_such_widget"); uintptr_t ic = amph::find_in(cont, 0xa8, "mk_amph_ic"), bs = amph::find_in(cont, 0xa8, "mk_amph_bs"), bo = amph::find_in(cont, 0xa8, "mk_amph_bo");
+        mk_log("[amph] chip parts: %zu divisions, strength %.0f%%, organisation %.0f%%; widgets icon %s, str bar %s, org bar %s, text %s", units.size(), st * 100, og * 100, ic && ic != dummy ? "ok" : "MISSING", bs && bs != dummy ? "ok" : "MISSING", bo && bo != dummy ? "ok" : "MISSING", tx ? "ok" : "MISSING"); }
 }
 static std::set<uintptr_t> g_chip_items;   // naval counter items seen by the refresh hook (validated by vtable before each use)
 static void chip_apply(uintptr_t item) {   // fill and show / clear the chips of one naval counter item
@@ -990,7 +1004,7 @@ static void chip_apply(uintptr_t item) {   // fill and show / clear the chips of
     bool log = mk_amph_chip_log && !units.empty() && std::chrono::duration<double>(std::chrono::steady_clock::now() - g_chip_t0).count() > 2.0;
     if (log) { g_chip_t0 = std::chrono::steady_clock::now(); mk_log("[amph] chips: item %llx divisions %zu, first division in %s", (unsigned long long)item, units.size(), amph_unit_in_land_province(units[0]) ? "a land province (port)" : "the sea"); }
     if (!mk_amph_chip_on) { chip_show_all(cont, 0); return; }
-    if (!units.empty()) { uintptr_t tx = amph::find_in(cont, 0x98, "mk_amph_t1"); if (tx) amph::set_text(tx, chip_label(units)); }
+    chip_fill_parts(cont, units);
     chip_show_all(cont, units.empty() ? 0 : 1);
 }
 static void dim_reapply(uintptr_t item);   // re-apply the embark-mode opacity right after the engine refreshed the counter (the refresh sets the colours back)
@@ -1024,7 +1038,7 @@ MK_HOOK(amph_mis_bind, uintptr_t, (uintptr_t item)) {
     return r;
 }
 static void chip_fill(uintptr_t cont, const std::vector<uintptr_t> &units) {
-    if (!units.empty()) { uintptr_t tx = amph::find_in(cont, 0x98, "mk_amph_t1"); if (tx) amph::set_text(tx, chip_label(units)); }
+    chip_fill_parts(cont, units);
     chip_show_all(cont, units.empty() ? 0 : 1);
 }
 static void chip_poll_mis() {   // mission counter: task force key list at +0x30, count at +0x3c
@@ -1069,6 +1083,7 @@ extern "C" __attribute__((visibility("default"))) void mk_amph_chip_tiptest() {
             { uintptr_t bg = amph::find_in(cont, 0x88, "count_bg"); int ob = -1, oc = -1; for (int o = 0x60; o < 0x300; o += 8) { uint64_t v = 0; if (b1 && ob < 0 && amph::rd(b1 + o, &v, 8) && v == item + 0x18) ob = o; v = 0; if (bg && oc < 0 && amph::rd(bg + o, &v, 8) && v == item + 0x18) oc = o; }
               mk_log("[amph] tiptest: tooltip owner (item+0x18) found in chip at +0x%x, in count_bg at +0x%x (-1 = not found)", ob, oc); }
             std::string tip; ((uintptr_t (*)(uintptr_t, uintptr_t, uintptr_t))fn)(item, b1, (uintptr_t)&tip); done++;
+            for (char &ch : tip) if (ch == '\n') ch = '|';
             mk_log("[amph] tiptest: %s item %llx chip %llx divisions %zu label '%s' tooltip: %s", pass ? "mission" : "counter", (unsigned long long)item, (unsigned long long)b1, u.size(), chip_label(u).c_str(), tip.c_str()); } }
     { std::string y = chip_loc("MK_AMPH_Y"), e = chip_loc("MK_AMPH_E"), g = chip_loc("MK_AMPH_TT_PICK"); char h[200]; int m = 0; for (unsigned char c : y) m += snprintf(h + m, sizeof h - m, "%02x ", c); m += snprintf(h + m, sizeof h - m, "| "); for (unsigned char c : e) m += snprintf(h + m, sizeof h - m, "%02x ", c);
       mk_log("[amph] tiptest: loc MK_AMPH_Y/E bytes: %s (len %zu/%zu); MK_AMPH_TT_PICK len %zu", h, y.size(), e.size(), g.size()); }
@@ -1359,7 +1374,9 @@ static void dim_item(uintptr_t item, bool mission, bool dim) {
         { uintptr_t ab = amph::find_in(cont, 0x88, "air_base_icon"); if (ab) { dim_color(ab, a); if (mk_amph_dim_hidebg) amph::show_widget(ab, !dim); } }
         if (mk_amph_dim_hidebg) for (const char *n : {"group_marker", "mission_type", "pride_of_the_fleet_icon", "capital_ship"}) { uintptr_t w = amph::find_in(cont, 0xa8, n); if (w) amph::show_widget(w, !dim); }   /* the coloured strip at the right edge is the group marker: the engine repaints its colour with full opacity, so it is hidden */
         for (const char *n : icons) { uintptr_t w = amph::find_in(cont, 0xa8, n); if (w) dim_color(w, a); }
-        uintptr_t b1 = amph::find_in(cont, 0x88, "mk_amph_b1"); if (b1) dim_color(b1, a); }
+        uintptr_t b1 = amph::find_in(cont, 0x88, "mk_amph_b1"); if (b1) { dim_color(b1, a); if (dim) amph::show_widget(b1, false); }
+        if (dim) for (const char *n : {"mk_amph_ic", "mk_amph_bs", "mk_amph_bo"}) { uintptr_t w = amph::find_in(cont, 0xa8, n); if (w) amph::show_widget(w, false); }
+        if (dim) { uintptr_t t = amph::find_in(cont, 0x98, "mk_amph_t1"); if (t) amph::show_widget(t, false); } }
     g_dim_applied++;
 }
 static void dim_texts(uintptr_t item, bool mission, bool hide) {   // the numbers of a dimmed counter are hidden (text widgets are not dimmed by the colour call)
