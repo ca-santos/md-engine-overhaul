@@ -7,3 +7,8 @@ amph_submit	0x10284d480
 amph_conv_free_a	0x1001bc110
 amph_conv_free_b	0x1001bc000
 amph_bucket	0x101b537d0
+amph_cnt_refresh	0x1019e0d30
+amph_cnt_tooltip	0x1019dc910
+amph_cnt_ctor	0x1019dacb0
+amph_item_add	0x1019db4f0
+amph_mis_bind	0x1019c2f60
