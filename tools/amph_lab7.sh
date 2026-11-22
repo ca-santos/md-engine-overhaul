@@ -15,7 +15,6 @@ toggle() { ./hoi4nf inject tools/inject/unpause.mm >/dev/null 2>&1; sleep 2; }
 speed() { for k in 1 2 3 4; do ./hoi4nf inject /private/tmp/nf_speed.mm >/dev/null 2>&1; sleep 1; done; }
 cmd front 2
 say "== before embark: zoom on port 1562"; flow "cam 1562" 4; cmd "scroll 960 540 -8" 6; cmd "shot a_before" 3
-flow "sel 3" 40; flow "embark" 25; flow "cam 1562" 4; cmd "shot b_embarked_default" 3
-say "== sail"; cmd front 2; toggle; speed; cmd "shot speedcheck" 2; flow "tf 865" 6
-for i in 1 2 3 4 5 6; do sleep 12; flow "where" 5; p=$(tail -n 30 "$LOG" | grep "INJ FLOW | where" | tail -1 | awk '{print $6}'); if [ "$p" != "1562" ]; then flow "cam $p" 5; cmd "shot sea$i" 3; fi; [ "$p" = "865" ] && break; done
+flow "sel 3" 40; flow "embark" 25; flow "seltf" 5; flow "cam 1562" 4; cmd "scroll 960 540 -8" 6
+for b in -1 19 20 21 22; do flow "bucket $b" 3; sleep 4; cmd "shot port_navy_b$b" 3; done
 toggle; sleep 1; kill -9 $(pgrep -x hoi4) 2>/dev/null; sleep 1; restore_save; say "done"

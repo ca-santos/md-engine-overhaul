@@ -906,10 +906,11 @@ static void amph_mirror_motion(uintptr_t unit, uintptr_t tf) {
 }
 // Map counter bucket (FUN_101b537d0 decides which stack slot of a province a unit's counter uses). A bound (embarked) land unit gets its own slot so its counter does not overlap the naval counter.
 __attribute__((visibility("default"))) volatile int mk_amph_bucket_slot = 22;   // -1 = engine value; 0x16..0x1d = disembark-index slots (experiment)
+static bool amph_unit_in_land_province(uintptr_t unit) { uint64_t pv = 0, b = 0; uint8_t f = 0; return amph::rd(unit + 0x1f0, &pv, 8) && amph::ptr_like(pv) && amph::rd(pv + 0xb8, &b, 8) && amph::ptr_like(b) && amph::rd(b + 0xca, &f, 1) && (f & 1); }
 MK_ORIG(amph_bucket, int, (uintptr_t unit));
 MK_HOOK(amph_bucket, int, (uintptr_t unit)) {
     int slot = mk_amph_bucket_slot;
-    if (slot >= 0 && mk_amph_bound_n > 0) for (int i = 0; i < mk_amph_bound_n && i < 256; i++) if (mk_amph_bound[i][1] == unit) return slot;
+    if (slot >= 0 && mk_amph_bound_n > 0 && amph_unit_in_land_province(unit)) for (int i = 0; i < mk_amph_bound_n && i < 256; i++) if (mk_amph_bound[i][1] == unit) return slot;
     return mkhook_orig_amph_bucket(unit);
 }
 MK_ORIG(amph_transfer_tick, uintptr_t, (uintptr_t transfer));
