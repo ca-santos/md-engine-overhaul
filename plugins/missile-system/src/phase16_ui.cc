@@ -133,7 +133,7 @@ static void open_screen(uintptr_t fleet_minus10, int filter, uintptr_t only_base
 // ---- amphibious operations (plugin amphibious-ops): Embark / Land buttons of the task-force header call exported functions of that plugin (found next to this dylib)
 static uintptr_t tf_of_entry(uintptr_t entry) { uint32_t key[2] = {0, 0}; if (!rd(entry + 0x18, key, 8) || (!key[0] && !key[1])) return 0; uintptr_t r = (uintptr_t)((void *(*)(const void *))(uintptr_t)(0x10280ef30 + mk_slide()))(key); return r ? r - 0x10 : 0; }
 static void tf_embark_click(uintptr_t entry) { void *h = amph_plugin(); uintptr_t tf = tf_of_entry(entry); if (!h || !tf) return; auto f = (void (*)(uintptr_t, char *, int))dlsym(h, "mk_amph_embark_mode_start"); if (!f) return; char b[4096]; f(tf, b, sizeof b); mk_log("P40 embark button: %s", b); }
-static void tf_cancel_click(uintptr_t) { void *h = amph_plugin(); if (!h) return; auto f = (void (*)())dlsym(h, "mk_amph_embark_mode_cancel"); if (f) f(); mk_log("P40 embark mode cancelled by the button"); }
+static void tf_cancel_click(uintptr_t) { void *h = amph_plugin(); if (!h) return; auto f = (void (*)())dlsym(h, "mk_amph_embark_mode_cancel"); if (f) f(); mk_log("P40 cancel button clicked"); }
 static void tf_disembark_click(uintptr_t entry) { void *h = amph_plugin(); uintptr_t tf = tf_of_entry(entry); if (!h || !tf) return; auto f = (void (*)(uintptr_t, char *, int))dlsym(h, "mk_amph_do_disembark_tf"); if (!f) return; char b[4096]; f(tf, b, sizeof b); mk_log("P40 disembark button: %s", b); }
 static void amph_buttons_state(uintptr_t entry, uintptr_t embark, uintptr_t disembark, uintptr_t cancel) {
     void *h = amph_plugin(); uintptr_t tf = tf_of_entry(entry); double cap = 0, used = 0; int cnt = 0; bool mode = false;

@@ -1056,7 +1056,7 @@ __attribute__((visibility("default"))) void mk_amph_do_disembark_tf(uintptr_t tf
     disembark_units(units, out, n);
 }
 // ---- embark mode: the Embark button starts it, the next divisions the player picks on the map (that stand in the task force's port) are embarked on that task force
-static uintptr_t g_mode_tf = 0; static uint64_t g_mode_prov = 0; static bool g_mode_saw_tf = false;
+static uintptr_t g_mode_tf = 0; static uint64_t g_mode_prov = 0; static bool g_mode_saw_tf = false; static std::chrono::steady_clock::time_point g_mode_t0;
 static void mode_tick() {
     if (!g_mode_tf) return;
     uint64_t prov = amph::rq(g_mode_tf + 0x1f0); if (prov != g_mode_prov || !amph::is_land(prov)) { g_mode_tf = 0; mk_log("[amph] embark mode cancelled: the task force left the port"); return; }
@@ -1072,10 +1072,14 @@ static void mode_tick() {
 __attribute__((visibility("default"))) void mk_amph_embark_mode_start(uintptr_t tf, char *out, int n) {
     uint64_t prov = amph::rq(tf + 0x1f0); if (!amph::is_land(prov) || !amph::is_port(prov)) { snprintf(out, n, "The task force must be docked in a port."); return; }
     if (amph::tf_capacity(tf) <= 0) { snprintf(out, n, "This task force has no amphibious deck."); return; }
-    g_mode_tf = tf; g_mode_prov = prov; g_mode_saw_tf = false; amph::center_on(amph::pid_of(prov));
+    g_mode_tf = tf; g_mode_prov = prov; g_mode_saw_tf = false; g_mode_t0 = std::chrono::steady_clock::now(); amph::center_on(amph::pid_of(prov));
     snprintf(out, n, "Embark mode: pick the divisions on the map (province %d). Free capacity %.2f.", amph::pid_of(prov), amph::tf_capacity(tf) - amph::tf_used(tf));
 }
-__attribute__((visibility("default"))) void mk_amph_embark_mode_cancel() { g_mode_tf = 0; }
+__attribute__((visibility("default"))) void mk_amph_embark_mode_cancel() {
+    // the Embark button is replaced by the cancel button at the same spot; a second click that lands on it right after the first one (double click, release on the new button) must not cancel
+    double age = std::chrono::duration<double>(std::chrono::steady_clock::now() - g_mode_t0).count();
+    if (g_mode_tf && age < 3.0) { mk_log("[amph] cancel click ignored (%.1f s after the start)", age); return; }
+    g_mode_tf = 0; }
 __attribute__((visibility("default"))) uintptr_t mk_amph_embark_mode_tf() { return g_mode_tf; }
 __attribute__((visibility("default"))) void mk_amph_poll() { amph::remember_selection(); mode_tick(); }
 // state of a task force for the UI: lift capacity, embarked weight, embarked divisions
