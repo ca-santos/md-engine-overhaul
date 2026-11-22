@@ -61,3 +61,6 @@ Format: symptom -> cause (evidence) -> fix. Newest groups first. All of them hap
 | Log budgets hide events | `static int budget` counters stop logging after N lines while the code keeps acting; look at the effect (counts, provinces), or raise the budget, before concluding that nothing happens. |
 | Interleaved log lines | Several threads call `mk_log`; grep for the tag and use `sort | uniq -c`. |
 | The game advanced in time during tests | Autosaves moved to April 2000; keep original saves (`re-lab/modkit/saves_backup/original`). |
+
+## Crash: toast (notification) built inside the command funnel (2026-11-22)
+Symptom: SIGSEGV in the same second as `[amph] command dropped: token 0x303e`, the line `notification shown` never logged. Cause: `amph_notify_text` called `FUN_10225ddd0` (CLegacyMessagePopUpNotification into the handler at hud+0x490) directly from the hook on `FUN_10284d480`, i.e. in the middle of a UI click dispatch. Fix: hooks only queue the text, the idle poll (`mk_amph_poll`) shows it (the path that was exercised by the lab). Rule: do not build or add UI objects from inside a command hook; queue and do it from the main loop.
