@@ -4,11 +4,10 @@ Single player, macOS build only. Needs the plugin `missile-system` loaded too (i
 Activation is `manual`; for development `local/local.json` forces it. Facts and evidence: `docs/amphibious-engine-notes.md`, plan: `docs/amphibious-embarkation-plan.md`.
 
 ## What the player does (UI)
-1. Select the divisions to embark (they must stand in a port, e.g. San Diego).
-2. Select the amphibious task force docked in that port (open the Navy panel; its header shows an **Embark** button; task forces without an amphibious deck do not show it).
-   The engine drops the land selection when a task force is selected, so the plugin remembers the divisions of the last selection.
-3. Click **Embark**. The divisions are embarked (capacity limited by the task force lift), become locked (no orders, no reinforcement/template change; commands that touch them are dropped) and travel with the task force: move the task force normally and the divisions follow, standing in the same province.
-4. In one of your own ports click **Land** on the task force header (visible while it carries divisions) to disembark them there. At sea the button refuses.
+1. Open the Navy panel and select the amphibious task force docked in a port (its header shows an **Embark** button; task forces without an amphibious deck do not show it).
+2. Click **Embark**. The map centres on the port and the button becomes **Pick troops** (click it again to cancel).
+3. Pick the divisions on the map (click, or drag a box): the ones that stand in that port are embarked on that task force (limited by its lift capacity), the mode ends. Picking anything else cancels the mode. They become locked (no orders, no reinforcement/template change; commands that touch them are dropped) and travel with the task force: move the task force normally and the divisions follow, standing in the same province.
+4. In one of your own ports select the task force and click **Land** (visible while it carries divisions) to disembark them there. At sea the button refuses.
 5. Beach landing (experimental): select the embarked divisions (or their task force) and type `mk_land <province id>` in the console (`province_ids` shows the ids on the map). The divisions are placed in that province and lose half of their banked organisation.
 
 Console commands: `mk_embark`, `mk_disembark`, `mk_land <id>`, `mk_amph` (report: task forces, lift capacity from the ship modules, embarked weight). Results of the button clicks are written to `modkit.log` (lines `P40`), the console commands print them.

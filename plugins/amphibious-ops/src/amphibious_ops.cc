@@ -973,6 +973,10 @@ static void remember_selection() {   // called every frame from the missile plug
 }
 static int unit_type(uintptr_t u) { int t = -1; rd(u + 8, &t, 4); return t; }
 static int bound_index_of_unit(uintptr_t u) { for (int i = 0; i < mk_amph_bound_n && i < 256; i++) if (mk_amph_bound[i][1] == u) return i; return -1; }
+static void center_on(int pid) {   // same virtual call as the console command goto_province: camera controller global 0x10372be80, vfn +0x1d8(controller, province id)
+    uint64_t gp = rq(0x10372be80ULL + mk_slide()), vt = rq(gp), fn = rq(vt + 0x1d8), gs = rq(0x10372bf00ULL + mk_slide()); int pc = 0; rd(gs + 0x284, &pc, 4);
+    if (ptr_like(gp) && ptr_like(fn) && pid > 0 && pid < pc) ((void (*)(uint64_t, int))fn)(gp, pid);
+}
 static bool is_land(uint64_t prov) { uint64_t b = ptr_like(prov) ? rq(prov + 0xb8) : 0; uint8_t f = 0; return ptr_like(b) && rd(b + 0xca, &f, 1) && (f & 1); }   // province type byte: bit 0 set = land (observed: port 0x09, sea 0x10 or 0x00)
 static bool is_port(uint64_t prov) { return ptr_like(prov) && (((char (*)(uint64_t))(0x101280470ULL + mk_slide()))(prov) != 0); }
 
@@ -1029,7 +1033,27 @@ __attribute__((visibility("default"))) void mk_amph_do_disembark_tf(uintptr_t tf
     std::vector<uintptr_t> units; for (int i = 0; i < mk_amph_bound_n; i++) if (mk_amph_bound[i][2] == tf) units.push_back((uintptr_t)mk_amph_bound[i][1]);
     disembark_units(units, out, n);
 }
-__attribute__((visibility("default"))) void mk_amph_poll() { amph::remember_selection(); }
+// ---- embark mode: the Embark button starts it, the next divisions the player picks on the map (that stand in the task force's port) are embarked on that task force
+static uintptr_t g_mode_tf = 0; static uint64_t g_mode_prov = 0; static bool g_mode_saw_tf = false;
+static void mode_tick() {
+    if (!g_mode_tf) return;
+    uint64_t prov = amph::rq(g_mode_tf + 0x1f0); if (prov != g_mode_prov || !amph::is_land(prov)) { g_mode_tf = 0; mk_log("[amph] embark mode cancelled: the task force left the port"); return; }
+    std::vector<uintptr_t> sel; amph::selection(sel); bool has_tf = false; int eligible = 0, player = mk::player_country();
+    for (uintptr_t u : sel) { int t = amph::unit_type(u); if (t == 1) has_tf = true; else if (t == 0) { int owner = -1; amph::rd(u + 0x1e0, &owner, 4); if (owner == player && !amph::ptr_like(amph::rq(u + 0x2f0)) && amph::rq(u + 0x1f0) == prov) eligible++; } }
+    if (has_tf) { g_mode_saw_tf = true; return; }          // still in the task force context (the click on the button)
+    if (!g_mode_saw_tf) return;
+    if (sel.empty() || eligible == 0) { g_mode_tf = 0; mk_log("[amph] embark mode cancelled (nothing eligible picked)"); return; }
+    char b[4096]; std::vector<uintptr_t> f(1, g_mode_tf); uintptr_t tf = g_mode_tf; g_mode_tf = 0; embark_core(f, b, sizeof b); mk_log("[amph] embark mode: %s", b); (void)tf;
+}
+__attribute__((visibility("default"))) void mk_amph_embark_mode_start(uintptr_t tf, char *out, int n) {
+    uint64_t prov = amph::rq(tf + 0x1f0); if (!amph::is_land(prov) || !amph::is_port(prov)) { snprintf(out, n, "The task force must be docked in a port."); return; }
+    if (amph::tf_capacity(tf) <= 0) { snprintf(out, n, "This task force has no amphibious deck."); return; }
+    g_mode_tf = tf; g_mode_prov = prov; g_mode_saw_tf = false; amph::center_on(amph::pid_of(prov));
+    snprintf(out, n, "Embark mode: pick the divisions on the map (province %d). Free capacity %.2f.", amph::pid_of(prov), amph::tf_capacity(tf) - amph::tf_used(tf));
+}
+__attribute__((visibility("default"))) void mk_amph_embark_mode_cancel() { g_mode_tf = 0; }
+__attribute__((visibility("default"))) uintptr_t mk_amph_embark_mode_tf() { return g_mode_tf; }
+__attribute__((visibility("default"))) void mk_amph_poll() { amph::remember_selection(); mode_tick(); }
 // state of a task force for the UI: lift capacity, embarked weight, embarked divisions
 __attribute__((visibility("default"))) void mk_amph_tf_state(uintptr_t tf, double *cap, double *used, int *count) { *cap = amph::tf_capacity(tf); *used = amph::tf_used(tf); *count = amph::tf_bound_count(tf); }
 __attribute__((visibility("default"))) void mk_amph_do_land(int target, char *out, int n) {
