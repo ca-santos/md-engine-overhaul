@@ -59,6 +59,9 @@ extern "C" void nf_inject_main(const NfEnv *env) {
     if (!strcmp(cmd, "snapshot")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_snapshot"); if (fn) fn(); return; }
     if (!strcmp(cmd, "rows")) { auto fn = (void (*)())dlsym(h, "mk_amph_rows_dump"); if (fn) fn(); return; }
     if (!strcmp(cmd, "chiplog")) { auto v = (volatile int *)dlsym(h, "mk_amph_chip_log"); auto p = (volatile int *)dlsym(h, "mk_amph_perf_log"); if (v) *v = arg; if (p) *p = arg; mk_log("INJ FLOW | chip and perf logging %d", arg); return; }
+    if (!strcmp(cmd, "orphan")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_orphan"); if (fn) fn(); return; }
+    if (!strcmp(cmd, "orphanadopt")) { auto fo = (void (*)())dlsym(h, "mk_amph_test_orphan"); auto fn = (void (*)(char *, int))dlsym(h, "mk_amph_do_adopt"); char b[512] = ""; if (fo) fo(); if (fn) fn(b, sizeof b); say(b); return; }
+    if (!strcmp(cmd, "adopt")) { auto fn = (void (*)(char *, int))dlsym(h, "mk_amph_do_adopt"); char b[512] = ""; if (fn) fn(b, sizeof b); say(b); return; }
     if (!strcmp(cmd, "tiptest")) { auto fn = (void (*)())dlsym(h, "mk_amph_chip_tiptest"); if (fn) fn(); mk_log("INJ FLOW | tiptest done"); return; }
     if (!strcmp(cmd, "chipdump")) { auto fn = (void (*)())dlsym(h, "mk_amph_chip_dump"); if (fn) fn(); mk_log("INJ FLOW | chip dump done"); return; }
     if (!strcmp(cmd, "selbound")) { auto tbl = (uint64_t (*)[8])dlsym(h, "mk_amph_bound"); auto tn = (volatile int *)dlsym(h, "mk_amph_bound_n"); int n = 0; for (int i = 0; i < *tn; i++) { add_sel(tbl[i][1]); n++; } mk_log("INJ FLOW | selected %d bound division(s)", n); return; }

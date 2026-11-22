@@ -883,8 +883,8 @@ static void amph_rebind_from_sidecar() {
     std::vector<std::string> still; for (const std::string &row : g_amph_pending) { unsigned long long uk = 0, fk = 0; long long hold = -1; if (sscanf(row.c_str(), "%llx %llx %lld", &uk, &fk, &hold) < 2) continue;
         uintptr_t u = amph_resolve(uk), fl = amph_resolve(fk); uint64_t tr = 0, up = 0, fp = 0;
         bool vu = amph::ptr_like(u), vf = amph::ptr_like(fl), vt = vu && amph::rd(u + 0x2f0, &tr, 8) && amph::ptr_like(tr), vp = vu && vf && amph::rd(u + 0x1f0, &up, 8) && amph::rd(fl + 0x1f0, &fp, 8) && up == fp;
-        if (vu && vf && vt && vp) { amph_add(tr, u, fl, hold); g_amph_rebound_ok++; mk_amph_stat[5]++; }
-        else if (vu && vf && !vt && vp) { still.push_back(row); static int dl = 0; if (dl++ < 12) { uint64_t t2 = 0; amph::rd(u + 0x2f0, &t2, 8); mk_log("[amph] sidecar row pending: unit %llx +0x2f0 = %llx, transfer ticks seen %llu, hour %ld", (unsigned long long)u, (unsigned long long)t2, (unsigned long long)mk_amph_stat[0], (long)mk::hours()); } }   // the engine has not linked the transfer yet
+        if (vu && vf && vt) { amph_add(tr, u, fl, hold); g_amph_rebound_ok++; mk_amph_stat[5]++; }   // same province is not required: a moving task force has its divisions one hop behind
+        else if (vu && vf && !vt) { still.push_back(row); static int dl = 0; if (dl++ < 12) { uint64_t t2 = 0; amph::rd(u + 0x2f0, &t2, 8); mk_log("[amph] sidecar row pending: unit %llx +0x2f0 = %llx, transfer ticks seen %llu, hour %ld", (unsigned long long)u, (unsigned long long)t2, (unsigned long long)mk_amph_stat[0], (long)mk::hours()); } }   // the engine has not linked the transfer yet
         else { g_amph_rebound_bad++; mk_log("[amph] sidecar row not rebound: unit %s, task force %s, in a transfer %s, same province %s", vu ? "found" : "MISSING", vf ? "found" : "MISSING", vt ? "yes" : "NO", vp ? "yes" : "NO"); } }
     g_amph_pending = still;
     if (still.empty()) { g_amph_rebound = true; mk_log("[amph] sidecar rebind: %d unit(s) bound again, %d row(s) no longer valid", g_amph_rebound_ok, g_amph_rebound_bad); }
@@ -1569,6 +1569,10 @@ __attribute__((visibility("default"))) void mk_amph_test_liftloss(int pct) { if 
 __attribute__((visibility("default"))) void mk_amph_test_gone() { if (mk_amph_bound_n < 1) return; uint64_t k = mk_amph_bound[0][4]; for (int i = 0; i < mk_amph_bound_n; i++) if (mk_amph_bound[i][4] == k) mk_amph_bound[i][4] = 0x7fff00001234ULL; }   // an unresolvable key
 // lab: what a load does to the plugin without a real load: write the snapshot, forget the table (as the load hook does) and let the idle poll rebind from the file
 __attribute__((visibility("default"))) void mk_amph_test_reload() { amph_sidecar_write(); mk_amph_bound_n = 0; g_amph_rebound = false; g_amph_pending_loaded = false; g_amph_pending.clear(); mk_log("[amph] test reload: table cleared, the poll must rebind from the snapshot"); }
+__attribute__((visibility("default"))) void mk_amph_test_orphan() {   // lab: forget the table (the transfers stay) and select the task force and its divisions, as a player would to repair
+    if (mk_amph_bound_n < 1) return; uintptr_t tf = amph_resolve(mk_amph_bound[0][4]); std::vector<uintptr_t> us; for (int i = 0; i < mk_amph_bound_n; i++) us.push_back((uintptr_t)mk_amph_bound[i][1]); mk_amph_bound_n = 0;
+    uint64_t g = 0; if (!amph::rd(0x10372be88ULL + mk_slide(), &g, 8) || !amph::ptr_like(g)) return; uintptr_t sl = mk_slide(); ((void (*)(uint64_t))(uintptr_t)(0x1006bd0e0ULL + sl))(g); (void)tf;
+    bool first = true; for (uintptr_t u : us) { ((void (*)(uint64_t, uint64_t, int, char))(uintptr_t)(0x1006bce50ULL + sl))(g, u, 0, first ? 0 : 1); first = false; } mk_log("[amph] test orphan: table cleared, task force and %zu division(s) selected", us.size()); }
 __attribute__((visibility("default"))) void mk_amph_test_notify() { amph_notify_text("Test message from the amphibious plugin."); }
 __attribute__((visibility("default"))) void mk_amph_test_snapshot() { amph_sidecar_write(); mk_log("[amph] snapshot written for hour %ld: %s", (long)mk::hours(), amph_sidecar_path().c_str()); }
 __attribute__((visibility("default"))) void mk_amph_rows_dump() { for (int i = 0; i < mk_amph_bound_n; i++) mk_log("[amph] row %d: unit %llx (key %llx) fleet %llx (key %llx) cap %.2f hold %.1f", i, (unsigned long long)mk_amph_bound[i][1], (unsigned long long)mk_amph_bound[i][6], (unsigned long long)mk_amph_bound[i][2], (unsigned long long)mk_amph_bound[i][4], (double)mk_amph_bound[i][5] / 100000.0, (double)(int64_t)mk_amph_bound[i][3] / 100000.0); mk_log("[amph] game id '%s', hour %ld", amph_game_id().c_str(), (long)mk::hours()); }
@@ -1616,6 +1620,18 @@ extern "C" __attribute__((visibility("default"))) void mk_amph_do_debug(char *ou
         snprintf(b, sizeof b, " tf %llx type %d province %d ships %d capacity %.2f\n", (unsigned long long)tf, amph::unit_type(tf), amph::pid_of(amph::rq(tf + 0x1f0)), sc, amph::tf_capacity(tf)); msg += b; }
     snprintf(out, n, "%s", msg.c_str());
 }
+// Repair: divisions that are in a naval transfer but not bound to any task force (the snapshot file of that save is gone, or an older save) are bound to the selected task force: their transfer is told to request no convoys, as in a normal embark.
+extern "C" __attribute__((visibility("default"))) void mk_amph_do_adopt(char *out, int n) {   // repair: the selected divisions that sit in a naval transfer are bound to the player's task force in the same province with the most free lift (the engine does not allow a mixed task force + division selection)
+    std::vector<uintptr_t> sel; amph::selection(sel); std::vector<uintptr_t> divs, tfs; for (uintptr_t u : sel) if (amph::unit_type(u) == 0) divs.push_back(u);
+    if (divs.empty()) { snprintf(out, n, "Select the divisions that are in a naval transfer (orange anchor counters) first."); return; }
+    amph::player_tfs(tfs); typedef void (*req_t)(uintptr_t, int); uintptr_t sl = mk_slide(); int done = 0, skipped = 0;
+    for (uintptr_t u : divs) { uint64_t tr = amph::rq(u + 0x2f0); if (!amph::ptr_like(tr) || amph::bound_index_of_unit(u) >= 0) { skipped++; continue; }
+        uint64_t prov = amph::rq(u + 0x1f0); uintptr_t best = 0; double bestfree = -1, w = amph::unit_weight(u);
+        for (uintptr_t tf : tfs) { if (amph::rq(tf + 0x1f0) != prov) continue; double cap = amph::tf_capacity(tf); if (cap <= 0) continue; double fr = cap - amph::tf_used(tf); if (fr >= w - 1e-9 && fr > bestfree) { bestfree = fr; best = tf; } }
+        if (!best) { skipped++; continue; }
+        ((req_t)(0x1001bb1a0ULL + sl))(tr + 0x88, 0); mk_amph_bind(tr, u, best); done++; }
+    snprintf(out, n, "Adopted %d division(s) by a task force in the same province (%d skipped: not in a transfer, already embarked, or no task force with free lift there).", done, skipped); }
+MK_COMMAND(adopt, "mk_adopt", "Repair: bind the selected divisions that are in a naval transfer to the selected task force (use when embarked divisions lost their link after loading an old save).", mk::NoArgs) { char b[4096]; mk_amph_do_adopt(b, sizeof b); reply.say("%s", b); }
 MK_COMMAND(embark, "mk_embark", "Embark the selected divisions on an amphibious task force in the same port.", mk::NoArgs) { char b[4096]; mk_amph_do_embark(b, sizeof b); reply.say("%s", b); }
 MK_COMMAND(disembark, "mk_disembark", "Disembark the selected embarked divisions (or the divisions of the selected task force) in one of your ports.", mk::NoArgs) { char b[4096]; mk_amph_do_disembark(b, sizeof b); reply.say("%s", b); }
 MK_COMMAND(land, "mk_land", "mk_land <province id>: land the selected embarked divisions in that province (experimental instant landing, organisation penalty).", mk::TakesArgs) { long p = 0; if (!args.first_int(&p)) { reply.fail("Usage: mk_land <province id>"); return; } char b[4096]; mk_amph_do_land((int)p, b, sizeof b); reply.say("%s", b); }
