@@ -158,3 +158,16 @@ Confirmed at run time (one save, one fleet):
 6. **Screenshots still undecided:** a news popup was open in the sampled shot (Return did not close it) and the view showed the naval theatre panel; no marker conclusion. Popups need to be dismissed by clicking their buttons, or suppressed.
 
 Open: other command tokens for the lock; screenshots; combat/air attack on embarked units; several units in one transfer; the invasion pipeline from a bound unit (landing hop, penalties); capacity from real modules (design of ship -> lift in weight) and the embark/disembark orders as real player actions (UI); AI use.
+
+## 12. Player flow through the UI (2026-11-21 evening)
+
+Facts found while building the flow (run-time, one save):
+- Player divisions: `country+0x250` (data) / `+0x25c` (count) = pointers to all `CArmy` objects (no memory scan needed). Fleets: `country+0x238` / `+0x244` = pointers to `CFleet` objects; each lists its task forces at `fleet+0xb0` (data) / `+0xbc` (count) (pointers to `CTaskForce`, vtable `0x10351fc48`, `+8` type 1, province `+0x1f0`, ships `+0x340` data / `+0x34c` count).
+- Selection: `*(0x10372be88)+0x500` (count `+0x40`, head `+0x30`, node[0] = object, node[2] = next); objects are divisions (`+8` type 0) or task forces (type 1); `FUN_1009cd110(selection, object)` adds one. The engine does not keep a land unit and a task force selected at the same time (selecting one clears the other), so the plugin remembers the divisions of the last selection (`mk_amph_poll`, called every frame from the missile-system idle hook).
+- Province type byte `province->+0xb8->+0xca`: bit 0 = land (port 0x09, sea 0x10 or 0x00); `province+0x188` = owner tag. `FUN_101280470(province)` is true for sea provinces too, so it is not a port test on its own.
+- Task force header GUI: `ui_tf_ctor` window `a`, container `a+0x26f0`, `bind_button(cont, a, name, handler)`; handler argument = the header window, task force key at `a+0x18` (resolve with `FUN_10280ef30`, object = result - 0x10). Buttons `mk_amph_embark` / `mk_amph_disembark` are defined in `md-expansion/interface/naviesview.gui` (sprite `GFX_button_123x34`, x 170 / 296, y 76) and shown only for task forces with lift / with embarked divisions.
+- Verified through real clicks by the UI driver: Embark button -> "Embarked 3 of 3 division(s)", then Land button -> "Disembarked 3 of 3 division(s)" (San Diego port). Lift read from modules: task forces of the save report 8.40, 10.10, 5.45, 3.20, 1.50 and 1.00.
+- Plugin dylibs do not export symbols globally: the missile-system plugin finds `amphibious_ops.dylib` by path with `RTLD_NOLOAD` (`plugins/missile-system/src/amph_bridge.h`).
+- A call of the console handler `goto_province` from the injector crashed the game; the camera is moved through `(*0x10372be88)->vfn[0x1d8/8](controller, provinceId)`.
+- Beach landing (`mk_land`) is an instant `SetLocation` followed by the engine's own arrival test; it was exercised in a lab (8 divisions placed in port province 865 from a task force at sea) but not against enemy territory.
+- The game loaded `md_expansion.mod` from an old copy (`/Volumes/Secundario/caue/Workspace/md-expansion`); the mod file now points to `/Users/caue/Workspace/md-expansion` (backup: `~/Documents/hoi4-save-backups/md_expansion.mod.bak-20261121`).

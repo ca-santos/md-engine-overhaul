@@ -19,6 +19,7 @@
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
 #include "mk_sdk.h"
+#include "amph_bridge.h"
 static bool rd(uintptr_t a, void *b, size_t n) { mach_vm_size_t g = 0; return mach_vm_read_overwrite(mach_task_self(), a, n, (mach_vm_address_t)b, &g) == KERN_SUCCESS && g == n; }
 static bool ui_on() { static const bool off = getenv("MK_UI") && !strcmp(getenv("MK_UI"), "off"); return !off; }
 static int g_filter = 0;                         // 0 none, 1 aircraft (hangar bases), 2 missiles (launcher bases); set only while a click handler runs
@@ -86,7 +87,7 @@ static uintptr_t filtered_pools(uintptr_t real) {
     return (uintptr_t)blk;
 }
 static uintptr_t g_cur_tf_entry = 0; static Kinds g_cur_kinds; static bool g_in_tf_refresh = false;
-static std::unordered_map<uintptr_t, uintptr_t> g_tf_missile_btn, g_row_air_btn, g_row_missile_btn, g_row_ship;
+static std::unordered_map<uintptr_t, uintptr_t> g_tf_missile_btn, g_tf_embark_btn, g_tf_disembark_btn, g_row_air_btn, g_row_missile_btn, g_row_ship;
 extern "C" {
 // ---- the original aircraft click handler (CTaskForceViewEntry): aircraft filter
 MK_ORIG(ui_fleet_click, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
@@ -129,6 +130,14 @@ static void open_screen(uintptr_t fleet_minus10, int filter, uintptr_t only_base
     uintptr_t ctx = 0; rd(0x10372be88ULL + mk_slide(), &ctx, 8); if (!ctx || !fleet_minus10) return;
     g_filter = filter; g_only_base = only_base; ((void (*)(uintptr_t, uintptr_t))(uintptr_t)(0x1007b5b00 + mk_slide()))(ctx, fleet_minus10); g_filter = 0; g_only_base = 0;
 }
+// ---- amphibious operations (plugin amphibious-ops): Embark / Land buttons of the task-force header call exported functions of that plugin (found next to this dylib)
+static uintptr_t tf_of_entry(uintptr_t entry) { uint32_t key[2] = {0, 0}; if (!rd(entry + 0x18, key, 8) || (!key[0] && !key[1])) return 0; uintptr_t r = (uintptr_t)((void *(*)(const void *))(uintptr_t)(0x10280ef30 + mk_slide()))(key); return r ? r - 0x10 : 0; }
+static void tf_embark_click(uintptr_t entry) { void *h = amph_plugin(); uintptr_t tf = tf_of_entry(entry); if (!h || !tf) return; auto f = (void (*)(uintptr_t, char *, int))dlsym(h, "mk_amph_do_embark_on"); if (!f) return; char b[4096]; f(tf, b, sizeof b); mk_log("P40 embark button: %s", b); }
+static void tf_disembark_click(uintptr_t entry) { void *h = amph_plugin(); uintptr_t tf = tf_of_entry(entry); if (!h || !tf) return; auto f = (void (*)(uintptr_t, char *, int))dlsym(h, "mk_amph_do_disembark_tf"); if (!f) return; char b[4096]; f(tf, b, sizeof b); mk_log("P40 disembark button: %s", b); }
+static void amph_buttons_state(uintptr_t entry, uintptr_t embark, uintptr_t disembark) {
+    void *h = amph_plugin(); uintptr_t tf = tf_of_entry(entry); double cap = 0, used = 0; int cnt = 0; if (h && tf) { auto f = (void (*)(uintptr_t, double *, double *, int *))dlsym(h, "mk_amph_tf_state"); if (f) f(tf, &cap, &used, &cnt); }
+    if (embark) set_visible(embark, cap > 0); if (disembark) set_visible(disembark, cnt > 0);
+}
 // handler of the new missile button of the task-force header: same lookup as FUN_101e14d60 (entry+0x18 = fleet key), launcher filter
 static void tf_missile_click(uintptr_t entry) {
     uint32_t key[2] = {0, 0}; if (!rd(entry + 0x18, key, 8) || (!key[0] && !key[1])) return; uintptr_t fleet = (uintptr_t)((void *(*)(const void *))(uintptr_t)(0x10280ef30 + mk_slide()))(key); if (!fleet) return;
@@ -141,7 +150,8 @@ extern "C" {
 MK_ORIG(ui_tf_ctor, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
 MK_HOOK(ui_tf_ctor, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
     uintptr_t r = mkhook_orig_ui_tf_ctor(a, b, c, d, e, f); if (!ui_on() || !a) return r;
-    uintptr_t cont = 0; if (rd(a + 0x26f0, &cont, 8) && cont) { uintptr_t btn = bind_button(cont, a, "air_base_missile", (uintptr_t)tf_missile_click); if (btn) { g_tf_missile_btn[a] = btn; if (g_log-- > 0) mk_log("P27 task-force entry %p: missile button %p bound", (void *)a, (void *)btn); } else if (g_log-- > 0) mk_log("P27 task-force entry %p: missile button not found in the gui (interface/naviesview.gui)", (void *)a); }
+    uintptr_t cont = 0; if (rd(a + 0x26f0, &cont, 8) && cont) { uintptr_t btn = bind_button(cont, a, "air_base_missile", (uintptr_t)tf_missile_click); { uintptr_t be = bind_button(cont, a, "mk_amph_embark", (uintptr_t)tf_embark_click), bd = bind_button(cont, a, "mk_amph_disembark", (uintptr_t)tf_disembark_click); if (be) g_tf_embark_btn[a] = be; if (bd) g_tf_disembark_btn[a] = bd; if ((be || bd) && g_log-- > 0) mk_log("P40 task-force entry %p: amphibious buttons bound (%p, %p)", (void *)a, (void *)be, (void *)bd); }
+    if (btn) { g_tf_missile_btn[a] = btn; if (g_log-- > 0) mk_log("P27 task-force entry %p: missile button %p bound", (void *)a, (void *)btn); } else if (g_log-- > 0) mk_log("P27 task-force entry %p: missile button not found in the gui (interface/naviesview.gui)", (void *)a); }
     return r;
 }
 MK_ORIG(ui_tf_refresh, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
@@ -149,6 +159,7 @@ MK_HOOK(ui_tf_refresh, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintpt
     if (!ui_on()) return mkhook_orig_ui_tf_refresh(a, b, c, d, e, f);
     g_in_tf_refresh = true; g_cur_tf_entry = a; g_cur_kinds = Kinds(); uintptr_t r = mkhook_orig_ui_tf_refresh(a, b, c, d, e, f); g_in_tf_refresh = false;
     auto it = g_tf_missile_btn.find(a); if (it != g_tf_missile_btn.end()) set_visible(it->second, g_cur_kinds.missile);
+    { auto e = g_tf_embark_btn.find(a), d = g_tf_disembark_btn.find(a); if (e != g_tf_embark_btn.end() || d != g_tf_disembark_btn.end()) amph_buttons_state(a, e != g_tf_embark_btn.end() ? e->second : 0, d != g_tf_disembark_btn.end() ? d->second : 0); }
     return r;
 }
 MK_ORIG(ui_fleet_state, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
