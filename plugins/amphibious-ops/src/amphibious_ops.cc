@@ -993,9 +993,11 @@ static void chip_apply(uintptr_t item) {   // fill and show / clear the chips of
     if (!units.empty()) { uintptr_t tx = amph::find_in(cont, 0x98, "mk_amph_t1"); if (tx) amph::set_text(tx, chip_label(units)); }
     chip_show_all(cont, units.empty() ? 0 : 1);
 }
+static void dim_reapply(uintptr_t item);   // re-apply the embark-mode opacity right after the engine refreshed the counter (the refresh sets the colours back)
 MK_ORIG(amph_cnt_refresh, uintptr_t, (uintptr_t item, uint32_t a, uintptr_t b));
 MK_HOOK(amph_cnt_refresh, uintptr_t, (uintptr_t item, uint32_t a, uintptr_t b)) {
     uintptr_t r = mkhook_orig_amph_cnt_refresh(item, a, b);
+    dim_reapply(item);
     if (!amph::ptr_like(item)) return r;
     uintptr_t cont = chip_cont(item); if (!cont || !chips_real(cont)) return r;
     if (g_chip_items.insert(item).second && mk_amph_chip_log) mk_log("[amph] chips: naval item %llx registered (%zu)", (unsigned long long)item, g_chip_items.size());
@@ -1003,9 +1005,13 @@ MK_HOOK(amph_cnt_refresh, uintptr_t, (uintptr_t item, uint32_t a, uintptr_t b)) 
     return r;
 }
 // FUN_1019db4f0(item, &unit key) puts a unit into a counter item: every item that ever holds a ship/task force gets known here, even when the engine never refreshes it afterwards
+static std::set<uintptr_t> g_all_items;   // every counter item seen by the add hook (any kind): the embark-mode dimming walks it
+static std::string dim_note(uintptr_t item);
+static void dim_reapply(uintptr_t item);   // re-apply the embark-mode opacity right after the engine refreshed the counter (the refresh sets the colours back)   // tooltip line for army counters while the embark mode is on ("" otherwise)
 MK_ORIG(amph_item_add, uintptr_t, (uintptr_t item, uintptr_t key));
 MK_HOOK(amph_item_add, uintptr_t, (uintptr_t item, uintptr_t key)) {
     uintptr_t r = mkhook_orig_amph_item_add(item, key);
+    if (amph::ptr_like(item)) g_all_items.insert(item);
     if (amph::ptr_like(item) && !g_chip_items.count(item)) { uintptr_t cont = chip_cont(item); if (cont && chips_real(cont)) { g_chip_items.insert(item); chip_show_all(cont, 0); if (mk_amph_chip_log) mk_log("[amph] chips: item %llx registered by add (%zu)", (unsigned long long)item, g_chip_items.size()); } }
     return r;
 }
@@ -1014,7 +1020,7 @@ static std::set<uintptr_t> g_mis_items;
 MK_ORIG(amph_mis_bind, uintptr_t, (uintptr_t item));
 MK_HOOK(amph_mis_bind, uintptr_t, (uintptr_t item)) {
     uintptr_t r = mkhook_orig_amph_mis_bind(item);
-    uint64_t c = 0; if (amph::ptr_like(item) && amph::rd(item + 0x970, &c, 8) && amph::ptr_like(c) && chips_real((uintptr_t)c)) { uintptr_t b1 = amph::find_in((uintptr_t)c, 0x88, "mk_amph_b1"); if (b1) { chip_bind(b1, item, (uintptr_t)chip_click_mis); uintptr_t own = amph::vf(b1, 0x240); if (own) ((void (*)(uintptr_t, uintptr_t))own)(b1, item + 0x18); } chip_show_all((uintptr_t)c, 0); /* tooltips of this class are registered per widget (vfn +0x240 with the item+0x18 interface), not on the window */ g_mis_items.insert(item); if (mk_amph_chip_log) mk_log("[amph] chips: mission item %llx hidden (%zu)", (unsigned long long)item, g_mis_items.size()); }
+    uint64_t c = 0; if (amph::ptr_like(item) && amph::rd(item + 0x970, &c, 8) && amph::ptr_like(c) && chips_real((uintptr_t)c)) { uintptr_t b1 = amph::find_in((uintptr_t)c, 0x88, "mk_amph_b1"); if (b1) { chip_bind(b1, item, (uintptr_t)chip_click_mis); uintptr_t own = amph::vf(b1, 0x240); if (own) ((void (*)(uintptr_t, uintptr_t))own)(b1, item + 0x18); } chip_show_all((uintptr_t)c, 0); /* tooltips of this class are registered per widget (vfn +0x240 with the item+0x18 interface), not on the window */ g_mis_items.insert(item); g_all_items.insert(item); if (mk_amph_chip_log) mk_log("[amph] chips: mission item %llx hidden (%zu)", (unsigned long long)item, g_mis_items.size()); }
     return r;
 }
 static void chip_fill(uintptr_t cont, const std::vector<uintptr_t> &units) {
@@ -1114,8 +1120,10 @@ MK_HOOK(amph_cnt_ctor, uintptr_t, (uintptr_t item)) {
 MK_ORIG(amph_cnt_tooltip, uintptr_t, (uintptr_t item, uintptr_t hovered, uintptr_t tooltip_obj));
 MK_HOOK(amph_cnt_tooltip, uintptr_t, (uintptr_t item, uintptr_t hovered, uintptr_t tooltip_obj)) {
     uintptr_t r = mkhook_orig_amph_cnt_tooltip(item, hovered, tooltip_obj);
-    if (!amph::ptr_like(item) || mk_amph_bound_n <= 0) return r;
-    uintptr_t cont = chip_cont(item); if (!cont) return r;
+    if (!amph::ptr_like(item)) return r;
+    { std::string note0 = dim_note(item); if (!note0.empty() && amph::ptr_like(tooltip_obj)) *(std::string *)tooltip_obj += "\n" + note0; }
+    if (mk_amph_bound_n <= 0) return r;
+    uintptr_t cont = chip_cont(item); if (!cont || !chips_real(cont)) return r;
     std::vector<uintptr_t> units; chip_units(item, units); if (chip_set_tip(cont, hovered, units, tooltip_obj) && mk_amph_chip_log) mk_log("[amph] chip tooltip (counter item %llx): %zu divisions", (unsigned long long)item, units.size());
     return r;
 }
@@ -1293,14 +1301,18 @@ __attribute__((visibility("default"))) void mk_amph_do_disembark_tf(uintptr_t tf
 }
 // ---- embark mode: the Embark button starts it, the next divisions the player picks on the map (that stand in the task force's port) are embarked on that task force
 static uintptr_t g_mode_tf = 0; static uint64_t g_mode_prov = 0; static bool g_mode_saw_tf = false; static std::chrono::steady_clock::time_point g_mode_t0;
+__attribute__((visibility("default"))) volatile int mk_amph_embark_armyview = 1;   // 1: the embark mode switches the map to the army view
+extern "C" void mk_amph_set_mapmode(int mode);
 static void mode_tick() {
     if (!g_mode_tf) return;
     uint64_t prov = amph::rq(g_mode_tf + 0x1f0); if (prov != g_mode_prov || !amph::is_land(prov)) { g_mode_tf = 0; mk_log("[amph] embark mode cancelled: the task force left the port"); return; }
+    // The mode switches the map to the army view (the naval view draws the army counters faded), which clears the selection. The mode then waits for divisions standing in this port to be selected.
+    // It ends when they are picked (embark), or when a task force is selected again (the player went back to the ship screen).
     std::vector<uintptr_t> sel; amph::selection(sel); bool has_tf = false; int eligible = 0, player = mk::player_country();
     for (uintptr_t u : sel) { int t = amph::unit_type(u); if (t == 1) has_tf = true; else if (t == 0) { int owner = -1; amph::rd(u + 0x1e0, &owner, 4); if (owner == player && !amph::ptr_like(amph::rq(u + 0x2f0)) && amph::rq(u + 0x1f0) == prov) eligible++; } }
-    if (has_tf) { g_mode_saw_tf = true; return; }          // still in the task force context (the click on the button)
-    if (!g_mode_saw_tf) return;
-    if (sel.empty() || eligible == 0) { g_mode_tf = 0; mk_log("[amph] embark mode cancelled (nothing eligible picked)"); return; }
+    double age = std::chrono::duration<double>(std::chrono::steady_clock::now() - g_mode_t0).count();
+    if (has_tf) { if (age > 2.0) { g_mode_tf = 0; mk_log("[amph] embark mode ended: a task force was selected again"); } return; }
+    if (eligible == 0) return;                               // nothing or something else selected: keep waiting
     char b[4096]; std::vector<uintptr_t> f(1, g_mode_tf); uintptr_t tf = g_mode_tf; g_mode_tf = 0; embark_core(f, b, sizeof b); mk_log("[amph] embark mode: %s", b);
     { uint64_t g = amph::rq(0x10372be88ULL + mk_slide());   // back to the ship screen: selection = the task force only (the same calls a map click makes)
       if (amph::ptr_like(g)) { uintptr_t sl = mk_slide(); ((void (*)(uint64_t))(uintptr_t)(0x1006bd0e0ULL + sl))(g); ((void (*)(uint64_t, uint64_t, int, char))(uintptr_t)(0x1006bce50ULL + sl))(g, tf, 0, 0); } }
@@ -1309,6 +1321,7 @@ __attribute__((visibility("default"))) void mk_amph_embark_mode_start(uintptr_t 
     uint64_t prov = amph::rq(tf + 0x1f0); if (!amph::is_land(prov) || !amph::is_port(prov)) { snprintf(out, n, "The task force must be docked in a port."); return; }
     if (amph::tf_capacity(tf) <= 0) { snprintf(out, n, "This task force has no amphibious deck."); return; }
     g_mode_tf = tf; g_mode_prov = prov; g_mode_saw_tf = false; g_mode_t0 = std::chrono::steady_clock::now(); amph::center_on(amph::pid_of(prov));
+    if (mk_amph_embark_armyview) mk_amph_set_mapmode(0);   // army view: the army counters are not faded
     snprintf(out, n, "Embark mode: pick the divisions on the map (province %d). Free capacity %.2f.", amph::pid_of(prov), amph::tf_capacity(tf) - amph::tf_used(tf));
 }
 __attribute__((visibility("default"))) void mk_amph_embark_mode_cancel() {
@@ -1317,7 +1330,95 @@ __attribute__((visibility("default"))) void mk_amph_embark_mode_cancel() {
     if (g_mode_tf && age < 3.0) { mk_log("[amph] cancel click ignored (%.1f s after the start)", age); return; }
     g_mode_tf = 0; }
 __attribute__((visibility("default"))) uintptr_t mk_amph_embark_mode_tf() { return g_mode_tf; }
-__attribute__((visibility("default"))) void mk_amph_poll() { amph::remember_selection(); mode_tick(); chip_poll(); }
+// ---- Embark mode: only the divisions standing in the port of the chosen task force stay at normal opacity; every other counter is dimmed.
+// Colour of a gui element: virtual call +0xf8(widget, CColor*), the game's own pattern (FUN_1019dacb0 colours the attrition icon with it); CColor = vtable 0x1036b4910, floats r g b a at +0x10..+0x1c.
+__attribute__((visibility("default"))) volatile int mk_amph_dim_alpha = 8;   // percent of opacity for counters that cannot be embarked
+__attribute__((visibility("default"))) volatile int mk_amph_dim_hidebg = 1;   // 1: the background button of a dimmed counter is hidden too (the colour call does not make it transparent)
+__attribute__((visibility("default"))) volatile int mk_amph_dim_mode = 2;      // bit 1: the named children of the counter (background, overlay, flag, bars, ...); bit 0 (the window itself) is disabled: its +0xf8 slot is not SetColor
+static std::map<uintptr_t, int> g_dim_state;   // item -> 1 normal, 2 dimmed
+static bool g_dim_active = false; static int g_dim_applied = 0;
+static void dim_color(uintptr_t w, float a) {
+    if (!amph::ptr_like(w)) return; uintptr_t f = amph::vf(w, 0xf8); if (!f) return;
+    alignas(16) uint8_t c[0x20]; memset(c, 0, sizeof c); *(uint64_t *)c = 0x1036b4910ULL + mk_slide(); float rgba[4] = {1.f, 1.f, 1.f, a}; memcpy(c + 0x10, &rgba[0], 4); memcpy(c + 0x14, &rgba[1], 4); memcpy(c + 0x18, &rgba[2], 4); memcpy(c + 0x1c, &rgba[3], 4);
+    ((void (*)(uintptr_t, void *))f)(w, c);
+}
+static uintptr_t dim_container(uintptr_t item, bool mission) { uint64_t c = 0; return (amph::rd(item + (mission ? 0x970 : 0x28), &c, 8) && amph::ptr_like(c)) ? (uintptr_t)c : 0; }
+__attribute__((visibility("default"))) volatile int mk_amph_hl_r = 100, mk_amph_hl_g = 85, mk_amph_hl_b = 30;   // highlight tint of an eligible counter, percent
+static std::set<uintptr_t> g_hl_frames;   // counters whose selection frame (count_selected) was switched on by the highlight
+static void dim_item(uintptr_t item, bool mission, bool dim) {
+    uintptr_t cont = dim_container(item, mission); if (!cont) return; float a = dim ? (float)mk_amph_dim_alpha / 100.f : 1.f; int m = mk_amph_dim_mode;
+    // (vfn +0xf8 on the counter WINDOW is not a colour setter: it crashed the game; only icons and buttons take it)
+    if (m & 2) { static const char *icons[] = {"counter_overlay", "counter_ideology", "type", "flag", "large_flag", "bar_org", "bar_str", "group_marker", "general_portrait", "capital_ship", "hq_badge", "mission_type", "no_orders", "invalid_orders", "pride_of_the_fleet_icon", "low_supply", "onmap_digin_icon", "onmap_training_icon", "onmap_action_icon", "defending_area", "leader_enroute", "attrition"};
+        uintptr_t bg = amph::find_in(cont, 0x88, "count_bg"); if (bg) { dim_color(bg, a); if (mk_amph_dim_hidebg) amph::show_widget(bg, !dim); } for (const char *n : icons) { if (!strcmp(n, "mission_type") || true) {} }
+        { uintptr_t ab = amph::find_in(cont, 0x88, "air_base_icon"); if (ab) { dim_color(ab, a); if (mk_amph_dim_hidebg) amph::show_widget(ab, !dim); } }
+        if (mk_amph_dim_hidebg) for (const char *n : {"group_marker", "mission_type", "pride_of_the_fleet_icon", "capital_ship"}) { uintptr_t w = amph::find_in(cont, 0xa8, n); if (w) amph::show_widget(w, !dim); }   /* the coloured strip at the right edge is the group marker: the engine repaints its colour with full opacity, so it is hidden */
+        for (const char *n : icons) { uintptr_t w = amph::find_in(cont, 0xa8, n); if (w) dim_color(w, a); }
+        uintptr_t b1 = amph::find_in(cont, 0x88, "mk_amph_b1"); if (b1) dim_color(b1, a); }
+    g_dim_applied++;
+}
+static void dim_texts(uintptr_t item, bool mission, bool hide) {   // the numbers of a dimmed counter are hidden (text widgets are not dimmed by the colour call)
+    uintptr_t cont = dim_container(item, mission); if (!cont) return;
+    for (const char *n : {"count_txt", "capital_count_txt", "mk_amph_t1"}) { uintptr_t w = amph::find_in(cont, 0x98, n); if (w) amph::show_widget(w, !hide); }
+}
+static void dim_highlight(uintptr_t item, bool mission, bool on) {   // eligible counter: warm tint on the background and the flag, plus the selection frame
+    uintptr_t cont = dim_container(item, mission); if (!cont) return; uintptr_t bg = amph::find_in(cont, 0x88, "count_bg"); uintptr_t sel = amph::find_in(cont, 0xa8, "count_selected");
+    if (bg) { alignas(16) uint8_t c[0x20]; memset(c, 0, sizeof c); *(uint64_t *)c = 0x1036b4910ULL + mk_slide(); float v[4] = {on ? mk_amph_hl_r / 100.f : 1.f, on ? mk_amph_hl_g / 100.f : 1.f, on ? mk_amph_hl_b / 100.f : 1.f, 1.f}; memcpy(c + 0x10, v, 16); uintptr_t f = amph::vf(bg, 0xf8); if (f) ((void (*)(uintptr_t, void *))f)(bg, c); }
+    if (sel) { amph::show_widget(sel, on); if (on) g_hl_frames.insert(item); else g_hl_frames.erase(item); }
+}
+static bool item_eligible(uintptr_t item, bool mission) {   // true: the counter holds something that can be embarked now (a division of ours standing in the chosen port, not embarked) or is the chosen task force
+    int n = 0; uint64_t arr = 0; if (!amph::rd(item + (mission ? 0x3c : 0x44), &n, 4) || !amph::rd(item + (mission ? 0x30 : 0x38), &arr, 8) || n < 1 || n > 64 || !amph::ptr_like(arr)) return false; int player = mk::player_country();
+    for (int i = 0; i < n; i++) { uint64_t key = 0; if (!amph::rd(arr + 8 * (uint64_t)i, &key, 8) || !key) continue; uintptr_t o = amph_resolve(key); if (!amph::ptr_like(o)) continue; int t = -1; amph::rd(o + 8, &t, 4);
+        if (t == 1) { if (o == g_mode_tf) return true; }
+        else if (t == 0 || t == 0xd) { int owner = -1; amph::rd(o + 0x1e0, &owner, 4); if (owner == player && !amph::ptr_like(amph::rq(o + 0x2f0)) && amph::rq(o + 0x1f0) == g_mode_prov) return true; } }
+    return false;
+}
+static void dim_apply(uintptr_t item, bool mission, bool dim) {   // dim: everything at the low opacity, numbers hidden. eligible army counter: full opacity everywhere, warm tint and the selection frame
+    int k0 = 0; amph::rd(item + 0x180, &k0, 4); bool army = !mission && k0 == 0;
+    dim_item(item, mission, dim);
+    if (dim) dim_texts(item, mission, true); else { dim_texts(item, mission, false); if (army) dim_highlight(item, mission, true); }
+}
+static void dim_reapply(uintptr_t item) {
+    if (!g_mode_tf || !amph::ptr_like(item) || !g_all_items.count(item)) return; int cn = 0; amph::rd(item + 0x44, &cn, 4); if (cn < 1) return;
+    uint64_t v = 0; if (!amph::rd(item, &v, 8) || v != 0x1035e24e0ULL + mk_slide()) return; dim_apply(item, false, !item_eligible(item, false));
+}
+static std::string dim_note(uintptr_t item) {   // tooltip line of an army counter while the embark mode is on
+    if (!g_mode_tf || !amph::ptr_like(item)) return ""; int kind = -1; if (!amph::rd(item + 0x180, &kind, 4) || kind != 0) return "";
+    std::string R = chip_loc("MK_AMPH_R"), G = chip_loc("MK_AMPH_G"), E = chip_loc("MK_AMPH_E");
+    return item_eligible(item, false) ? G + "Can be embarked: standing in this port." + E : R + "Cannot be embarked: only divisions standing in this task force's port can." + E;
+}
+static void dim_poll() {
+    static auto t0 = std::chrono::steady_clock::now(); auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - t0).count() < 0.2) return; t0 = now;
+    uintptr_t ivt = 0x1035e24e0ULL + mk_slide(), mvt = 0x1035e0948ULL + mk_slide();
+    static int last_mode = -1, last_alpha = -1; if (last_mode != mk_amph_dim_mode || last_alpha != mk_amph_dim_alpha) { last_mode = mk_amph_dim_mode; last_alpha = mk_amph_dim_alpha; g_dim_state.clear(); }   // parameters changed (lab switches): apply again
+    if (g_mode_tf) { g_dim_active = true; int dimmed = 0, normal = 0; std::string exOk, exNo;
+        for (auto it = g_all_items.begin(); it != g_all_items.end();) { uintptr_t item = *it; uint64_t v = 0; if (!amph::rd(item, &v, 8) || (v != ivt && v != mvt)) { g_dim_state.erase(item); it = g_all_items.erase(it); continue; }
+            bool mission = (v == mvt); { int cn = 0; amph::rd(item + (mission ? 0x3c : 0x44), &cn, 4); if (cn < 1) { ++it; continue; } }   // pooled / empty items are not on the map
+            bool dim = !item_eligible(item, mission); int want = dim ? 2 : 1; dim_apply(item, mission, dim); if (!mission && mk_amph_chip_log) { int k = -1; amph::rd(item + 0x180, &k, 4); if (k == 0) { std::string nt = dim_note(item); if (dim && exNo.empty()) exNo = nt; if (!dim && exOk.empty()) exOk = nt; } } g_dim_state[item] = want; (dim ? dimmed : normal)++; ++it; }
+        static int lg = 0; if (mk_amph_chip_log && (lg++ % 10) == 0) mk_log("[amph] dim: %d counters dimmed, %d normal, %zu known (alpha %d%%, mode %d, applied %d) | note on a dimmed army counter: %zu bytes, on an eligible one: %zu bytes", dimmed, normal, g_all_items.size(), (int)mk_amph_dim_alpha, (int)mk_amph_dim_mode, g_dim_applied, exNo.size(), exOk.size()); }
+    else if (g_dim_active) { g_dim_active = false;   // mode ended: everything back to normal
+        for (auto &kv : g_dim_state) { uintptr_t item = kv.first; uint64_t v = 0; if (amph::rd(item, &v, 8) && (v == ivt || v == mvt)) { if (kv.second == 2) { dim_item(item, v == mvt, false); dim_texts(item, v == mvt, false); } else dim_highlight(item, v == mvt, false); } } g_dim_state.clear(); g_hl_frames.clear(); if (mk_amph_chip_log) mk_log("[amph] dim: embark mode ended, counters restored"); }
+}
+__attribute__((visibility("default"))) void mk_amph_embark_mode_start_auto(char *out, int n) {   // lab helper: the first docked task force with a lift
+    std::vector<uintptr_t> tfs; amph::player_tfs(tfs); for (uintptr_t tf : tfs) { uint64_t pv = amph::rq(tf + 0x1f0); if (amph::is_land(pv) && amph::is_port(pv) && amph::tf_capacity(tf) > 0) { mk_amph_embark_mode_start(tf, out, n); return; } }
+    snprintf(out, n, "no docked task force with a lift"); }
+// diagnostic (flow command "dimdiag"): what the widgets of a dimmed naval counter and of an eligible army counter look like in memory (vtable, slot +0xf8 target, float fields in (0,1))
+static void dim_diag_widget(const char *tag, const char *name, uintptr_t w) {
+    if (!amph::ptr_like(w)) { mk_log("[amph] dimdiag %s %s: none", tag, name); return; } uint64_t vt = 0, f = 0; amph::rd(w, &vt, 8); amph::rd(vt + 0xf8, &f, 8); std::string fl;
+    for (int o = 0x60; o < 0x300; o += 4) { uint32_t u = 0; amph::rd(w + o, &u, 4); float x; memcpy(&x, &u, 4); if (x > 0.001f && x < 0.999f && fl.size() < 220) { char b[32]; snprintf(b, sizeof b, " +0x%x=%.3f", o, x); fl += b; } }
+    mk_log("[amph] dimdiag %s %s: widget %llx vt %llx slot0xf8 -> %llx floats:%s", tag, name, (unsigned long long)w, (unsigned long long)(vt - mk_slide()), (unsigned long long)(f - mk_slide()), fl.c_str());
+}
+extern "C" __attribute__((visibility("default"))) void mk_amph_dim_diag() {
+    int doneA = 0, doneN = 0, total = 0, armyItems = 0; uintptr_t ivt = 0x1035e24e0ULL + mk_slide(), mvt = 0x1035e0948ULL + mk_slide();
+    for (uintptr_t item : g_all_items) { uint64_t v = 0; if (!amph::rd(item, &v, 8) || (v != ivt && v != mvt)) continue; bool mission = v == mvt; int k = mission ? 1 : -1; if (!mission) amph::rd(item + 0x180, &k, 4); int cn = 0; amph::rd(item + (mission ? 0x3c : 0x44), &cn, 4); if (cn < 1) continue; total++;
+        uintptr_t cont = dim_container(item, mission); if (!cont) continue; bool elig = item_eligible(item, mission); bool army = (!mission && k == 0); if (army) armyItems++;
+        if (army && elig && !doneA) { doneA = 1; const char *tag = "ELIGIBLE-ARMY"; dim_diag_widget(tag, "window", cont); dim_diag_widget(tag, "count_bg(btn)", amph::find_in(cont, 0x88, "count_bg")); dim_diag_widget(tag, "type(icon)", amph::find_in(cont, 0xa8, "type")); dim_diag_widget(tag, "flag(icon)", amph::find_in(cont, 0xa8, "flag")); dim_diag_widget(tag, "counter_overlay(icon)", amph::find_in(cont, 0xa8, "counter_overlay")); dim_diag_widget(tag, "count_txt(text)", amph::find_in(cont, 0x98, "count_txt")); dim_diag_widget(tag, "count_selected(icon)", amph::find_in(cont, 0xa8, "count_selected")); }
+        if (!army && !elig && !doneN) { doneN = 1; const char *tag = mission ? "DIMMED-MISSION" : "DIMMED-NAVY"; dim_diag_widget(tag, "window", cont); dim_diag_widget(tag, "count_bg(btn)", amph::find_in(cont, 0x88, "count_bg")); dim_diag_widget(tag, "group_marker(icon)", amph::find_in(cont, 0xa8, "group_marker")); } }
+    mk_log("[amph] dimdiag: %d items with units (%d army), eligible-army diag %d, dimmed-naval diag %d, mode %s", total, armyItems, doneA, doneN, g_mode_tf ? "on" : "OFF");
+}
+// map mode (the same calls as the missile plugin's Back button): GetInstance 0x10081aac0, OnMapModeChange(instance, mode, 0) 0x10081a1c0; the current mode is *(*(instance+8))
+__attribute__((visibility("default"))) int mk_amph_get_mapmode() { uintptr_t i = ((uintptr_t (*)())(uintptr_t)(0x10081aac0ULL + mk_slide()))(), p = 0; uint32_t m = 0xffffffff; if (i && amph::rd(i + 8, &p, 8) && p) amph::rd(p, &m, 4); return (int)m; }
+__attribute__((visibility("default"))) void mk_amph_set_mapmode(int mode) { uintptr_t i = ((uintptr_t (*)())(uintptr_t)(0x10081aac0ULL + mk_slide()))(); if (i) ((void (*)(uintptr_t, uint32_t, int))(uintptr_t)(0x10081a1c0ULL + mk_slide()))(i, (uint32_t)mode, 0); }
+__attribute__((visibility("default"))) void mk_amph_poll() { amph::remember_selection(); mode_tick(); chip_poll(); dim_poll(); }
 // state of a task force for the UI: lift capacity, embarked weight, embarked divisions
 __attribute__((visibility("default"))) void mk_amph_tf_state(uintptr_t tf, double *cap, double *used, int *count) { *cap = amph::tf_capacity(tf); *used = amph::tf_used(tf); *count = amph::tf_bound_count(tf); }
 __attribute__((visibility("default"))) void mk_amph_do_land(int target, char *out, int n) {

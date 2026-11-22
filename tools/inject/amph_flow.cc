@@ -44,6 +44,14 @@ extern "C" void nf_inject_main(const NfEnv *env) {
         for (uint64_t u : units) { int type = -1, owner = -1; mag::rd(u + 8, &type, 4); mag::rd(u + 0x1e0, &owner, 4); if (type == 0 && owner == 133 && rdq(u + 0x1f0) == prov && rdq(u + 0x2f0) == 0 && !selected(u) && n < arg) { add_sel(u); n++; } }
         int cnt = 0; mag::rd(sel + 0x40, &cnt, 4); mk_log("INJ FLOW | selected %d division(s) in province %d (selection now %d)", n, pid_of(prov), cnt); return; }
     if (!strcmp(cmd, "orgtrace")) { auto v = (volatile int *)dlsym(h, "mk_amph_orgtrace"); if (v) *v = arg > 0 ? arg : 400; mk_log("INJ FLOW | orgtrace armed"); return; }
+    if (!strcmp(cmd, "modestart")) { auto fn = (void (*)(char *, int))dlsym(h, "mk_amph_embark_mode_start_auto"); char b[512] = ""; if (fn) fn(b, sizeof b); say(b); return; }
+    if (!strcmp(cmd, "modecancel")) { auto fn = (void (*)())dlsym(h, "mk_amph_embark_mode_cancel"); if (fn) fn(); mk_log("INJ FLOW | embark mode cancelled"); return; }
+    if (!strcmp(cmd, "dimdiag")) { auto fn = (void (*)())dlsym(h, "mk_amph_dim_diag"); if (fn) fn(); mk_log("INJ FLOW | dimdiag done"); return; }
+    if (!strcmp(cmd, "dimhide")) { auto v = (volatile int *)dlsym(h, "mk_amph_dim_hidebg"); if (v) *v = arg; mk_log("INJ FLOW | dim hide bg %d", arg); return; }
+    if (!strcmp(cmd, "selclear")) { uint64_t g = 0; mag::rd(0x10372be88ULL + sl, &g, 8); if (g) ((void (*)(uint64_t))(0x1006bd0e0ULL + sl))(g); mk_log("INJ FLOW | selection cleared"); return; }
+    if (!strcmp(cmd, "mapmode")) { auto g = (int (*)())dlsym(h, "mk_amph_get_mapmode"); auto st = (void (*)(int))dlsym(h, "mk_amph_set_mapmode"); int before = g ? g() : -2; if (st && arg >= 0) st(arg); mk_log("INJ FLOW | map mode %d -> %d (requested %d)", before, g ? g() : -2, arg); return; }
+    if (!strcmp(cmd, "dimmode")) { auto v = (volatile int *)dlsym(h, "mk_amph_dim_mode"); if (v) *v = arg; mk_log("INJ FLOW | dim mode %d", arg); return; }
+    if (!strcmp(cmd, "dimalpha")) { auto v = (volatile int *)dlsym(h, "mk_amph_dim_alpha"); if (v) *v = arg; mk_log("INJ FLOW | dim alpha %d", arg); return; }
     if (!strcmp(cmd, "tiptest")) { auto fn = (void (*)())dlsym(h, "mk_amph_chip_tiptest"); if (fn) fn(); mk_log("INJ FLOW | tiptest done"); return; }
     if (!strcmp(cmd, "chipdump")) { auto fn = (void (*)())dlsym(h, "mk_amph_chip_dump"); if (fn) fn(); mk_log("INJ FLOW | chip dump done"); return; }
     if (!strcmp(cmd, "selbound")) { auto tbl = (uint64_t (*)[4])dlsym(h, "mk_amph_bound"); auto tn = (volatile int *)dlsym(h, "mk_amph_bound_n"); int n = 0; for (int i = 0; i < *tn; i++) { add_sel(tbl[i][1]); n++; } mk_log("INJ FLOW | selected %d bound division(s)", n); return; }
