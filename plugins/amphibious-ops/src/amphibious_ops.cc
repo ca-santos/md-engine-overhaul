@@ -828,6 +828,9 @@ __attribute__((visibility("default"))) volatile int mk_amph_bound_n = 0;
 __attribute__((visibility("default"))) volatile uint64_t mk_amph_stat[8];  // 0 ticks seen, 1 ticks skipped, 2 relocations, 3 relocation failures, 4 organisation restored, 5 rebound from sidecar, 6 landings with penalty
 __attribute__((visibility("default"))) volatile int mk_amph_landing_org_factor = 50;   // percent of the organisation kept when landing on a beach
 namespace amph { static double tf_capacity(uintptr_t tf); static double tf_used(uintptr_t tf); static double unit_weight(uintptr_t unit); static bool is_land(uint64_t prov); static bool is_port(uint64_t prov); static void player_tfs(std::vector<uintptr_t> &out); }
+static void amph_land_units(const std::vector<uintptr_t> &units, int target, char *out, int n);
+static bool amph_hostile_province(uintptr_t unit, uint64_t prov); static uint64_t amph_province(int id); static void amph_prov_adjacent(uint64_t prov, std::vector<int> &out);
+static void amph_land_poll();   // beach landing jobs (defined with mk_amph_do_land)
 static bool amph_player_selected_bound();   // true when the player has an embarked division selected (the engine also issues some of these command tokens by itself, e.g. after a load: those must not pop a message)
 static void amph_notify_text(const std::string &body);   // one-line toast for the player (defined further down)
 static volatile bool g_amph_load_flag = false;           // set by the load hook; the idle poll resets the per-session state
@@ -1353,11 +1356,16 @@ __attribute__((visibility("default"))) void mk_amph_do_embark_on(uintptr_t tf, c
 static void disembark_units(const std::vector<uintptr_t> &units, char *out, int n) {
     std::string msg; int player = mk::player_country();
     if (units.empty()) { snprintf(out, n, "Select embarked divisions or their task force first."); return; }
-    int done = 0; for (uintptr_t u : units) { uint64_t prov = amph::rq(u + 0x1f0); int pid = amph::pid_of(prov), owner = -1; if (amph::ptr_like(prov)) amph::rd(prov + 0x188, &owner, 4);
+    int done = 0, sea_target = 0; std::vector<uintptr_t> sea_units; for (uintptr_t u : units) { uint64_t prov = amph::rq(u + 0x1f0); int pid = amph::pid_of(prov), owner = -1; if (amph::ptr_like(prov)) amph::rd(prov + 0x188, &owner, 4);
         char nm[64]; snprintf(nm, sizeof nm, "division %llx", (unsigned long long)u);
+        if (!amph::is_land(prov) && amph::ptr_like(prov)) {   // at sea: a beach landing next to the task force. Exactly one hostile coastal land province = land there, otherwise list the candidates
+            std::vector<int> adj, hostile, other; amph_prov_adjacent(prov, adj); for (int id : adj) { uint64_t pp = amph_province(id); if (!amph::ptr_like(pp) || !amph::is_land(pp)) continue; (amph_hostile_province(u, pp) ? hostile : other).push_back(id); }
+            if (hostile.size() == 1) { sea_target = hostile[0]; sea_units.push_back(u); continue; }
+            std::string l; for (int id : hostile) l += " " + std::to_string(id) + "(enemy)"; for (int id : other) l += " " + std::to_string(id); msg += std::string(nm) + ": at sea. Beach landing: type mk_land <province id> with one of the coastal provinces next to the task force:" + (l.empty() ? " none" : l) + "\n"; continue; }
         if (!amph::is_land(prov) || !amph::is_port(prov) || owner != player) { msg += std::string(nm) + ": province " + std::to_string(pid) + (amph::is_land(prov) ? " is not one of your ports" : " is at sea") + " (use mk_land <province id> for a beach landing)\n"; continue; }
         if (mk_amph_disembark(u, 0)) { done++; msg += std::string(nm) + " disembarked\n"; } }
-    char head[64]; snprintf(head, sizeof head, "Disembarked %d of %zu division(s).\n", done, units.size()); snprintf(out, n, "%s%s", head, msg.c_str());
+    if (!sea_units.empty()) { char b[2048]; amph_land_units(sea_units, sea_target, b, sizeof b); msg += b; }
+    char head[64]; snprintf(head, sizeof head, "Disembarked %d of %zu division(s).\n", done, units.size()); snprintf(out, n, "%s%s", sea_units.empty() ? head : "", msg.c_str());
 }
 __attribute__((visibility("default"))) void mk_amph_do_disembark(char *out, int n) {
     std::vector<uintptr_t> sel, units; amph::selection(sel);
@@ -1410,6 +1418,7 @@ __attribute__((visibility("default"))) uintptr_t mk_amph_embark_mode_tf() { retu
 __attribute__((visibility("default"))) volatile int mk_amph_dim_alpha = 8;   // percent of opacity for counters that cannot be embarked
 __attribute__((visibility("default"))) volatile int mk_amph_dim_hidebg = 1;   // 1: the background button of a dimmed counter is hidden too (the colour call does not make it transparent)
 __attribute__((visibility("default"))) volatile int mk_amph_dim_mode = 2;      // bit 1: the named children of the counter (background, overlay, flag, bars, ...); bit 0 (the window itself) is disabled: its +0xf8 slot is not SetColor
+static std::map<uintptr_t, int> g_dim_pending;   // items that still have to be restored after the embark mode
 static std::map<uintptr_t, int> g_dim_state;   // item -> 1 normal, 2 dimmed
 static bool g_dim_active = false; static int g_dim_applied = 0;
 static void dim_color(uintptr_t w, float a) {
@@ -1467,13 +1476,19 @@ static void dim_poll() {
     static auto t0 = std::chrono::steady_clock::now(); auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - t0).count() < 0.2) return; t0 = now;
     uintptr_t ivt = 0x1035e24e0ULL + mk_slide(), mvt = 0x1035e0948ULL + mk_slide();
     static int last_mode = -1, last_alpha = -1; if (last_mode != mk_amph_dim_mode || last_alpha != mk_amph_dim_alpha) { last_mode = mk_amph_dim_mode; last_alpha = mk_amph_dim_alpha; g_dim_state.clear(); }   // parameters changed (lab switches): apply again
-    if (g_mode_tf) { g_dim_active = true; int dimmed = 0, normal = 0; std::string exOk, exNo;
+    if (g_mode_tf) { g_dim_active = true; g_dim_pending.clear(); int dimmed = 0, normal = 0; std::string exOk, exNo;
         for (auto it = g_all_items.begin(); it != g_all_items.end();) { uintptr_t item = *it; uint64_t v = 0; if (!amph::rd(item, &v, 8) || (v != ivt && v != mvt)) { g_dim_state.erase(item); it = g_all_items.erase(it); continue; }
             bool mission = (v == mvt); { int cn = 0; amph::rd(item + (mission ? 0x3c : 0x44), &cn, 4); if (cn < 1) { ++it; continue; } }   // pooled / empty items are not on the map
             bool dim = !item_eligible(item, mission); int want = dim ? 2 : 1; { static std::map<uintptr_t, std::chrono::steady_clock::time_point> last_at; auto &la = last_at[item]; auto nw2 = std::chrono::steady_clock::now(); bool changed = g_dim_state[item] != want; if (changed || std::chrono::duration<double>(nw2 - la).count() > (mission ? 1.5 : 4.0)) { dim_apply(item, mission, dim); la = nw2; } } if (!mission && mk_amph_chip_log) { int k = -1; amph::rd(item + 0x180, &k, 4); if (k == 0) { std::string nt = dim_note(item); if (dim && exNo.empty()) exNo = nt; if (!dim && exOk.empty()) exOk = nt; } } g_dim_state[item] = want; (dim ? dimmed : normal)++; ++it; }
         static int lg = 0; if (mk_amph_chip_log && (lg++ % 10) == 0) mk_log("[amph] dim: %d counters dimmed, %d normal, %zu known (alpha %d%%, mode %d, applied %d) | note on a dimmed army counter: %zu bytes, on an eligible one: %zu bytes", dimmed, normal, g_all_items.size(), (int)mk_amph_dim_alpha, (int)mk_amph_dim_mode, g_dim_applied, exNo.size(), exOk.size()); }
-    else if (g_dim_active) { g_dim_active = false;   // mode ended: everything back to normal
-        for (auto &kv : g_dim_state) { uintptr_t item = kv.first; uint64_t v = 0; if (amph::rd(item, &v, 8) && (v == ivt || v == mvt)) { if (kv.second == 2) { dim_item(item, v == mvt, false); dim_texts(item, v == mvt, false); } else dim_highlight(item, v == mvt, false); } } g_dim_state.clear(); g_hl_frames.clear(); if (mk_amph_chip_log) mk_log("[amph] dim: embark mode ended, counters restored"); }
+    else {
+        if (g_dim_active) { g_dim_active = false;   // mode ended: every touched counter goes back to normal; pooled ones are restored when they get units again (a pooled item that kept its dimmed state showed up transparent after "Land")
+            for (auto &kv : g_dim_state) g_dim_pending[kv.first] = kv.second; g_dim_state.clear(); g_hl_frames.clear(); if (mk_amph_chip_log) mk_log("[amph] dim: embark mode ended, %zu counters to restore", g_dim_pending.size()); }
+        for (auto it = g_dim_pending.begin(); it != g_dim_pending.end();) { uintptr_t item = it->first; uint64_t v = 0;
+            if (!amph::rd(item, &v, 8) || (v != ivt && v != mvt)) { it = g_dim_pending.erase(it); continue; }   // freed
+            bool mission = (v == mvt); int cn = 0; amph::rd(item + (mission ? 0x3c : 0x44), &cn, 4); if (cn < 1) { ++it; continue; }   // pooled: wait until it is used
+            if (it->second == 2) { dim_item(item, mission, false); dim_texts(item, mission, false); } else dim_highlight(item, mission, false);
+            it = g_dim_pending.erase(it); } }
 }
 __attribute__((visibility("default"))) void mk_amph_embark_mode_start_auto(char *out, int n) {   // lab helper: the first docked task force with a lift
     std::vector<uintptr_t> tfs; amph::player_tfs(tfs); for (uintptr_t tf : tfs) { uint64_t pv = amph::rq(tf + 0x1f0); if (amph::is_land(pv) && amph::is_port(pv) && amph::tf_capacity(tf) > 0) { mk_amph_embark_mode_start(tf, out, n); return; } }
@@ -1579,32 +1594,115 @@ __attribute__((visibility("default"))) void mk_amph_test_notify() { amph_notify_
 __attribute__((visibility("default"))) void mk_amph_test_snapshot() { amph_sidecar_write(); mk_log("[amph] snapshot written for hour %ld: %s", (long)mk::hours(), amph_sidecar_path().c_str()); }
 __attribute__((visibility("default"))) void mk_amph_rows_dump() { for (int i = 0; i < mk_amph_bound_n; i++) mk_log("[amph] row %d: unit %llx (key %llx) fleet %llx (key %llx) cap %.2f hold %.1f", i, (unsigned long long)mk_amph_bound[i][1], (unsigned long long)mk_amph_bound[i][6], (unsigned long long)mk_amph_bound[i][2], (unsigned long long)mk_amph_bound[i][4], (double)mk_amph_bound[i][5] / 100000.0, (double)(int64_t)mk_amph_bound[i][3] / 100000.0); mk_log("[amph] game id '%s', hour %ld", amph_game_id().c_str(), (long)mk::hours()); }
 __attribute__((visibility("default"))) void mk_amph_poll() {
-    if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_mis_sig.clear(); g_dim_state.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
+    if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_mis_sig.clear(); g_dim_state.clear(); g_dim_pending.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
     { static auto tr0 = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
       if (!g_amph_rebound && !g_amph_load_flag && g_amph_load_finished && std::chrono::duration<double>(nw - g_amph_load_done).count() > 1.5 && std::chrono::duration<double>(nw - tr0).count() > 0.5 && mk::hours() > 0) { tr0 = nw; amph_rebind_from_sidecar(); } }   // right after a load, from the poll: a paused game has no transfer ticks to do it
     PerfScope _all(PF_POLL_ALL);
     { PerfScope p(PF_POLL_OTHER); amph::remember_selection(); mode_tick(); }
     { PerfScope p(PF_POLL_CHIP); chip_poll(); }
     { PerfScope p(PF_POLL_DIM); dim_poll(); }
-    { PerfScope p(PF_POLL_ROWS); amph_rows_poll(); amph_process_losses(); amph_toast_poll(); }
+    { PerfScope p(PF_POLL_ROWS); amph_land_poll(); amph_rows_poll(); amph_process_losses(); amph_toast_poll(); }
     static auto t_log = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
     if (mk_amph_perf_log && std::chrono::duration<double>(nw - t_log).count() >= 10.0) { double secs = std::chrono::duration<double>(nw - t_log).count(); t_log = nw; std::string l;
         for (int i = 0; i < PF_N; i++) { uint64_t ns = g_pf_ns[i].exchange(0), c = g_pf_calls[i].exchange(0); char b[100]; snprintf(b, sizeof b, " | %s: %llu calls, %.1f ms (%.2f%%)", PF_NAME[i], (unsigned long long)c, ns / 1e6, ns / 1e9 / secs * 100.0); l += b; }
         mk_log("[amph] perf per %.0f s%s | counters known %zu, chip items %zu, table rows %d", secs, l.c_str(), g_all_items.size(), g_chip_items.size(), mk_amph_bound_n); } }
 // state of a task force for the UI: lift capacity, embarked weight, embarked divisions
 __attribute__((visibility("default"))) void mk_amph_tf_state(uintptr_t tf, double *cap, double *used, int *count) { *cap = amph::tf_capacity(tf); *used = amph::tf_used(tf); *count = amph::tf_bound_count(tf); }
+// ---- Beach landing through the engine's own mover (docs/amphibious-landing-research.md, option A) ----
+// A landing job waits the preparation time (plugin timer: the engine formula of 1008fafe0 without an order), then converts the bound transfer of each unit in place into an invasion transfer
+// (+0x5c = 1, target +0x50 = beach, path [sea, beach]) and gives the unit the one-hop path [beach]. The engine mover 1019231c0 then runs the landing hop (AMPHIBIOUS_INVADE_MOVEMENT_COST, speed
+// AMPHIBIOUS_INVADE_SPEED_BASE), the combat modifiers and on_naval_invasion by itself. A unit that ends up at sea without a transfer is put on the beach with SetLocation (never stranded).
+struct LandJob { uint64_t ukey, fkey; int P, L; long ready_hour, conv_hour; bool conv; int64_t org; long last_log; };
+static std::vector<LandJob> g_land_jobs;
+__attribute__((visibility("default"))) volatile int mk_amph_land_engine = 1;   // 0: old instant teleport (lab fallback)
+__attribute__((visibility("default"))) volatile int mk_amph_land_prep = 1;
+__attribute__((visibility("default"))) volatile int mk_amph_land_prep_pct = 20;   // embarked troops are already next to the beach: only this percentage of the engine preparation time (NAVAL_INVASION_PREPARE_DAYS = 60 in the base game) is waited     // 0: no preparation wait
+static void amph_prov_adjacent(uint64_t prov, std::vector<int> &out) { uint64_t ps = amph::rq(prov + 0xb8); if (!amph::ptr_like(ps)) return; uint64_t arr = amph::rq(ps + 0x68); uint32_t cnt = 0; amph::rd(ps + 0x74, &cnt, 4); if (!amph::ptr_like(arr) || cnt > 64) return; for (uint32_t k = 0; k < cnt; k++) { int id = 0; if (amph::rd(arr + 0x30ULL * k + 8, &id, 4) && id > 0) out.push_back(id); } }
+static uint64_t amph_province(int id) { uint64_t gp = amph::rq(0x10372bf00ULL + mk_slide()), vt = amph::rq(gp), fn = amph::rq(vt + 0x50); return amph::ptr_like(fn) ? ((uint64_t (*)(uint64_t, int))fn)(gp, id) : 0; }
+__attribute__((visibility("default"))) volatile int mk_amph_force_hostile = 0;   // lab only: treat every foreign province as hostile (no war needed to test the landing)
+__attribute__((visibility("default"))) volatile int mk_amph_lab_S = 0, mk_amph_lab_L = 0;
+static bool amph_hostile_province(uintptr_t unit, uint64_t prov) {
+    if (mk_amph_force_hostile) { int ow = 0; amph::rd(prov + 0x188, &ow, 4); return ow > 0 && ow != mk::player_country(); }   // same test as the unit mover: owner of the province is hostile to the owner of the unit (FUN_101230440)
+    uintptr_t sl = mk_slide(); int owner = 0; amph::rd(prov + 0x188, &owner, 4); if (owner <= 0) return false;
+    uint64_t oc = ((uint64_t (*)(uint64_t))(0x101277ac0ULL + sl))(prov + 0x188); int ref[2] = {0, 0}; amph::rd(unit + 0x1e0, &ref[0], 4); if (ref[0]) ref[1] = ((int (*)(uint64_t))(0x1012781e0ULL + sl))(unit + 0x1e0);
+    return ((char (*)(uint64_t, int *))(0x101230440ULL + sl))(oc, ref) != 0; }
+static double amph_prep_hours() {   // FUN_1008fafe0 for type 3 without the target-country and leader terms: (NAVAL_INVASION_PREPARE_DAYS*1e5 + modifier 0x184) / 1e5 days x 24
+    uintptr_t c = amph::player_country_obj(); if (!c) return 0; uintptr_t sl = mk_slide(); int base = 0; amph::rd(0x1037293f8ULL + sl, &base, 4);
+    int64_t v = (int64_t)((uint64_t (*)(uint64_t, uint32_t))(0x10082d910ULL + sl))(c + 0x560, 0x184); double days = ((double)base * 100000.0 + (double)v) / 100000.0; return days < 0 ? 0 : days * 24.0 * (double)mk_amph_land_prep_pct / 100.0; }
+__attribute__((visibility("default"))) void mk_amph_test_seaprobe() {   // lab: sea province next to the port of the first bound task force and a coastal land province next to it (foreign owner preferred); results in mk_amph_lab_S / mk_amph_lab_L
+    mk_amph_lab_S = mk_amph_lab_L = 0; if (mk_amph_bound_n < 1) return; uintptr_t tf = amph_resolve(mk_amph_bound[0][4]); uintptr_t u = (uintptr_t)mk_amph_bound[0][1]; if (!tf) return; uint64_t p0 = amph::rq(tf + 0x1f0); std::vector<int> adj; amph_prov_adjacent(p0, adj); int bestS = 0, bestL = 0, bestScore = -1;
+    for (int sid : adj) { uint64_t sp = amph_province(sid); if (!amph::ptr_like(sp) || amph::is_land(sp)) continue; std::vector<int> a2; amph_prov_adjacent(sp, a2);
+        for (int lid : a2) { uint64_t lp = amph_province(lid); if (!amph::ptr_like(lp) || !amph::is_land(lp)) continue; int ow = 0; amph::rd(lp + 0x188, &ow, 4); bool host = amph_hostile_province(u, lp); int score = (host ? 4 : 0) + (ow > 0 && ow != mk::player_country() ? 2 : 0) + (lid != amph::pid_of(p0) ? 1 : 0);
+            mk_log("[amph] seaprobe: sea %d land %d owner %d hostile %d score %d", sid, lid, ow, (int)host, score); if (score > bestScore) { bestScore = score; bestS = sid; bestL = lid; } } }
+    mk_amph_lab_S = bestS; mk_amph_lab_L = bestL; mk_log("[amph] seaprobe: chosen sea %d land %d (port province %d)", bestS, bestL, amph::pid_of(p0)); }
+__attribute__((visibility("default"))) void mk_amph_test_war() {   // lab: global flag read by the submod on_daily hook (declares war on the player's neighbours); same mechanism as the missile handshake
+    uintptr_t sl = mk_slide(), gs = amph::rq(0x10372bf00ULL + sl), store = amph::ptr_like(gs) ? amph::rq(gs + 0x220) : 0; static const char *F = "mk_amph_lab_war"; struct { const char *p; size_t n; } sv = {F, strlen(F)};
+    if (!amph::ptr_like(store)) return; int id = ((int (*)(void *))(0x102c02480ULL + sl))(&sv); if (!id) { mk_log("[amph] lab war: the game does not know the flag token (submod not loaded?)"); return; }
+    ((void (*)(uintptr_t, int, int, int))(0x1006b7a90ULL + sl))(store, id, 1, 3); mk_log("[amph] lab war: flag %s (id %d) set", F, id); }
+__attribute__((visibility("default"))) void mk_amph_test_tfpos() { for (int i = 0; i < mk_amph_bound_n; i++) { uintptr_t tf = amph_resolve(mk_amph_bound[i][4]); mk_log("[amph] tfpos: row %d unit prov %d tf prov %d (tf %llx)", i, amph::pid_of(amph::rq((uintptr_t)mk_amph_bound[i][1] + 0x1f0)), tf ? amph::pid_of(amph::rq(tf + 0x1f0)) : -1, (unsigned long long)tf); }
+    for (const LandJob &j : g_land_jobs) mk_log("[amph] tfpos: landing job unit key %llx P %d L %d ready %ld converted %d now %ld", (unsigned long long)j.ukey, j.P, j.L, j.ready_hour, (int)j.conv, (long)mk::hours()); }
+static void amph_land_log_unit(const char *tag, uintptr_t u, uint64_t tr) {
+    int pid = amph::pid_of(amph::rq(u + 0x1f0)), pc = 0, f1fc = 0, nb = 0; int64_t prog = 0, org = 0; uint8_t b5c = 0, b5d = 0, b5e = 0; int tgt = 0, org_p = 0, n = 0; amph::rd(u + 0x20c, &pc, 4); amph::rd(u + 0x1fc, &f1fc, 4); amph::rd(u + 0x1b4, &nb, 4); amph::rd(u + 0x240, &prog, 8); amph::rd(u + 0x420, &org, 8);
+    if (amph::ptr_like(tr)) { amph::rd(tr + 0x5c, &b5c, 1); amph::rd(tr + 0x5d, &b5d, 1); amph::rd(tr + 0x5e, &b5e, 1); amph::rd(tr + 0x50, &tgt, 4); amph::rd(tr + 0x54, &org_p, 4); amph::rd(tr + 0x74, &n, 4); }
+    mk_log("[amph] land %s: unit %llx prov %d path %d prog %lld org %lld combats %d f1fc %d | transfer %llx inv %d ret %d reval %d target %d origin %d pathn %d", tag, (unsigned long long)u, pid, pc, (long long)prog, (long long)org, nb, f1fc, (unsigned long long)tr, b5c, b5d, b5e, tgt, org_p, n); }
+static bool amph_land_convert(LandJob &j, uintptr_t unit, std::string &why) {
+    int bi = amph::bound_index_of_unit(unit); if (bi < 0) { why = "not embarked any more"; return false; }
+    uint64_t tr = mk_amph_bound[bi][0]; if (!amph::ptr_like(tr) || amph::rq(unit + 0x2f0) != tr) { why = "transfer lost"; return false; }
+    uint64_t lp = amph_province(j.L); if (!amph::ptr_like(lp)) { why = "target province missing"; return false; }
+    amph_land_log_unit("before", unit, tr);
+    int64_t org = 0, hold = (int64_t)mk_amph_bound[bi][3]; amph::rd(unit + 0x420, &org, 8); if (org > hold) hold = org; j.org = hold;
+    *(volatile int64_t *)(unit + 0x420) = hold;   // the engine itself takes almost all organisation when the unit comes ashore (observed 21% -> 1%), so the plugin factor is not applied on top
+    amph_remove_row(bi); amph_sidecar_write();
+    *(volatile uint8_t *)(tr + 0x5c) = 1; *(volatile uint8_t *)(tr + 0x5d) = 0; *(volatile uint8_t *)(tr + 0x5e) = 0; *(volatile int *)(tr + 0x50) = j.L;
+    { uint64_t data = amph::rq(tr + 0x68); int cap = 0; amph::rd(tr + 0x70, &cap, 4); if (amph::ptr_like(data) && cap >= 2) { *(volatile int *)(data) = j.P; *(volatile int *)(data + 4) = j.L; *(volatile int *)(tr + 0x74) = 2; } }
+    struct { int *data; int cap; int count; uint64_t pad; } vec; int ids[2] = {j.L, 0}; vec.data = ids; vec.cap = 2; vec.count = 1; vec.pad = 0;
+    ((void (*)(uintptr_t, void *, char, int))(0x101929b40ULL + mk_slide()))(unit, &vec, 1, 1);
+    j.conv = true; j.conv_hour = mk::hours(); j.last_log = 0; amph_land_log_unit("converted", unit, tr); return true; }
+static void amph_land_poll() {
+    if (g_land_jobs.empty()) return; static auto t0 = std::chrono::steady_clock::now(); auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - t0).count() < 0.5) return; t0 = now;
+    long hr = (long)mk::hours();
+    for (size_t k = 0; k < g_land_jobs.size();) { LandJob &j = g_land_jobs[k]; uintptr_t unit = amph_resolve(j.ukey); bool drop = false; std::string note;
+        if (!unit) { drop = true; note = "a division of the landing was lost"; }
+        else if (!j.conv) {
+            uintptr_t tf = amph_resolve(j.fkey); int bi = amph::bound_index_of_unit(unit);
+            if (!tf || bi < 0) { drop = true; note = "Landing cancelled: the division is not embarked any more."; }
+            else if (amph::pid_of(amph::rq(tf + 0x1f0)) != j.P) { drop = true; note = "Landing cancelled: the task force left the landing area."; }
+            else if (hr >= j.ready_hour) { std::string why; if (!amph_land_convert(j, unit, why)) { drop = true; note = "Landing failed: " + why + "."; } else if (!g_land_jobs.empty()) { /* started */ } }
+        } else {
+            int pid = amph::pid_of(amph::rq(unit + 0x1f0)); uint64_t tr = amph::rq(unit + 0x2f0);
+            if (hr != j.last_log) { j.last_log = hr; amph_land_log_unit("tick", unit, tr); }
+            if (pid == j.L && !amph::ptr_like(tr)) { drop = true; note = "Division landed."; mk_log("[amph] land: unit %llx landed in %d after %ld hours", (unsigned long long)j.ukey, j.L, hr - j.conv_hour); }
+            else if (!amph::ptr_like(tr) && pid != j.L) {   // stranded at sea without a transfer: put it on the beach
+                uint64_t lp = amph_province(j.L), vt = amph::rq(unit), setloc = amph::rq(vt + 0x138); mk_log("[amph] land: unit %llx stranded in %d without a transfer, placed on the beach %d", (unsigned long long)j.ukey, pid, j.L);
+                if (amph::ptr_like(lp) && amph::ptr_like(setloc)) ((void (*)(uintptr_t, uint64_t))setloc)(unit, lp); drop = true; note = "Division landed."; }
+            else if (hr - j.conv_hour > 24 * 10) { drop = true; note = "Landing timed out."; mk_log("[amph] land: unit %llx timed out in %d (transfer %llx)", (unsigned long long)j.ukey, pid, (unsigned long long)tr); } }
+        if (drop) { if (!note.empty() && note != "Division landed.") amph_notify_text(note); g_land_jobs.erase(g_land_jobs.begin() + k); } else k++; }
+}
 __attribute__((visibility("default"))) void mk_amph_do_land(int target, char *out, int n) {
-    std::string msg; std::vector<uintptr_t> sel, units; amph::selection(sel);
+    std::vector<uintptr_t> sel, units; amph::selection(sel);
     for (uintptr_t u : sel) { int t = amph::unit_type(u); if (t == 0 && amph::bound_index_of_unit(u) >= 0) units.push_back(u); else if (t == 1) for (int i = 0; i < mk_amph_bound_n; i++) if (mk_amph_bound[i][2] == u) units.push_back((uintptr_t)mk_amph_bound[i][1]); }
+    amph_land_units(units, target, out, n);
+}
+static void amph_land_units(const std::vector<uintptr_t> &units, int target, char *out, int n) {
+    std::string msg;
     if (units.empty()) { snprintf(out, n, "Select embarked divisions or their task force first."); return; }
-    uint64_t gp = amph::rq(0x10372bf00ULL + mk_slide()), vt = amph::rq(gp), fn = amph::rq(vt + 0x50); uint64_t tprov = amph::ptr_like(fn) ? ((uint64_t (*)(uint64_t, int))fn)(gp, target) : 0;
+    uint64_t tprov = amph_province(target);
     if (target > 0 && amph::pid_of(tprov) == target && !amph::is_land(tprov)) { snprintf(out, n, "Province %d is a sea province.", target); return; }
     if (target <= 0 || amph::pid_of(tprov) != target) { snprintf(out, n, "Province %d does not exist (type province_ids in the console to show the ids on the map).", target); return; }
-    int done = 0; for (uintptr_t u : units) { char nm[64]; snprintf(nm, sizeof nm, "division %llx", (unsigned long long)u);
-        uint64_t vtu = amph::rq(u), setloc = amph::rq(vtu + 0x138); if (!amph::ptr_like(setloc)) continue;
-        ((void (*)(uintptr_t, uint64_t))setloc)(u, tprov);                    // experimental instant landing: the unit is placed on the target province, then disembarked as a beach landing (organisation penalty)
-        if (mk_amph_disembark(u, 1)) { done++; msg += std::string(nm) + " landed in province " + std::to_string(target) + "\n"; } }
-    char head[96]; snprintf(head, sizeof head, "Landed %d of %zu division(s) (experimental instant landing).\n", done, units.size()); snprintf(out, n, "%s%s", head, msg.c_str());
+    int done = 0, queued = 0; double prep = mk_amph_land_prep ? amph_prep_hours() : 0.0; long ready = (long)mk::hours() + (long)(prep + 0.999);
+    for (uintptr_t u : units) { char nm[64]; snprintf(nm, sizeof nm, "division %llx", (unsigned long long)u); int bi = amph::bound_index_of_unit(u); if (bi < 0) continue;
+        for (const LandJob &j : g_land_jobs) if (j.ukey == amph_key_of(u)) { msg += std::string(nm) + ": already landing\n"; goto next_unit; }
+        { uintptr_t fl = amph_resolve(mk_amph_bound[bi][4]); uint64_t fprov = fl ? amph::rq(fl + 0x1f0) : 0; int P = amph::pid_of(fprov);
+          bool sea = amph::ptr_like(fprov) && !amph::is_land(fprov); std::vector<int> adj; if (sea) amph_prov_adjacent(fprov, adj); bool adjacent = std::find(adj.begin(), adj.end(), target) != adj.end();
+          bool hostile = amph_hostile_province(u, tprov);
+          if (!mk_amph_land_engine || !sea || !hostile) {   // port or friendly / neutral shore (or lab switch): nothing to fight, instant placement as before
+              uint64_t vtu = amph::rq(u), setloc = amph::rq(vtu + 0x138); if (!amph::ptr_like(setloc)) continue;
+              ((void (*)(uintptr_t, uint64_t))setloc)(u, tprov); if (mk_amph_disembark(u, 1)) { done++; msg += std::string(nm) + " landed in province " + std::to_string(target) + "\n"; } continue; }
+          if (!adjacent) { std::string ids; for (int id : adj) { uint64_t pp = amph_province(id); if (amph::is_land(pp)) ids += " " + std::to_string(id); } msg += std::string(nm) + ": province " + std::to_string(target) + " is not next to the task force's sea province " + std::to_string(P) + ". Coastal land provinces there:" + ids + "\n"; continue; }
+          LandJob j{amph_key_of(u), mk_amph_bound[bi][4], P, target, ready, 0, false, 0, 0}; g_land_jobs.push_back(j); queued++; msg += std::string(nm) + ": landing in province " + std::to_string(target) + " ordered\n"; }
+        next_unit:; }
+    char head[160]; if (queued) snprintf(head, sizeof head, "%d division(s) will land in province %d after %.0f hours of preparation (the engine landing: amphibious speed, penalties and combat apply). %d landed at once.\n", queued, target, prep, done); else snprintf(head, sizeof head, "Landed %d of %zu division(s).\n", done, units.size());
+    snprintf(out, n, "%s%s", head, msg.c_str());
 }
 __attribute__((visibility("default"))) void mk_amph_do_report(char *out, int n) {
     std::vector<uintptr_t> tfs; amph::player_tfs(tfs); std::string msg; int shown = 0; char b[256];

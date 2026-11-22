@@ -86,7 +86,14 @@ extern "C" void nf_inject_main(const NfEnv *env) {
     if (!strcmp(cmd, "land")) { ((dol_t)dlsym(h, "mk_amph_do_land"))(arg, buf, sizeof buf); say(buf); return; }
     if (!strcmp(cmd, "table")) { auto tbl = (uint64_t (*)[8])dlsym(h, "mk_amph_bound"); auto tn = (volatile int *)dlsym(h, "mk_amph_bound_n"); mk_log("INJ FLOW | table: %d bound", *tn);
         for (int i = 0; i < *tn && i < 40; i++) { uint64_t u = tbl[i][1], fl = tbl[i][2]; int64_t org = 0; mag::rd(u + 0x420, &org, 8); mk_log("INJ FLOW |  [%d] unit %llx province %d transfer %llx | tf %llx province %d | org %.2f hold %.2f", i, (unsigned long long)u, pid_of(rdq(u + 0x1f0)), (unsigned long long)rdq(u + 0x2f0), (unsigned long long)fl, pid_of(rdq(fl + 0x1f0)), org / 1e5, (int64_t)tbl[i][3] / 1e5); } return; }
-    if (!strcmp(cmd, "tf")) { uint64_t tf = 0; auto tbl = (uint64_t (*)[8])dlsym(h, "mk_amph_bound"); auto tn = (volatile int *)dlsym(h, "mk_amph_bound_n"); if (*tn > 0) tf = tbl[0][2];
+    if (!strcmp(cmd, "war")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_war"); if (fn) fn(); return; }
+    if (!strcmp(cmd, "seaprobe")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_seaprobe"); if (fn) fn(); return; }
+    if (!strcmp(cmd, "tfpos")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_tfpos"); if (fn) fn(); return; }
+    if (!strcmp(cmd, "force")) { auto v = (volatile int *)dlsym(h, "mk_amph_force_hostile"); if (v) *v = arg; mk_log("INJ FLOW | force hostile = %d", arg); return; }
+    if (!strcmp(cmd, "landprep")) { auto v = (volatile int *)dlsym(h, "mk_amph_land_prep"); if (v) *v = arg; mk_log("INJ FLOW | land prep = %d", arg); return; }
+    if (!strcmp(cmd, "tfsea")) { auto vs = (volatile int *)dlsym(h, "mk_amph_lab_S"); arg = vs ? *vs : 0; }
+    if (!strcmp(cmd, "landlab")) { auto vl = (volatile int *)dlsym(h, "mk_amph_lab_L"); int L = vl ? *vl : 0; ((void (*)(int, char *, int))dlsym(h, "mk_amph_do_land"))(L, buf, sizeof buf); say(buf); return; }
+    if (!strcmp(cmd, "tf") || !strcmp(cmd, "tfsea")) { uint64_t tf = 0; auto tbl = (uint64_t (*)[8])dlsym(h, "mk_amph_bound"); auto tn = (volatile int *)dlsym(h, "mk_amph_bound_n"); if (*tn > 0) tf = tbl[0][2];
         else { auto ships = scan_word(0x10351a380ULL + sl, 20000); for (uint64_t s : ships) if (mag::ship_name(s).find("Bonhomme Richard") != std::string::npos) { tf = rdq(s + 0x6f0); break; } }
         typedef void (*ctor_t)(void *, uint64_t, int, uint8_t, uint8_t); typedef char (*valid_t)(void *, int); typedef void (*exec_t)(void *); alignas(16) uint8_t c[0x80]; memset(c, 0, sizeof c);
         ((ctor_t)(uintptr_t)(0x10087a320ULL + sl))(c, tf, arg, 0, 0); char v = ((valid_t)(uintptr_t)(0x10087b520ULL + sl))(c, 0); mk_log("INJ FLOW | tf %llx -> %d IsValid=%d", (unsigned long long)tf, arg, (int)v); if (v) ((exec_t)(uintptr_t)(0x10087a8d0ULL + sl))(c); return; }
