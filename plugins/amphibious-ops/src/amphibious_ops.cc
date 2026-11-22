@@ -20,6 +20,7 @@
 #include <map>
 #include <set>
 #include <mutex>
+#include <atomic>
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
 
@@ -890,6 +891,12 @@ static void amph_rebind_from_sidecar() {
 }
 // Load hook: the table is cleared BEFORE the engine rebuilds its objects, so no stale pointer survives. (No save hook: the table is written at every change, and the autosaves of this setup do not go through the usual save writers.)
 MK_ORIG(amph_load, uintptr_t, (uintptr_t gs, uintptr_t archive, uintptr_t params));
+// ---- cost of the plugin itself (the owner noticed some slowness): time spent in the plugin's own code per hook / per poll part, logged every 10 s (switch mk_amph_perf_log)
+__attribute__((visibility("default"))) volatile int mk_amph_perf_log = 0;   // 1 = log the plugin's own cost every 10 s
+enum { PF_SUBMIT, PF_BUCKET, PF_REFRESH, PF_ITEMADD, PF_POLL_CHIP, PF_POLL_DIM, PF_POLL_ROWS, PF_POLL_OTHER, PF_POLL_ALL, PF_N };
+static const char *PF_NAME[PF_N] = {"command guard", "bucket", "counter refresh", "item add", "poll: chips", "poll: dim", "poll: rows+losses", "poll: other", "poll: all"};
+static std::atomic<uint64_t> g_pf_ns[PF_N], g_pf_calls[PF_N];
+struct PerfScope { int id; std::chrono::steady_clock::time_point t0; PerfScope(int i) : id(i), t0(std::chrono::steady_clock::now()) {} ~PerfScope() { g_pf_ns[id] += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count(); g_pf_calls[id]++; } };
 static std::chrono::steady_clock::time_point g_amph_load_done; static volatile bool g_amph_load_finished = false;
 MK_HOOK(amph_load, uintptr_t, (uintptr_t gs, uintptr_t archive, uintptr_t params)) { mk_amph_bound_n = 0; g_amph_rebound = false; g_amph_load_flag = true; g_amph_load_finished = false; g_amph_pending_loaded = false; g_amph_pending.clear(); uintptr_t r = mkhook_orig_amph_load(gs, archive, params); g_amph_load_done = std::chrono::steady_clock::now(); g_amph_load_finished = true; return r; }
 
@@ -917,6 +924,7 @@ static bool cmd_refs_bound_tf(uintptr_t cmd) { uint64_t keys[256]; int nk = 0; f
 MK_ORIG(amph_submit, uintptr_t, (uintptr_t iface, uintptr_t cmd, int flag));
 MK_HOOK(amph_submit, uintptr_t, (uintptr_t iface, uintptr_t cmd, int flag)) {
     mk_amph_submit_seen++;
+    { PerfScope _ps(PF_SUBMIT);
     if (mk_amph_bound_n > 0 && amph::ptr_like(cmd)) {
         uint64_t vt = 0, f60 = 0; uint32_t token = 0;
         if (amph::rd(cmd, &vt, 8) && amph::rd(vt + 0x60, &f60, 8) && amph::ptr_like(f60)) {
@@ -929,6 +937,7 @@ MK_HOOK(amph_submit, uintptr_t, (uintptr_t iface, uintptr_t cmd, int flag)) {
             if (drop) { bool player_order = false; for (uint32_t t : {0x28a2u, 0x314cu, 0x34ddu, 0x35b9u, 0x3646u, 0x28afu, 0x303eu, 0x30a0u, 0x3886u}) if (t == token) player_order = true; if (tfref) amph_notify_text("This task force carries embarked divisions: land them before merging it, moving or refitting its ships."); else if (player_order) amph_notify_text("Embarked divisions cannot be given orders until they land."); }
             if (drop) { uint64_t dtor = 0; if (amph::rd(vt + 8, &dtor, 8) && amph::ptr_like(dtor)) { ((void (*)(uintptr_t))dtor)(cmd); return 0; } }
         }
+    }
     }
     return mkhook_orig_amph_submit(iface, cmd, flag);
 }
@@ -953,14 +962,14 @@ __attribute__((visibility("default"))) volatile int mk_amph_bucket_slot = 19;   
 static bool amph_unit_in_land_province(uintptr_t unit) { uint64_t pv = 0, b = 0; uint8_t f = 0; return amph::rd(unit + 0x1f0, &pv, 8) && amph::ptr_like(pv) && amph::rd(pv + 0xb8, &b, 8) && amph::ptr_like(b) && amph::rd(b + 0xca, &f, 1) && (f & 1); }
 MK_ORIG(amph_bucket, int, (uintptr_t unit));
 MK_HOOK(amph_bucket, int, (uintptr_t unit)) {
-    int slot = mk_amph_bucket_slot;
+    int slot = mk_amph_bucket_slot; PerfScope _ps(PF_BUCKET);
     if (slot >= 0 && mk_amph_bound_n > 0) for (int i = 0; i < mk_amph_bound_n && i < 256; i++) if (mk_amph_bound[i][1] == unit) return slot;
     return mkhook_orig_amph_bucket(unit);
 }
 
 // ---- Map counter of a task force: one chip per embarked division, inside the naval counter (probe v1). The gui side is the submod copy of interface/mapicons.gui
 // (children mk_amph_b1..6 / mk_amph_t1..6 of unit_counter_navy). Item layout (Confirmed in FUN_1019e2070): item+0x38 = array of task force keys, item+0x44 = count, item+0x180 = kind (1 navy).
-__attribute__((visibility("default"))) volatile int mk_amph_chip_log = 1;     // log what the refresh hook sees (rate limited)
+__attribute__((visibility("default"))) volatile int mk_amph_chip_log = 0;     // 1 = log what the chip and dimming code sees (diagnostics; off by default)
 __attribute__((visibility("default"))) volatile int mk_amph_chip_on = 1;      // fill and show the chips
 namespace amph {
 typedef uintptr_t (*find_fn_t)(uintptr_t, const char *, int, int);
@@ -1050,7 +1059,7 @@ static void chip_apply(uintptr_t item) {   // fill and show / clear the chips of
 static void dim_reapply(uintptr_t item);   // re-apply the embark-mode opacity right after the engine refreshed the counter (the refresh sets the colours back)
 MK_ORIG(amph_cnt_refresh, uintptr_t, (uintptr_t item, uint32_t a, uintptr_t b));
 MK_HOOK(amph_cnt_refresh, uintptr_t, (uintptr_t item, uint32_t a, uintptr_t b)) {
-    uintptr_t r = mkhook_orig_amph_cnt_refresh(item, a, b);
+    uintptr_t r = mkhook_orig_amph_cnt_refresh(item, a, b); PerfScope _ps(PF_REFRESH);
     dim_reapply(item);
     if (!amph::ptr_like(item)) return r;
     uintptr_t cont = chip_cont(item); if (!cont || !chips_real(cont)) return r;
@@ -1064,7 +1073,7 @@ static std::string dim_note(uintptr_t item);
 static void dim_reapply(uintptr_t item);   // re-apply the embark-mode opacity right after the engine refreshed the counter (the refresh sets the colours back)   // tooltip line for army counters while the embark mode is on ("" otherwise)
 MK_ORIG(amph_item_add, uintptr_t, (uintptr_t item, uintptr_t key));
 MK_HOOK(amph_item_add, uintptr_t, (uintptr_t item, uintptr_t key)) {
-    uintptr_t r = mkhook_orig_amph_item_add(item, key);
+    uintptr_t r = mkhook_orig_amph_item_add(item, key); PerfScope _ps(PF_ITEMADD);
     if (amph::ptr_like(item)) g_all_items.insert(item);
     if (amph::ptr_like(item) && !g_chip_items.count(item)) { uintptr_t cont = chip_cont(item); if (cont && chips_real(cont)) { g_chip_items.insert(item); chip_show_all(cont, 0); if (mk_amph_chip_log) mk_log("[amph] chips: item %llx registered by add (%zu)", (unsigned long long)item, g_chip_items.size()); } }
     return r;
@@ -1081,15 +1090,18 @@ static void chip_fill(uintptr_t cont, const std::vector<uintptr_t> &units) {
     chip_fill_parts(cont, units);
     chip_show_all(cont, units.empty() ? 0 : 1);
 }
-static void chip_poll_mis() {   // mission counter: task force key list at +0x30, count at +0x3c
+static std::map<uintptr_t, uint64_t> g_mis_sig;   // item -> signature of what was last drawn on its chip (count, strength step, organisation step)
+static void chip_poll_mis() {   // mission counter: task force key list at +0x30, count at +0x3c. Rate limited; a chip is only touched when its picture changes (the first version redrew every item every frame: 20-45% of the frame time)
+    static auto t0 = std::chrono::steady_clock::now(); auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - t0).count() < 0.25) return; t0 = now;
+    static auto tf = std::chrono::steady_clock::now(); bool force = std::chrono::duration<double>(now - tf).count() > 3.0; if (force) tf = now;   // every 3 s redraw anyway (the engine may have reset the widgets)
     uintptr_t mvt = 0x1035e0948ULL + mk_slide();
     for (auto it = g_mis_items.begin(); it != g_mis_items.end();) { uintptr_t item = *it; uint64_t v = 0, c = 0, arr = 0; int n = 0;
-        if (!amph::rd(item, &v, 8) || v != mvt || !amph::rd(item + 0x970, &c, 8) || !amph::ptr_like(c)) { it = g_mis_items.erase(it); continue; }
+        if (!amph::rd(item, &v, 8) || v != mvt || !amph::rd(item + 0x970, &c, 8) || !amph::ptr_like(c)) { g_mis_sig.erase(item); it = g_mis_items.erase(it); continue; }
         std::vector<uintptr_t> units; if (mk_amph_chip_on && amph::rd(item + 0x3c, &n, 4) && amph::rd(item + 0x30, &arr, 8)) chip_units_at(arr, n, units);
-        { static auto td = std::chrono::steady_clock::now(); static int dl = 40; auto nw = std::chrono::steady_clock::now(); if (mk_amph_chip_log && mk_amph_bound_n > 0 && dl > 0 && n > 0 && std::chrono::duration<double>(nw - td).count() > 1.5) { td = nw; dl--;
-            char l[500]; int m = snprintf(l, sizeof l, "mission item %llx n %d units %zu bound-fleet0 %llx keys:", (unsigned long long)item, n, units.size(), (unsigned long long)mk_amph_bound[0][2]);
-            for (int i = 0; i < n && i < 4; i++) { uint64_t key = 0; amph::rd(arr + 8 * (uint64_t)i, &key, 8); uintptr_t o = amph_resolve(key); int t = -1; uint64_t f = 0; if (amph::ptr_like(o)) { amph::rd(o + 8, &t, 4); amph::rd(o + 0x6f0, &f, 8); } m += snprintf(l + m, sizeof l - m, " [obj %llx type %d +6f0 %llx]", (unsigned long long)o, t, (unsigned long long)f); }
-            mk_log("[amph] chip diag: %s", l); } }
+        uint64_t sig = 0; if (!units.empty()) { double st, og; chip_avg_ratios(units, st, og); sig = 1 + (uint64_t)units.size() * 1000003ULL + (uint64_t)(st * 20.0 + 0.5) * 1009ULL + (uint64_t)(og * 20.0 + 0.5) * 13ULL; }
+        auto sg = g_mis_sig.find(item); uint64_t last = sg == g_mis_sig.end() ? ~0ULL : sg->second;
+        if (sig == last && (!force || units.empty())) { ++it; continue; }
+        g_mis_sig[item] = sig;
         static int lim = 20; if (!units.empty() && mk_amph_chip_log && lim-- > 0) mk_log("[amph] chips: mission item %llx shows %zu divisions", (unsigned long long)item, units.size());
         chip_fill((uintptr_t)c, units); ++it; }
 }
@@ -1457,7 +1469,7 @@ static void dim_poll() {
     if (g_mode_tf) { g_dim_active = true; int dimmed = 0, normal = 0; std::string exOk, exNo;
         for (auto it = g_all_items.begin(); it != g_all_items.end();) { uintptr_t item = *it; uint64_t v = 0; if (!amph::rd(item, &v, 8) || (v != ivt && v != mvt)) { g_dim_state.erase(item); it = g_all_items.erase(it); continue; }
             bool mission = (v == mvt); { int cn = 0; amph::rd(item + (mission ? 0x3c : 0x44), &cn, 4); if (cn < 1) { ++it; continue; } }   // pooled / empty items are not on the map
-            bool dim = !item_eligible(item, mission); int want = dim ? 2 : 1; dim_apply(item, mission, dim); if (!mission && mk_amph_chip_log) { int k = -1; amph::rd(item + 0x180, &k, 4); if (k == 0) { std::string nt = dim_note(item); if (dim && exNo.empty()) exNo = nt; if (!dim && exOk.empty()) exOk = nt; } } g_dim_state[item] = want; (dim ? dimmed : normal)++; ++it; }
+            bool dim = !item_eligible(item, mission); int want = dim ? 2 : 1; { static std::map<uintptr_t, std::chrono::steady_clock::time_point> last_at; auto &la = last_at[item]; auto nw2 = std::chrono::steady_clock::now(); bool changed = g_dim_state[item] != want; if (changed || std::chrono::duration<double>(nw2 - la).count() > (mission ? 1.5 : 4.0)) { dim_apply(item, mission, dim); la = nw2; } } if (!mission && mk_amph_chip_log) { int k = -1; amph::rd(item + 0x180, &k, 4); if (k == 0) { std::string nt = dim_note(item); if (dim && exNo.empty()) exNo = nt; if (!dim && exOk.empty()) exOk = nt; } } g_dim_state[item] = want; (dim ? dimmed : normal)++; ++it; }
         static int lg = 0; if (mk_amph_chip_log && (lg++ % 10) == 0) mk_log("[amph] dim: %d counters dimmed, %d normal, %zu known (alpha %d%%, mode %d, applied %d) | note on a dimmed army counter: %zu bytes, on an eligible one: %zu bytes", dimmed, normal, g_all_items.size(), (int)mk_amph_dim_alpha, (int)mk_amph_dim_mode, g_dim_applied, exNo.size(), exOk.size()); }
     else if (g_dim_active) { g_dim_active = false;   // mode ended: everything back to normal
         for (auto &kv : g_dim_state) { uintptr_t item = kv.first; uint64_t v = 0; if (amph::rd(item, &v, 8) && (v == ivt || v == mvt)) { if (kv.second == 2) { dim_item(item, v == mvt, false); dim_texts(item, v == mvt, false); } else dim_highlight(item, v == mvt, false); } } g_dim_state.clear(); g_hl_frames.clear(); if (mk_amph_chip_log) mk_log("[amph] dim: embark mode ended, counters restored"); }
@@ -1561,10 +1573,18 @@ __attribute__((visibility("default"))) void mk_amph_test_notify() { amph_notify_
 __attribute__((visibility("default"))) void mk_amph_test_snapshot() { amph_sidecar_write(); mk_log("[amph] snapshot written for hour %ld: %s", (long)mk::hours(), amph_sidecar_path().c_str()); }
 __attribute__((visibility("default"))) void mk_amph_rows_dump() { for (int i = 0; i < mk_amph_bound_n; i++) mk_log("[amph] row %d: unit %llx (key %llx) fleet %llx (key %llx) cap %.2f hold %.1f", i, (unsigned long long)mk_amph_bound[i][1], (unsigned long long)mk_amph_bound[i][6], (unsigned long long)mk_amph_bound[i][2], (unsigned long long)mk_amph_bound[i][4], (double)mk_amph_bound[i][5] / 100000.0, (double)(int64_t)mk_amph_bound[i][3] / 100000.0); mk_log("[amph] game id '%s', hour %ld", amph_game_id().c_str(), (long)mk::hours()); }
 __attribute__((visibility("default"))) void mk_amph_poll() {
-    if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_dim_state.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
+    if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_mis_sig.clear(); g_dim_state.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
     { static auto tr0 = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
       if (!g_amph_rebound && !g_amph_load_flag && g_amph_load_finished && std::chrono::duration<double>(nw - g_amph_load_done).count() > 1.5 && std::chrono::duration<double>(nw - tr0).count() > 0.5 && mk::hours() > 0) { tr0 = nw; amph_rebind_from_sidecar(); } }   // right after a load, from the poll: a paused game has no transfer ticks to do it
-    amph::remember_selection(); mode_tick(); chip_poll(); dim_poll(); amph_rows_poll(); amph_process_losses(); amph_toast_poll(); }
+    PerfScope _all(PF_POLL_ALL);
+    { PerfScope p(PF_POLL_OTHER); amph::remember_selection(); mode_tick(); }
+    { PerfScope p(PF_POLL_CHIP); chip_poll(); }
+    { PerfScope p(PF_POLL_DIM); dim_poll(); }
+    { PerfScope p(PF_POLL_ROWS); amph_rows_poll(); amph_process_losses(); amph_toast_poll(); }
+    static auto t_log = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
+    if (mk_amph_perf_log && std::chrono::duration<double>(nw - t_log).count() >= 10.0) { double secs = std::chrono::duration<double>(nw - t_log).count(); t_log = nw; std::string l;
+        for (int i = 0; i < PF_N; i++) { uint64_t ns = g_pf_ns[i].exchange(0), c = g_pf_calls[i].exchange(0); char b[100]; snprintf(b, sizeof b, " | %s: %llu calls, %.1f ms (%.2f%%)", PF_NAME[i], (unsigned long long)c, ns / 1e6, ns / 1e9 / secs * 100.0); l += b; }
+        mk_log("[amph] perf per %.0f s%s | counters known %zu, chip items %zu, table rows %d", secs, l.c_str(), g_all_items.size(), g_chip_items.size(), mk_amph_bound_n); } }
 // state of a task force for the UI: lift capacity, embarked weight, embarked divisions
 __attribute__((visibility("default"))) void mk_amph_tf_state(uintptr_t tf, double *cap, double *used, int *count) { *cap = amph::tf_capacity(tf); *used = amph::tf_used(tf); *count = amph::tf_bound_count(tf); }
 __attribute__((visibility("default"))) void mk_amph_do_land(int target, char *out, int n) {
