@@ -3,6 +3,8 @@ name: hoi4nf-probe-session
 description: Run the patched game for runtime evidence - log probes, screenshots and key presses through the in-process driver, reading modkit.log - and ask the user for the minimum manual steps. Use when a feature needs to be seen in the real game or a hook must be understood at run time.
 ---
 
+> Process rule: read `hoi4nf-research-before-test` first. Exhaust the code search, then run one batched test; do not test one guess at a time.
+
 # Probe session
 
 ## Setup

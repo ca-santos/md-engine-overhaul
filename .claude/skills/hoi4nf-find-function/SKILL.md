@@ -3,6 +3,8 @@ name: hoi4nf-find-function
 description: Locate and validate the game function or object field that implements a behaviour in the Hearts of Iron IV executable, so it can be hooked. Use before writing a hook, when a hook fires on the wrong path, or when a game update moved things.
 ---
 
+> Process rule: read `hoi4nf-research-before-test` first. Exhaust the code search, then run one batched test; do not test one guess at a time.
+
 # Find a game function
 
 Facts already known are in `docs/engine-facts.md`: check there first (offsets, GUI patterns, selection, combat, stockpile).

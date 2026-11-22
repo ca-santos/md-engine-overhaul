@@ -19,4 +19,5 @@ Each skill points to the documentation in `docs/` instead of repeating it. Keep 
 | `hoi4nf-ghidra-recipes` | reading the game executable: decompile, callers, strings, field stores |
 | `hoi4nf-raid-system` | changing raids, the salvo panel, reservations, the raid scripts |
 | `hoi4nf-ship-logistics` | resupply at sea, trips to port, reload, ship and fleet hooks |
+| `hoi4nf-research-before-test` | before ANY in-game run: exhaust the code search first, then one batched test that covers every plausible cause |
 | `hoi4nf-troubleshooting` | a crash, a freeze or a feature that does nothing: index of known errors and checklists |

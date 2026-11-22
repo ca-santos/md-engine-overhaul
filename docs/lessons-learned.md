@@ -29,3 +29,27 @@ The loop that finally worked: `./hoi4nf install` (or `build` when the hook list 
 - Reserve resources when a long action is created, not when it fires (combat drained the missiles during the preparation).
 - Reuse the game's own pipeline for movement of units (the repair trip) and change only the trigger and the termination condition; manual orders are overridden by missions.
 - The game refills wings anywhere unless its supply callers are told otherwise; answering a capacity question differently per caller is cleaner than undoing changes afterwards.
+
+## 7. Research first, test once (amphibious chips, 2026-11-22)
+About 40 game restarts were spent on the embarked-division chips. Rules that come out of it (also in `CLAUDE.md` and the skill `hoi4nf-research-before-test`):
+
+**Cost.** One run is 4 to 5 minutes: about 85 s to load the 150 MB save, 20 to 30 s for the interface to settle, the scripted steps, the measuring time. The owner reads every result and gets angry at narrow tests ("why not all tests at once?").
+
+**What actually found the causes (all by reading code or one broad measurement):**
+- Items of the map counters are pooled and only refreshed when something changes; port ship rows are a second class (`CNavalMissionUnitItem`) with another list layout and per-widget tooltip registration.
+- The tooltip object is a `std::string` the handlers append to; colour markup must come from localisation keys through `FUN_10281c840`.
+- The flickering organisation bar was an engine rule: `STRATEGIC_REDEPLOY_ORG_RATIO` (0.3 in MD) clamps org of units in a non-invasion naval transfer in `FUN_100080bd0`. Found by looking at the defines text ("Ratio of max org while strategic redeployment"), then at who reads that define's global.
+
+**What wasted time:** one hypothesis per run (sprite swap, bucket override, hop mirroring, 1x1 sprite, scans); sampling at the same point where the plugin repairs the value (cannot see what the UI sees); running without checking that the new hooks were built (`install` does not load new hooks, `build` does), or that the plugin loaded at all; two labs running at once; a game left stopped under a debugger; a memory scan (5.5 s) on a timer that froze the game.
+
+**Process, in order:**
+1. Write down the question and every plausible cause (at least five when unknown).
+2. Search the code for each one (class, constructor, vtable, writers and readers of the value, defines, tooltip, refresh). Record Confirmed / Inferred / Not found.
+3. Build one instrumented version that logs all candidates at once (object class of every item seen, change log of every candidate field, every hook entry, window captures at each step) with exported switches for alternatives.
+4. Run one script that covers every scenario (port, sea, stationary, sailing, paused, top speed).
+5. Read all of the output, decide, and only then change code. If something is still unknown, add it to the next broad run together with everything else that is open.
+6. Ask the owner for one final confirmation of what only a person can judge.
+
+**Machine rules:** never use the UI driver (front, scroll, click, shot) while the owner uses the computer: it takes the mouse. Use the injector, the log and `screencapture -l <window id>`. Window id: largest on-screen window of owner `hoi4` (`CGWindowListCopyWindowInfo`, `tools/amph_lab11.sh`). Kill a stuck game with `pkill -9 -f debugserver; kill -CONT <pid>; kill -9 <pid>`. Do not run two lab scripts at once.
+
+**Tools that now exist** (see `docs/amphibious-engine-notes.md` sections 13 to 15): the lab scripts `tools/amph_lab11.sh` .. `amph_lab21.sh`, flow commands `sel`, `embark`, `seltf`, `tf <province>`, `cam`, `chipdump`, `tiptest`, `orgtrace`, `lldb` Python watch script pattern, `refs.py`-style RIP-relative reference scan, vtable reader in Python.

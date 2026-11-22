@@ -23,3 +23,5 @@
 | `verification-log.md` | you want the evidence of what was tested |
 
 Skills for Claude Code are in `../.claude/skills/` (see its README).
+
+**Process rule (read before any in-game test):** `lessons-learned.md` section 7 and the skill `hoi4nf-research-before-test`: exhaust the code search first, then run one batched test; never use the UI driver while the owner works.

@@ -2,6 +2,8 @@
 name: hoi4nf-inject
 description: Test or inspect the running game without restarting it by compiling a C++ snippet and letting the game load it (./hoi4nf inject). Use before adding another probe hook and restarting.
 ---
+
+> Process rule: read `hoi4nf-research-before-test` first. Exhaust the code search, then run one batched test; do not test one guess at a time.
 # Inject into the running game
 
 1. The game must run a build from `./hoi4nf install` (the receiver lives in `plugins/missile-system/src/mk_raids.h`, `inject_tick`).

@@ -4,6 +4,8 @@ description: How to test the native plugins in the running game without botherin
 ---
 # Test in the game yourself
 
+**Before any run read `hoi4nf-research-before-test`:** search the code exhaustively first, then run ONE test that covers every plausible cause (a run costs 4 to 5 minutes). Never use the UI driver while the owner is using the computer (it takes the mouse); use the injector, the log and `screencapture -l <window id>` (`tools/amph_lab11.sh`).
+
 Owner preference: do not ask for repeated tests. Reproduce, verify in logs, report per item what was tested.
 
 ## Start the game (handles the intermittent load crash)
