@@ -109,7 +109,14 @@ static inline long refund(const std::vector<Take> &takes, bool quiet = false) {
 }
 struct LastVar { uintptr_t equip = 0, group = 0; }; static LastVar g_last;
 
-static inline uintptr_t group_of(uintptr_t variant) { uint64_t p = 0, g = 0; if (!mag::rd(variant + 0x3e0, &p, 8) || !mag::ptr_like(p) || !mag::rd(p + 0x4f8, &g, 8)) return 0; return (uintptr_t)g; }
+// Equipment variant -> group is read through two process reads, and the raid requirement hook asks it for every variant on every call (a sample of the main thread showed ~17% of it in those reads). The value is cached for 5 s
+// (a variant pointer changes only when a save is loaded, and a stale entry then lives at most 5 s; only non-zero results are cached).
+static inline uintptr_t group_of(uintptr_t variant) {
+    typedef std::chrono::steady_clock clk; static std::mutex mx; static std::unordered_map<uintptr_t, std::pair<uintptr_t, clk::time_point>> cache; clk::time_point now = clk::now();
+    { std::lock_guard<std::mutex> l(mx); auto it = cache.find(variant); if (it != cache.end() && now - it->second.second < std::chrono::seconds(5)) return it->second.first; }
+    uint64_t p = 0, g = 0; if (!mag::rd(variant + 0x3e0, &p, 8) || !mag::ptr_like(p) || !mag::rd(p + 0x4f8, &g, 8) || !g) return 0;
+    { std::lock_guard<std::mutex> l(mx); if (cache.size() > 512) cache.clear(); cache[variant] = {(uintptr_t)g, now}; } return (uintptr_t)g;
+}
 static inline uintptr_t region_of(uintptr_t fleet) { if (!fleet) return 0; typedef uintptr_t (*fn)(uintptr_t); return ((fn)(uintptr_t)(0x100ac2c30 + mk_slide()))(fleet); }
 
 // Main thread only (idle tick).

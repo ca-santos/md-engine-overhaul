@@ -6,3 +6,4 @@ gfx_draw_indexed	0x102b57550
 autosave_game	0x1007b36b0
 autosave_cloud_game	0x1007b2d60
 autosave_ironman_game	0x1007b2bd0
+render_frame	0x1007b5b70

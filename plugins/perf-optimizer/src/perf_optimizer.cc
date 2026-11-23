@@ -51,6 +51,9 @@ static std::atomic<uint64_t> g_supply_total_us{0};
 static std::atomic<uint64_t> g_supply_max_us{0};
 static std::atomic<uint64_t> g_supply_last_us{0};
 
+static std::atomic<int32_t> g_render_cap_ms{33};   // min ms between rendered frames at game speed 4/5 (0 = off)
+static std::atomic<uint64_t> g_render_skipped{0};
+static std::atomic<uint64_t> g_render_done{0};
 static std::atomic<uint64_t> g_draw_calls{0};
 static std::atomic<uint64_t> g_draw_primitives{0};
 
@@ -120,6 +123,7 @@ MK_ORIG(ai_hourly_update, void, (uintptr_t));
 MK_ORIG(country_ai_hourly, void, (uintptr_t));
 MK_ORIG(supply_update, uintptr_t, (uintptr_t, uint8_t));
 MK_ORIG(gfx_draw_indexed, uintptr_t, (uintptr_t, int, int, int));
+MK_ORIG(render_frame, void, (uintptr_t));
 MK_ORIG(autosave_game, void, (uintptr_t));
 MK_ORIG(autosave_cloud_game, void, (uintptr_t));
 MK_ORIG(autosave_ironman_game, void, (uintptr_t));
@@ -300,6 +304,25 @@ static void dispatch_async_save(const char* tag, void (*orig)(uintptr_t), uintpt
 }
 
 // 5a. Local Autosave (0x1007b36b0)
+// 6. Render frame cap at high game speed. CInGameIdler::vfn33 (0x1007b5b70) is the whole draw of one idle iteration (map, interface, buffer flush): about 37% of the main thread
+// in a sample at speed 5 (the simulation shares that thread). At speed 4/5 (gamestate +0x47c >= 3) it runs at most every g_render_cap_ms; the iterations in between only simulate and handle input.
+// Skipped frames leave the last image on screen (nothing is flushed). Set the cap to 0 to disable.
+MK_HOOK(render_frame, void, (uintptr_t self)) {
+    typedef std::chrono::steady_clock clk;
+    static clk::time_point last = clk::now() - std::chrono::seconds(1);
+    int32_t cap = perf::g_render_cap_ms.load(std::memory_order_relaxed);
+    if (cap > 0 && perf::is_perf_enabled()) {
+        uintptr_t gs = mk::game_state(); int32_t sp = 0;
+        if (gs && mk::safe_read(gs + 0x47c, &sp, 4) && sp >= 3) {
+            clk::time_point now = clk::now();
+            if (now - last < std::chrono::milliseconds(cap)) { perf::g_render_skipped.fetch_add(1, std::memory_order_relaxed); return; }
+            last = now;
+        }
+    }
+    perf::g_render_done.fetch_add(1, std::memory_order_relaxed);
+    mkhook_orig_render_frame(self);
+}
+
 MK_HOOK(autosave_game, void, (uintptr_t this_ptr)) {
     dispatch_async_save("local", mkhook_orig_autosave_game, this_ptr);
 }
@@ -353,6 +376,8 @@ MK_COMMAND(perf_stats, "mk_perf_stats", "Prints Clausewitz simulation, autosave,
     reply.say("    - Player executions:%llu", (unsigned long long)perf::g_cai_player_calls.load());
     reply.say("  Supply:    %llu calls | avg %.2f ms | max %.2f ms",
               (unsigned long long)sup_c, sup_avg, perf::g_supply_max_us.load() / 1000.0);
+    reply.say("  Render cap: %d ms at speed 4/5 | %llu frames drawn | %llu skipped",
+              perf::g_render_cap_ms.load(), (unsigned long long)perf::g_render_done.load(), (unsigned long long)perf::g_render_skipped.load());
     reply.say("  OpenGL:    %llu draw calls | %llu primitives",
               (unsigned long long)perf::g_draw_calls.load(),
               (unsigned long long)perf::g_draw_primitives.load());
@@ -392,4 +417,10 @@ MK_COMMAND(perf_toggle, "mk_perf_toggle", "Toggles native performance optimizati
     bool next = !current;
     perf::g_perf_enabled.store(next);
     reply.say("Native performance optimizations are now: %s", next ? "ENABLED" : "DISABLED");
+}
+
+MK_COMMAND(perf_render, "mk_perf_render", "mk_perf_render <ms>: min milliseconds between drawn frames at game speed 4/5 (default 33; 0 = draw every frame).", mk::TakesArgs) {
+    long val = 0;
+    if (!args.first_int(&val) || val < 0 || val > 1000) { reply.say("Usage: mk_perf_render <ms 0..1000>   (current: %d)", perf::g_render_cap_ms.load()); return; }
+    perf::g_render_cap_ms.store((int32_t)val); reply.say("Render cap at speed 4/5: %ld ms%s", val, val == 0 ? " (off)" : "");
 }
