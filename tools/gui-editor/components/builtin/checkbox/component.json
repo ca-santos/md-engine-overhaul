@@ -1,0 +1,122 @@
+{
+  "id": "checkbox",
+  "label": "Checkbox",
+  "category": "inputs",
+  "guiType": "checkBoxType",
+  "sizeMode": "none",
+  "defaults": {
+    "name": "checkbox",
+    "props": {
+      "quadTextureSprite": "GFX_checkbox",
+      "clicksound": "click"
+    }
+  },
+  "preview": {
+    "renderer": "button"
+  },
+  "props": [
+    {
+      "key": "quadTextureSprite",
+      "label": "Quad sprite",
+      "kind": "sprite",
+      "group": "sprite"
+    },
+    {
+      "key": "buttonText",
+      "label": "Text",
+      "kind": "text",
+      "group": "text"
+    },
+    {
+      "key": "buttonFont",
+      "label": "Font",
+      "kind": "font",
+      "group": "text"
+    },
+    {
+      "key": "clicksound",
+      "kind": "string",
+      "group": "behavior"
+    },
+    {
+      "key": "Orientation",
+      "kind": "enum",
+      "options": [
+        "UPPER_LEFT",
+        "UPPER_RIGHT",
+        "LOWER_LEFT",
+        "LOWER_RIGHT",
+        "CENTER",
+        "CENTER_UP",
+        "CENTER_DOWN"
+      ],
+      "group": "layout"
+    },
+    {
+      "key": "pdx_tooltip",
+      "kind": "string",
+      "group": "tooltip"
+    },
+    {
+      "key": "format",
+      "label": "Text alignment",
+      "kind": "enum",
+      "options": [
+        "left",
+        "center",
+        "right"
+      ],
+      "group": "text"
+    }
+  ],
+  "previewSize": {
+    "cols": 3,
+    "rows": 3
+  },
+  "presets": [
+    {
+      "label": "Checkbox small",
+      "category": "inputs",
+      "name": "checkbox_small",
+      "props": {
+        "quadTextureSprite": "GFX_checkbox_small",
+        "buttonText": "Option",
+        "buttonFont": "hoi_16mbs",
+        "clicksound": "click"
+      }
+    },
+    {
+      "label": "Checkbox green",
+      "category": "inputs",
+      "name": "checkbox_green",
+      "props": {
+        "quadTextureSprite": "GFX_checkbox_small_green",
+        "buttonText": "Option",
+        "buttonFont": "hoi_16mbs",
+        "clicksound": "click"
+      }
+    },
+    {
+      "label": "Checkbox red",
+      "category": "inputs",
+      "name": "checkbox_red",
+      "props": {
+        "quadTextureSprite": "GFX_checkbox_small_red",
+        "buttonText": "Option",
+        "buttonFont": "hoi_16mbs",
+        "clicksound": "click"
+      }
+    },
+    {
+      "label": "Checkbox button",
+      "category": "inputs",
+      "name": "checkbox_button",
+      "props": {
+        "quadTextureSprite": "GFX_checkbox_button",
+        "buttonText": "Option",
+        "buttonFont": "hoi_16mbs",
+        "clicksound": "click"
+      }
+    }
+  ]
+}

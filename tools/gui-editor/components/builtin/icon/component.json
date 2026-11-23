@@ -1,0 +1,112 @@
+{
+  "id": "icon",
+  "label": "Icon",
+  "category": "basic",
+  "guiType": "iconType",
+  "sizeMode": "none",
+  "defaults": {
+    "name": "icon",
+    "props": {
+      "spriteType": ""
+    }
+  },
+  "preview": {
+    "renderer": "icon"
+  },
+  "props": [
+    {
+      "key": "spriteType",
+      "label": "Sprite",
+      "kind": "sprite",
+      "group": "sprite"
+    },
+    {
+      "key": "quadTextureSprite",
+      "label": "Quad sprite",
+      "kind": "sprite",
+      "group": "sprite"
+    },
+    {
+      "key": "frame",
+      "kind": "number",
+      "group": "sprite"
+    },
+    {
+      "key": "scale",
+      "kind": "number",
+      "group": "sprite"
+    },
+    {
+      "key": "Orientation",
+      "kind": "enum",
+      "options": [
+        "UPPER_LEFT",
+        "UPPER_RIGHT",
+        "LOWER_LEFT",
+        "LOWER_RIGHT",
+        "CENTER",
+        "CENTER_UP",
+        "CENTER_DOWN",
+        "CENTER_LEFT",
+        "CENTER_RIGHT"
+      ],
+      "group": "layout"
+    },
+    {
+      "key": "centerPosition",
+      "kind": "bool",
+      "group": "layout"
+    },
+    {
+      "key": "rotation",
+      "kind": "number",
+      "group": "layout"
+    },
+    {
+      "key": "alwaystransparent",
+      "kind": "bool",
+      "group": "behavior"
+    },
+    {
+      "key": "tooltip",
+      "kind": "string",
+      "group": "tooltip"
+    },
+    {
+      "key": "pdx_tooltip",
+      "kind": "string",
+      "group": "tooltip"
+    }
+  ],
+  "previewSize": {
+    "cols": 4,
+    "rows": 4
+  },
+  "presets": [
+    {
+      "label": "Progress bar",
+      "hint": "icon showing a progress bar sprite (progressbartype in a .gfx)",
+      "props": {
+        "spriteType": "achievement_progress"
+      }
+    },
+    {
+      "label": "Bar frame",
+      "hint": "GFX_tiled_progress_bar",
+      "category": "basic",
+      "name": "bar_frame",
+      "props": {
+        "spriteType": "GFX_tiled_progress_bar"
+      }
+    },
+    {
+      "label": "Small close icon",
+      "category": "basic",
+      "name": "close_icon",
+      "props": {
+        "spriteType": "GFX_closebutton_16"
+      }
+    }
+  ],
+  "resizeBy": "scale"
+}

@@ -1,6 +1,6 @@
 #!/bin/bash
 # hoi4nf: build, install and run the hoi4-new-features native layer (core loader + plugins) on a COPY of the game.
-# Usage: ./hoi4nf <setup|check|list|build|install|run|status|test|new-plugin|clean> [args]
+# Usage: ./hoi4nf <setup|check|list|build|install|run|status|test|new-plugin|gui|clean> [args]
 set -uo pipefail
 NF="$(cd "$(dirname "$0")" && pwd)"
 GAME="$(cd "$NF/.." && pwd)"                                   # the game folder (this tool lives inside it)
@@ -139,6 +139,18 @@ cmd_new_plugin() {
   echo "created plugins/$id (edit plugin.json, src/, hooks.tsv); then ./hoi4nf check && ./hoi4nf build && ./hoi4nf install"
 }
 
+cmd_gui() {   # browser GUI layout editor (tools/gui-editor): ./hoi4nf gui [test|build|stop]
+  local D="$NF/tools/gui-editor"; command -v node >/dev/null || die "node not found (Node 24 or newer)"
+  [ -d "$D/node_modules" ] || (cd "$D" && npm install --no-audit --no-fund) || die "npm install failed"
+  case "${1:-}" in
+    test)  (cd "$D" && npm test);;
+    build) (cd "$D" && npm run build:web);;
+    stop)  local pid; pid="$(lsof -ti tcp:"${GUI_EDITOR_PORT:-5174}" -sTCP:LISTEN 2>/dev/null)"; [ -n "$pid" ] && kill $pid && echo "stopped $pid" || echo "not running";;
+    *)     [ -d "$D/web/dist" ] || (cd "$D" && npm run build:web) || die "web build failed"
+           echo "GUI editor on http://localhost:${GUI_EDITOR_PORT:-5174} (Ctrl-C to stop)"; (cd "$D" && exec node server/server.ts);;
+  esac
+}
+
 cmd_clean() { rm -rf "$B"; echo "build removed (the game and your saves were not touched)"; }
 
 case "${1:-}" in
@@ -152,6 +164,7 @@ case "${1:-}" in
   status) shift; cmd_status "$@";;
   test) shift; cmd_test "$@";;
   new-plugin) shift; cmd_new_plugin "$@";;
+  gui) shift; cmd_gui "$@";;
   clean) shift; cmd_clean "$@";;
   *) sed -n '2,3p' "$0"; exit 1;;
 esac

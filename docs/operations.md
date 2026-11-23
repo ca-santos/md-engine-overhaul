@@ -13,6 +13,7 @@
 | `inject <file.cc>` | loads a compiled snippet into the RUNNING game, no restart | tests and probes |
 | `status` | environment, plugins, last activation decisions | any time |
 | `new-plugin <id>` | scaffolds `plugins/<id>` from the templates | new feature |
+| `gui [test\|build\|stop]` | starts the browser GUI layout editor (`tools/gui-editor`, http://localhost:5174); `test` runs its tests | editing interface layouts, see `gui-editor.md` |
 | `clean` | removes `build/` | rarely |
 
 ## Files and variables

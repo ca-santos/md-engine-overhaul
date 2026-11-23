@@ -47,7 +47,7 @@ types = {
 		}
 
 		starting_point = {
-			types = { submarine }
+			types = { submarine air_base }
 		}
 
 		success_factors = {
@@ -118,7 +118,7 @@ types = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -142,13 +142,13 @@ types = {
 			success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 2 }
+					set_temp_variable = { mk_level_mult = 1.5 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -172,13 +172,13 @@ types = {
 			critical_success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 3 }
+					set_temp_variable = { mk_level_mult = 2 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -251,7 +251,7 @@ types = {
 		}
 
 		starting_point = {
-			types = { submarine }
+			types = { submarine air_base }
 		}
 
 		success_factors = {
@@ -322,7 +322,7 @@ types = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -346,13 +346,13 @@ types = {
 			success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 2 }
+					set_temp_variable = { mk_level_mult = 1.5 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -376,13 +376,13 @@ types = {
 			critical_success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 3 }
+					set_temp_variable = { mk_level_mult = 2 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -455,7 +455,7 @@ types = {
 		}
 
 		starting_point = {
-			types = { submarine }
+			types = { submarine air_base }
 		}
 
 		success_factors = {
@@ -526,7 +526,7 @@ types = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -550,13 +550,13 @@ types = {
 			success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 2 }
+					set_temp_variable = { mk_level_mult = 1.5 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -580,13 +580,13 @@ types = {
 			critical_success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 3 }
+					set_temp_variable = { mk_level_mult = 2 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -659,7 +659,7 @@ types = {
 		}
 
 		starting_point = {
-			types = { submarine }
+			types = { submarine air_base }
 		}
 
 		success_factors = {
@@ -730,7 +730,7 @@ types = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -754,13 +754,13 @@ types = {
 			success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 2 }
+					set_temp_variable = { mk_level_mult = 1.5 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -784,13 +784,13 @@ types = {
 			critical_success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 3 }
+					set_temp_variable = { mk_level_mult = 2 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -863,7 +863,7 @@ types = {
 		}
 
 		starting_point = {
-			types = { submarine }
+			types = { submarine air_base }
 		}
 
 		success_factors = {
@@ -934,7 +934,7 @@ types = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -958,13 +958,13 @@ types = {
 			success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 2 }
+					set_temp_variable = { mk_level_mult = 1.5 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -988,13 +988,13 @@ types = {
 			critical_success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 3 }
+					set_temp_variable = { mk_level_mult = 2 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -1067,7 +1067,7 @@ types = {
 		}
 
 		starting_point = {
-			types = { submarine }
+			types = { submarine air_base }
 		}
 
 		success_factors = {
@@ -1138,7 +1138,7 @@ types = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -1162,13 +1162,13 @@ types = {
 			success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 2 }
+					set_temp_variable = { mk_level_mult = 1.5 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -1192,13 +1192,13 @@ types = {
 			critical_success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 3 }
+					set_temp_variable = { mk_level_mult = 2 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -1271,7 +1271,7 @@ types = {
 		}
 
 		starting_point = {
-			types = { submarine }
+			types = { submarine air_base }
 		}
 
 		success_factors = {
@@ -1342,7 +1342,7 @@ types = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -1366,13 +1366,13 @@ types = {
 			success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 2 }
+					set_temp_variable = { mk_level_mult = 1.5 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -1396,13 +1396,13 @@ types = {
 			critical_success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 3 }
+					set_temp_variable = { mk_level_mult = 2 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -1475,7 +1475,7 @@ types = {
 		}
 
 		starting_point = {
-			types = { submarine }
+			types = { submarine air_base }
 		}
 
 		success_factors = {
@@ -1546,7 +1546,7 @@ types = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -1570,13 +1570,13 @@ types = {
 			success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 2 }
+					set_temp_variable = { mk_level_mult = 1.5 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -1600,13 +1600,13 @@ types = {
 			critical_success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 3 }
+					set_temp_variable = { mk_level_mult = 2 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -1679,7 +1679,7 @@ types = {
 		}
 
 		starting_point = {
-			types = { submarine }
+			types = { submarine air_base }
 		}
 
 		success_factors = {
@@ -1750,7 +1750,7 @@ types = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -1774,13 +1774,13 @@ types = {
 			success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 2 }
+					set_temp_variable = { mk_level_mult = 1.5 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -1804,13 +1804,13 @@ types = {
 			critical_success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 3 }
+					set_temp_variable = { mk_level_mult = 2 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -1883,7 +1883,7 @@ types = {
 		}
 
 		starting_point = {
-			types = { submarine }
+			types = { submarine air_base }
 		}
 
 		success_factors = {
@@ -1954,7 +1954,7 @@ types = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -1978,13 +1978,13 @@ types = {
 			success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 2 }
+					set_temp_variable = { mk_level_mult = 1.5 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -2008,13 +2008,13 @@ types = {
 			critical_success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 3 }
+					set_temp_variable = { mk_level_mult = 2 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -2087,7 +2087,7 @@ types = {
 		}
 
 		starting_point = {
-			types = { submarine }
+			types = { submarine air_base }
 		}
 
 		success_factors = {
@@ -2158,7 +2158,7 @@ types = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -2182,13 +2182,13 @@ types = {
 			success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 2 }
+					set_temp_variable = { mk_level_mult = 1.5 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -2212,13 +2212,13 @@ types = {
 			critical_success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 3 }
+					set_temp_variable = { mk_level_mult = 2 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -2291,7 +2291,7 @@ types = {
 		}
 
 		starting_point = {
-			types = { submarine }
+			types = { submarine air_base }
 		}
 
 		success_factors = {
@@ -2362,7 +2362,7 @@ types = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -2386,13 +2386,13 @@ types = {
 			success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 2 }
+					set_temp_variable = { mk_level_mult = 1.5 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -2416,13 +2416,13 @@ types = {
 			critical_success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 3 }
+					set_temp_variable = { mk_level_mult = 2 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -2495,7 +2495,7 @@ types = {
 		}
 
 		starting_point = {
-			types = { submarine }
+			types = { submarine air_base }
 		}
 
 		success_factors = {
@@ -2566,7 +2566,7 @@ types = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -2590,13 +2590,13 @@ types = {
 			success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 2 }
+					set_temp_variable = { mk_level_mult = 1.5 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -2620,13 +2620,13 @@ types = {
 			critical_success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 3 }
+					set_temp_variable = { mk_level_mult = 2 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -2699,7 +2699,7 @@ types = {
 		}
 
 		starting_point = {
-			types = { submarine }
+			types = { submarine air_base }
 		}
 
 		success_factors = {
@@ -2770,7 +2770,7 @@ types = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -2794,13 +2794,13 @@ types = {
 			success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 2 }
+					set_temp_variable = { mk_level_mult = 1.5 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -2824,13 +2824,13 @@ types = {
 			critical_success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 3 }
+					set_temp_variable = { mk_level_mult = 2 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -2903,7 +2903,7 @@ types = {
 		}
 
 		starting_point = {
-			types = { submarine }
+			types = { submarine air_base }
 		}
 
 		success_factors = {
@@ -2974,7 +2974,7 @@ types = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -2998,13 +2998,13 @@ types = {
 			success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 2 }
+					set_temp_variable = { mk_level_mult = 1.5 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -3028,13 +3028,13 @@ types = {
 			critical_success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 3 }
+					set_temp_variable = { mk_level_mult = 2 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -3107,7 +3107,7 @@ types = {
 		}
 
 		starting_point = {
-			types = { submarine }
+			types = { submarine air_base }
 		}
 
 		success_factors = {
@@ -3178,7 +3178,7 @@ types = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -3202,13 +3202,13 @@ types = {
 			success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 2 }
+					set_temp_variable = { mk_level_mult = 1.5 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -3232,13 +3232,13 @@ types = {
 			critical_success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 3 }
+					set_temp_variable = { mk_level_mult = 2 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -3311,7 +3311,7 @@ types = {
 		}
 
 		starting_point = {
-			types = { submarine }
+			types = { submarine air_base }
 		}
 
 		success_factors = {
@@ -3382,7 +3382,7 @@ types = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -3406,13 +3406,13 @@ types = {
 			success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 2 }
+					set_temp_variable = { mk_level_mult = 1.5 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]
@@ -3436,13 +3436,13 @@ types = {
 			critical_success = {
 				victim_effects = {
 					send_raid_event_to_victim = yes
-					set_temp_variable = { mk_level_mult = 3 }
+					set_temp_variable = { mk_level_mult = 2 }
 					mk_salvo_damage_calc = yes
 					var:target_state = {
 						meta_effect = {
 							text = {
 								if = {
-									limit = { [BLD] > 0 }
+									limit = { [BLD] > 0 check_variable = { mk_dmg > 0 } }
 									damage_building = {
 										type = [BLD]
 										damage = [DAM]

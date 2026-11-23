@@ -1,0 +1,46 @@
+{
+  "id": "scrollbar",
+  "label": "Scrollbar",
+  "category": "inputs",
+  "guiType": "scrollbarType",
+  "sizeMode": "required",
+  "defaults": {
+    "name": "scrollbar",
+    "cols": 3,
+    "rows": 16
+  },
+  "preview": {
+    "renderer": "box"
+  },
+  "props": [
+    {
+      "key": "horizontal",
+      "kind": "bool",
+      "group": "layout"
+    },
+    {
+      "key": "maxValue",
+      "kind": "number",
+      "group": "range"
+    },
+    {
+      "key": "minValue",
+      "kind": "number",
+      "group": "range"
+    },
+    {
+      "key": "stepSize",
+      "kind": "number",
+      "group": "range"
+    },
+    {
+      "key": "startValue",
+      "kind": "number",
+      "group": "range"
+    }
+  ],
+  "previewSize": {
+    "cols": 3,
+    "rows": 16
+  }
+}

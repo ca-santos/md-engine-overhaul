@@ -1,0 +1,48 @@
+{
+  "id": "listbox",
+  "label": "List box",
+  "category": "layout",
+  "guiType": "listBoxType",
+  "sizeMode": "required",
+  "defaults": {
+    "name": "listbox",
+    "cols": 16,
+    "rows": 16,
+    "props": {
+      "spacing": "0"
+    }
+  },
+  "preview": {
+    "renderer": "box"
+  },
+  "props": [
+    {
+      "key": "spacing",
+      "kind": "number",
+      "group": "layout"
+    },
+    {
+      "key": "horizontal",
+      "kind": "bool",
+      "group": "layout"
+    },
+    {
+      "key": "Orientation",
+      "kind": "enum",
+      "options": [
+        "UPPER_LEFT",
+        "UPPER_RIGHT",
+        "LOWER_LEFT",
+        "LOWER_RIGHT",
+        "CENTER",
+        "CENTER_UP",
+        "CENTER_DOWN"
+      ],
+      "group": "layout"
+    }
+  ],
+  "previewSize": {
+    "cols": 16,
+    "rows": 12
+  }
+}

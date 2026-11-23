@@ -9,6 +9,7 @@
 | `hoi4nf-submod-contract` | creating or updating the submod that goes with a plugin (data, gui names, activation name) |
 | `hoi4nf-port-platform` | extending to Linux or Windows, or making hooks survive a game update |
 | `hoi4nf-cross-platform` | executing or continuing the cross-platform plan (nf API, bindings, Windows backend, installers) |
+| `hoi4nf-gui-editor` | working on or using the browser GUI layout editor (grid, component packs, icons, sprite sheets, .gui export) |
 | `hoi4nf-inject` | you want to test or inspect the running game without restarting it |
 | `hoi4nf-binding-update` | a new game build appeared or a new platform needs a binding file |
 | `hoi4nf-release-check` | before sharing anything outside this machine |

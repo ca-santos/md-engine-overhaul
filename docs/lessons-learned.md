@@ -29,3 +29,6 @@ The loop that finally worked: `./hoi4nf install` (or `build` when the hook list 
 - Reserve resources when a long action is created, not when it fires (combat drained the missiles during the preparation).
 - Reuse the game's own pipeline for movement of units (the repair trip) and change only the trigger and the termination condition; manual orders are overridden by missions.
 - The game refills wings anywhere unless its supply callers are told otherwise; answering a capacity question differently per caller is cleaner than undoing changes afterwards.
+
+## Count the reads, not the cost of a read (2026-11-23)
+A scan that reads thousands of fields with `mach_vm_read_overwrite` (0.5 us each) took 48 ms per scan and ran three times per cycle. Reading arrays in one call, resolving the expensive objects only for the few that matter, sharing one scan between the callers and giving background slices a time budget cut the plugin from 10.6 % of the main thread to 0.6 %. Measure with `sample <pid> 5` first, then A/B the old and new header inside the running game with an injector snippet (`docs/missile-raids.md`, performance section).

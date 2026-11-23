@@ -1,0 +1,1 @@
+{ "id": "window", "label": "Window", "category": "hidden", "guiType": "windowType", "palette": false, "container": true, "sizeMode": "required", "props": [] }

@@ -1,0 +1,1 @@
+{ "id": "position", "label": "Position marker", "category": "hidden", "guiType": "positionType", "palette": false, "sizeMode": "optional", "props": [] }

@@ -1,0 +1,5812 @@
+{
+ "schema": 1,
+ "name": "raid_missile_panel",
+ "grid": {
+  "cell": 8
+ },
+ "source": "interface/military_raids/country_raids_view.gui",
+ "roots": [
+  {
+   "id": "m5446nck",
+   "type": "container",
+   "name": "raids_view_dummy",
+   "props": {},
+   "extra": [],
+   "children": []
+  },
+  {
+   "id": "kohb0j4n",
+   "type": "container",
+   "name": "raid_setup_view",
+   "props": {
+    "Orientation": "center_left"
+   },
+   "extra": [
+    {
+     "k": "show_position",
+     "v": {
+      "t": "b",
+      "e": [
+       {
+        "k": "x",
+        "v": {
+         "t": "s",
+         "v": "5",
+         "q": false
+        }
+       },
+       {
+        "k": "y",
+        "v": {
+         "t": "s",
+         "v": "-352",
+         "q": false
+        }
+       }
+      ]
+     }
+    },
+    {
+     "k": "show_animation_type",
+     "v": {
+      "t": "s",
+      "v": "decelerated",
+      "q": false
+     }
+    },
+    {
+     "k": "hide_animation_type",
+     "v": {
+      "t": "s",
+      "v": "accelerated",
+      "q": false
+     }
+    },
+    {
+     "k": "animation_time",
+     "v": {
+      "t": "s",
+      "v": "300",
+      "q": false
+     }
+    },
+    {
+     "k": "show_sound",
+     "v": {
+      "t": "s",
+      "v": "menu_open_window",
+      "q": false
+     }
+    },
+    {
+     "k": "background",
+     "v": {
+      "t": "b",
+      "e": [
+       {
+        "k": "name",
+        "v": {
+         "t": "s",
+         "v": "Background",
+         "q": true
+        }
+       },
+       {
+        "k": "spriteType",
+        "v": {
+         "t": "s",
+         "v": "GFX_tiled_bg",
+         "q": true
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "children": [
+    {
+     "id": "qv3ttqbu",
+     "type": "text",
+     "name": "setup_title",
+     "props": {
+      "text": "RAIDS_WINDOW_TITLE",
+      "font": "hoi_24header",
+      "format": "center",
+      "fixedsize": "yes",
+      "multiline": "yes",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 2,
+     "row": 2,
+     "cols": 38,
+     "rows": 8,
+     "sample": "Missile Strike:...",
+     "required": false
+    },
+    {
+     "id": "ad59qtnr",
+     "type": "button",
+     "name": "close_button",
+     "props": {
+      "quadTextureSprite": "GFX_closebutton_small",
+      "buttonFont": "Main_14_black",
+      "shortcut": "ESCAPE",
+      "clicksound": "click_close",
+      "Orientation": "UPPER_RIGHT"
+     },
+     "extra": [],
+     "children": [],
+     "col": -3,
+     "row": 0,
+     "required": false
+    },
+    {
+     "id": "5uq42kh6",
+     "type": "container",
+     "name": "raid_creation_steps",
+     "props": {},
+     "extra": [],
+     "children": [
+      {
+       "id": "embovije",
+       "type": "button",
+       "name": "unit",
+       "props": {
+        "quadTextureSprite": "GFX_sort_button_83x29",
+        "text": "raid_creation_unit",
+        "buttonFont": "hoi_16mbs"
+       },
+       "extra": [],
+       "children": [],
+       "col": 0,
+       "row": 0,
+       "required": false
+      },
+      {
+       "id": "03urtqnk",
+       "type": "button",
+       "name": "source",
+       "props": {
+        "quadTextureSprite": "GFX_sort_button_83x29",
+        "text": "raid_creation_source",
+        "buttonFont": "hoi_16mbs"
+       },
+       "extra": [],
+       "children": [],
+       "col": 12,
+       "row": 0,
+       "required": false
+      }
+     ],
+     "col": 11,
+     "row": 9,
+     "cols": 23,
+     "rows": 4,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "xn4j4h1w",
+     "type": "text",
+     "name": "selection_prompt_text",
+     "props": {
+      "text": "Select a unit:",
+      "font": "hoi_18mbs",
+      "format": "center",
+      "fixedsize": "yes",
+      "maxWidth": "200",
+      "maxHeight": "20"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 10,
+     "row": 14,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "y87i25tv",
+     "type": "container",
+     "name": "raid_selection_window",
+     "props": {},
+     "extra": [
+      {
+       "k": "verticalScrollbar",
+       "v": {
+        "t": "s",
+        "v": "right_vertical_slider",
+        "q": true
+       }
+      },
+      {
+       "k": "scroll_wheel_factor",
+       "v": {
+        "t": "s",
+        "v": "40",
+        "q": false
+       }
+      },
+      {
+       "k": "smooth_scrolling",
+       "v": {
+        "t": "s",
+        "v": "yes",
+        "q": false
+       }
+      }
+     ],
+     "children": [
+      {
+       "id": "ykbjct37",
+       "type": "smoothlistbox",
+       "name": "raid_selection_list",
+       "props": {},
+       "extra": [
+        {
+         "k": "scrollbartype",
+         "v": {
+          "t": "s",
+          "v": "standardlistbox_slider",
+          "q": true
+         }
+        }
+       ],
+       "children": [],
+       "col": 1,
+       "row": 1,
+       "cols": 35,
+       "rows": 68,
+       "required": false
+      }
+     ],
+     "col": 2,
+     "row": 17,
+     "cols": 37,
+     "rows": 69,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "jkjlym43",
+     "type": "button",
+     "name": "mk_rp_sbg",
+     "props": {
+      "quadTextureSprite": "GFX_tiled_window_thin_border",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 2,
+     "row": 59,
+     "cols": 38,
+     "rows": 26,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "2cucjr05",
+     "type": "button",
+     "name": "mk_rp_bg",
+     "props": {
+      "quadTextureSprite": "GFX_tiled_window_thin_border",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 2,
+     "row": 17,
+     "cols": 38,
+     "rows": 34,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "v1k005hc",
+     "type": "text",
+     "name": "mk_rp_hdr",
+     "props": {
+      "text": "",
+      "font": "hoi_24header",
+      "format": "center",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 2,
+     "row": 10,
+     "cols": 38,
+     "rows": 4,
+     "sample": "Salvo: 0 / 20",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "52qi3dhf",
+     "type": "button",
+     "name": "mk_rp_tot",
+     "props": {
+      "quadTextureSprite": "GFX_tiled_window_transparent",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 2,
+     "row": 10,
+     "cols": 38,
+     "rows": 4,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "vnq7tpt9",
+     "type": "button",
+     "name": "mk_rt0_card",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 3,
+     "row": 18,
+     "cols": 36,
+     "rows": 8,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "zep4ugne",
+     "type": "icon",
+     "name": "mk_rt0_ic",
+     "props": {
+      "spriteType": "GFX_guided_missile_equipment_3_medium",
+      "scale": "0.333"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 19,
+     "sample": "GFX_guided_missile_equipment_3_medium",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "vg3e4e97",
+     "type": "text",
+     "name": "mk_rt0_name",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "left",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 11,
+     "row": 19,
+     "cols": 21,
+     "rows": 3,
+     "sample": "BGM-109C Tomahawk",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "7zd2xycb",
+     "type": "button",
+     "name": "mk_rt0_m",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "-",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 22,
+     "cols": 4,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "vdq5kegz",
+     "type": "text",
+     "name": "mk_rt0_q",
+     "props": {
+      "text": "",
+      "font": "hoi_16mbs",
+      "format": "center",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 8,
+     "row": 22,
+     "cols": 4,
+     "rows": 3,
+     "sample": "0",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "6xq066zb",
+     "type": "button",
+     "name": "mk_rt0_p",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "+",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 12,
+     "row": 22,
+     "cols": 4,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "djw9o78n",
+     "type": "button",
+     "name": "mk_rt0_m10",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "-10",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 17,
+     "row": 22,
+     "cols": 5,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "y9mmnmu0",
+     "type": "button",
+     "name": "mk_rt0_max",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "Max",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 28,
+     "row": 22,
+     "cols": 5,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "2qecbsqq",
+     "type": "button",
+     "name": "mk_rt0_clr",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "Clr",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 33,
+     "row": 22,
+     "cols": 5,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "9t4vv8nh",
+     "type": "button",
+     "name": "mk_rt1_card",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 3,
+     "row": 26,
+     "cols": 36,
+     "rows": 8,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "oo6wqqv7",
+     "type": "icon",
+     "name": "mk_rt1_ic",
+     "props": {
+      "spriteType": "GFX_guided_missile_equipment_3_medium",
+      "scale": "0.333"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 27,
+     "sample": "GFX_guided_missile_equipment_4_medium",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "v8rnyj0f",
+     "type": "text",
+     "name": "mk_rt1_name",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "left",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 11,
+     "row": 27,
+     "cols": 21,
+     "rows": 3,
+     "sample": "BGM-109D Tomahawk",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "fhds5d7f",
+     "type": "button",
+     "name": "mk_rt1_m",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "-",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 30,
+     "cols": 4,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "9k79z5x6",
+     "type": "text",
+     "name": "mk_rt1_q",
+     "props": {
+      "text": "",
+      "font": "hoi_16mbs",
+      "format": "center",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 8,
+     "row": 30,
+     "cols": 4,
+     "rows": 3,
+     "sample": "0",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "v3pkwe8p",
+     "type": "button",
+     "name": "mk_rt1_p",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "+",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 12,
+     "row": 30,
+     "cols": 4,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "4d1ki683",
+     "type": "button",
+     "name": "mk_rt1_m10",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "-10",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 17,
+     "row": 30,
+     "cols": 5,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "2ajvtay9",
+     "type": "button",
+     "name": "mk_rt1_max",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "Max",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 28,
+     "row": 30,
+     "cols": 5,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "ovnapzfu",
+     "type": "button",
+     "name": "mk_rt1_clr",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "Clr",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 33,
+     "row": 30,
+     "cols": 5,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "9fpy1t4m",
+     "type": "button",
+     "name": "mk_rt2_card",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 3,
+     "row": 34,
+     "cols": 36,
+     "rows": 8,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "8bmhr42b",
+     "type": "icon",
+     "name": "mk_rt2_ic",
+     "props": {
+      "spriteType": "GFX_guided_missile_equipment_3_medium",
+      "scale": "0.333"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 35,
+     "sample": "GFX_guided_missile_equipment_3_medium",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "kn2ekxw9",
+     "type": "text",
+     "name": "mk_rt2_name",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "left",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 11,
+     "row": 35,
+     "cols": 21,
+     "rows": 3,
+     "sample": "BGM-109C Tomahawk",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "9du7mwka",
+     "type": "button",
+     "name": "mk_rt2_m",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "-",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 38,
+     "cols": 4,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "k1qi78n9",
+     "type": "text",
+     "name": "mk_rt2_q",
+     "props": {
+      "text": "",
+      "font": "hoi_16mbs",
+      "format": "center",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 8,
+     "row": 38,
+     "cols": 4,
+     "rows": 3,
+     "sample": "0",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "dw7o1xco",
+     "type": "button",
+     "name": "mk_rt2_p",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "+",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 12,
+     "row": 38,
+     "cols": 4,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "hfda5kcj",
+     "type": "button",
+     "name": "mk_rt2_m10",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "-10",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 17,
+     "row": 38,
+     "cols": 5,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "hn4q5fgc",
+     "type": "button",
+     "name": "mk_rt2_max",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "Max",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 28,
+     "row": 38,
+     "cols": 5,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "gn7tmy4k",
+     "type": "button",
+     "name": "mk_rt2_clr",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "Clr",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 33,
+     "row": 38,
+     "cols": 5,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "627wfbs6",
+     "type": "button",
+     "name": "mk_rt3_card",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 3,
+     "row": 42,
+     "cols": 36,
+     "rows": 8,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "f5r4qztw",
+     "type": "icon",
+     "name": "mk_rt3_ic",
+     "props": {
+      "spriteType": "GFX_guided_missile_equipment_3_medium",
+      "scale": "0.333"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 43,
+     "sample": "GFX_hypersonic_missile_equipment_1_medium",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "0bx5yv5l",
+     "type": "text",
+     "name": "mk_rt3_name",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "left",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 11,
+     "row": 43,
+     "cols": 21,
+     "rows": 3,
+     "sample": "Long-Range Hypersoni...",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "k1kq6frf",
+     "type": "button",
+     "name": "mk_rt3_m",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "-",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 46,
+     "cols": 4,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "rcm08wtc",
+     "type": "text",
+     "name": "mk_rt3_q",
+     "props": {
+      "text": "",
+      "font": "hoi_16mbs",
+      "format": "center",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 8,
+     "row": 46,
+     "cols": 4,
+     "rows": 3,
+     "sample": "0",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "juudnh0n",
+     "type": "button",
+     "name": "mk_rt3_p",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "+",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 12,
+     "row": 46,
+     "cols": 4,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "mg5f27n5",
+     "type": "button",
+     "name": "mk_rt3_m10",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "-10",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 17,
+     "row": 46,
+     "cols": 5,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "ck2jqe2b",
+     "type": "button",
+     "name": "mk_rt3_max",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "Max",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 28,
+     "row": 46,
+     "cols": 5,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "goylijdt",
+     "type": "button",
+     "name": "mk_rt3_clr",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "Clr",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 33,
+     "row": 46,
+     "cols": 5,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "fyyna477",
+     "type": "text",
+     "name": "mk_rp_shiplbl",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "left",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 3,
+     "row": 56,
+     "cols": 13,
+     "rows": 3,
+     "sample": "Launchers",
+     "required": false,
+     "comment": "aqui \u00e9 s\u00f3 o nome agora, sem paginas",
+     "offGrid": false
+    },
+    {
+     "id": "mmwh7zm2",
+     "type": "button",
+     "name": "mk_rp_up",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "^",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 30,
+     "row": 85,
+     "cols": 4,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "zn44goux",
+     "type": "button",
+     "name": "mk_rp_dn",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "v",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 35,
+     "row": 85,
+     "cols": 4,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "f9ug32q0",
+     "type": "button",
+     "name": "mk_rp_auto",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "Auto",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 3,
+     "row": 90,
+     "cols": 17,
+     "rows": 4,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "q2xjhdi5",
+     "type": "button",
+     "name": "mk_rp_ok",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "Confirm",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 22,
+     "row": 90,
+     "cols": 17,
+     "rows": 4,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "mbbbkii2",
+     "type": "button",
+     "name": "mk_rp_mup",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "^",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 30,
+     "row": 51,
+     "cols": 4,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "r0ottq8r",
+     "type": "button",
+     "name": "mk_rp_mdn",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "v",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 35,
+     "row": 51,
+     "cols": 4,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "7cbb87rv",
+     "type": "text",
+     "name": "mk_rt0_stock",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "right",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 33,
+     "row": 19,
+     "cols": 5,
+     "rows": 3,
+     "sample": "[354]",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "rwk3kptz",
+     "type": "button",
+     "name": "mk_rt0_hov",
+     "props": {
+      "quadTextureSprite": "GFX_tiled_window_transparent",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 11,
+     "row": 19,
+     "cols": 27,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "sa9zvjo4",
+     "type": "text",
+     "name": "mk_rt1_stock",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "right",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 33,
+     "row": 27,
+     "cols": 5,
+     "rows": 3,
+     "sample": "[296]",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "58wka7u3",
+     "type": "button",
+     "name": "mk_rt1_hov",
+     "props": {
+      "quadTextureSprite": "GFX_tiled_window_transparent",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 11,
+     "row": 27,
+     "cols": 27,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "5lyrq8op",
+     "type": "text",
+     "name": "mk_rp_mlbl",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "left",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 3,
+     "row": 14,
+     "cols": 12,
+     "rows": 3,
+     "sample": "Missiles",
+     "required": false,
+     "comment": "aqui \u00e9 s\u00f3 o nome agora, sem paginas",
+     "offGrid": false
+    },
+    {
+     "id": "069aly5z",
+     "type": "button",
+     "name": "mk_rt0_p10",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "+10",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 22,
+     "row": 22,
+     "cols": 5,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "9yzfnrjb",
+     "type": "button",
+     "name": "mk_rt1_p10",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "+10",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 22,
+     "row": 30,
+     "cols": 5,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "knpp1j41",
+     "type": "text",
+     "name": "mk_rt2_stock",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "right",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 33,
+     "row": 35,
+     "cols": 5,
+     "rows": 3,
+     "sample": "[177]",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "wr2jbn5s",
+     "type": "button",
+     "name": "mk_rt2_hov",
+     "props": {
+      "quadTextureSprite": "GFX_tiled_window_transparent",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 11,
+     "row": 35,
+     "cols": 27,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "z9sdxboh",
+     "type": "button",
+     "name": "mk_rt2_p10",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "+10",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 22,
+     "row": 38,
+     "cols": 5,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "s6t2g2qr",
+     "type": "text",
+     "name": "mk_rt3_stock",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "right",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 33,
+     "row": 43,
+     "cols": 5,
+     "rows": 3,
+     "sample": "[60]",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "jjamdved",
+     "type": "button",
+     "name": "mk_rt3_hov",
+     "props": {
+      "quadTextureSprite": "GFX_tiled_window_transparent",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 11,
+     "row": 43,
+     "cols": 27,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "4toz3af7",
+     "type": "button",
+     "name": "mk_rt3_p10",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "text": "+10",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 22,
+     "row": 46,
+     "cols": 5,
+     "rows": 3,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "ck8sfn4a",
+     "type": "text",
+     "name": "mk_rp_shiplbl_2",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "right",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 21,
+     "row": 85,
+     "cols": 8,
+     "rows": 3,
+     "sample": "1-3 of 11",
+     "required": false,
+     "offGrid": false,
+     "comment": "mostra as paginas aqui"
+    },
+    {
+     "id": "2ndx1e4q",
+     "type": "text",
+     "name": "mk_rp_mlbl_2",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "right",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 22,
+     "row": 51,
+     "cols": 7,
+     "rows": 3,
+     "sample": "1-4 of 8",
+     "required": false,
+     "offGrid": false,
+     "comment": "mostra as paginas aqui"
+    },
+    {
+     "id": "20p4t6vq",
+     "type": "button",
+     "name": "mk_rs0",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 3,
+     "row": 60,
+     "cols": 36,
+     "rows": 8,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "ef5627ll",
+     "type": "button",
+     "name": "mk_rs0_on",
+     "props": {
+      "quadTextureSprite": "GFX_mk_active_tile",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 3,
+     "row": 60,
+     "cols": 36,
+     "rows": 8,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "39gp3e33",
+     "type": "button",
+     "name": "mk_rs0_ic_carrier",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "25",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 61,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "k4tusxv4",
+     "type": "button",
+     "name": "mk_rs0_ic_battleship",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "18",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 61,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "56uinexo",
+     "type": "button",
+     "name": "mk_rs0_ic_cruiser",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "15",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 61,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "1rwfbcoj",
+     "type": "button",
+     "name": "mk_rs0_ic_destroyer",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "14",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 61,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "bipbtf7q",
+     "type": "button",
+     "name": "mk_rs0_ic_frigate",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "12",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 61,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "2hyqn6cp",
+     "type": "button",
+     "name": "mk_rs0_ic_corvette",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "10",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 61,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "a4qai300",
+     "type": "button",
+     "name": "mk_rs0_ic_submarine",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "27",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 61,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "oeho0hp1",
+     "type": "button",
+     "name": "mk_rs0_ic_support",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "19",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 61,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "cy40af9b",
+     "type": "button",
+     "name": "mk_rs0_ic_land",
+     "props": {
+      "spriteType": "GFX_ICBMsilo_icon_small",
+      "frame": "1",
+      "scale": "0.75",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 61,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "tnol63hx",
+     "type": "text",
+     "name": "mk_rs0_txt",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "left",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 8,
+     "row": 61,
+     "cols": 24,
+     "rows": 3,
+     "sample": "USS Porter (DDG-78)",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "44pd15tk",
+     "type": "button",
+     "name": "mk_rs0_hov",
+     "props": {
+      "quadTextureSprite": "GFX_tiled_window_transparent",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 8,
+     "row": 61,
+     "cols": 30,
+     "rows": 6,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "l62rxq2u",
+     "type": "text",
+     "name": "mk_rs0_cnt",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "right",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 33,
+     "row": 61,
+     "cols": 5,
+     "rows": 3,
+     "sample": "[60]",
+     "required": false,
+     "offGrid": false,
+     "comment": "quantidade de misseis embarcados no lancador (nome do navio sem a quantidade)"
+    },
+    {
+     "id": "f86cjr4f",
+     "type": "icon",
+     "name": "mk_rs0_locic",
+     "col": 4,
+     "row": 64,
+     "props": {
+      "spriteType": "fa:solid/location-dot",
+      "scale": "0.375"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false
+    },
+    {
+     "id": "6he2sezb",
+     "type": "text",
+     "name": "mk_rs0_loc",
+     "col": 8,
+     "row": 64,
+     "cols": 20,
+     "rows": 3,
+     "props": {
+      "font": "hoi_18mbs",
+      "text": "",
+      "format": "left",
+      "fixedsize": "yes",
+      "vertical_alignment": "center"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "sample": "Gulf of Mexico",
+     "comment": "localizacao atual do lancador"
+    },
+    {
+     "id": "gtxvcof9",
+     "type": "text",
+     "name": "mk_rs0_dist",
+     "col": 29,
+     "row": 64,
+     "cols": 9,
+     "rows": 3,
+     "props": {
+      "font": "hoi_18mbs",
+      "text": "",
+      "format": "right",
+      "fixedsize": "yes",
+      "vertical_alignment": "center"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "sample": "99999 Km",
+     "required": false,
+     "comment": "distancia ate o alvo em km"
+    },
+    {
+     "id": "4dx2mmjs",
+     "type": "button",
+     "name": "mk_rs1",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 3,
+     "row": 68,
+     "cols": 36,
+     "rows": 8,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "3tufrwa6",
+     "type": "button",
+     "name": "mk_rs1_on",
+     "props": {
+      "quadTextureSprite": "GFX_mk_active_tile",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 3,
+     "row": 68,
+     "cols": 36,
+     "rows": 8,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "2sc84fv6",
+     "type": "button",
+     "name": "mk_rs1_ic_carrier",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "25",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 69,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "yh631ym8",
+     "type": "button",
+     "name": "mk_rs1_ic_battleship",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "18",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 69,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "zk4y6iyk",
+     "type": "button",
+     "name": "mk_rs1_ic_cruiser",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "15",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 69,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "yshta6nn",
+     "type": "button",
+     "name": "mk_rs1_ic_destroyer",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "14",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 69,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "kh2z13q4",
+     "type": "button",
+     "name": "mk_rs1_ic_frigate",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "12",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 69,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "bblcdx7x",
+     "type": "button",
+     "name": "mk_rs1_ic_corvette",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "10",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 69,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "puu3ta6n",
+     "type": "button",
+     "name": "mk_rs1_ic_submarine",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "27",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 69,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "ywj7rmnw",
+     "type": "button",
+     "name": "mk_rs1_ic_support",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "19",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 69,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "wyepa74b",
+     "type": "button",
+     "name": "mk_rs1_ic_land",
+     "props": {
+      "spriteType": "GFX_ICBMsilo_icon_small",
+      "frame": "1",
+      "scale": "0.75",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 69,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "5gf4uozo",
+     "type": "text",
+     "name": "mk_rs1_txt",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "left",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 8,
+     "row": 69,
+     "cols": 24,
+     "rows": 3,
+     "sample": "USS Nitze (DDG-94)",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "xzd3eglb",
+     "type": "button",
+     "name": "mk_rs1_hov",
+     "props": {
+      "quadTextureSprite": "GFX_tiled_window_transparent",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 8,
+     "row": 69,
+     "cols": 30,
+     "rows": 6,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "bjdotu64",
+     "type": "text",
+     "name": "mk_rs1_cnt",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "right",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 33,
+     "row": 69,
+     "cols": 5,
+     "rows": 3,
+     "sample": "[60]",
+     "required": false,
+     "offGrid": false,
+     "comment": "quantidade de misseis embarcados no lancador (nome do navio sem a quantidade)"
+    },
+    {
+     "id": "7ek2jahz",
+     "type": "icon",
+     "name": "mk_rs1_locic",
+     "col": 4,
+     "row": 72,
+     "props": {
+      "spriteType": "fa:solid/location-dot",
+      "scale": "0.375"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false
+    },
+    {
+     "id": "f0cec281",
+     "type": "text",
+     "name": "mk_rs1_loc",
+     "col": 8,
+     "row": 72,
+     "cols": 20,
+     "rows": 3,
+     "props": {
+      "font": "hoi_18mbs",
+      "text": "",
+      "format": "left",
+      "fixedsize": "yes",
+      "vertical_alignment": "center"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "sample": "Gulf of Mexico",
+     "comment": "localizacao atual do lancador"
+    },
+    {
+     "id": "tk5a9q0f",
+     "type": "text",
+     "name": "mk_rs1_dist",
+     "col": 29,
+     "row": 72,
+     "cols": 9,
+     "rows": 3,
+     "props": {
+      "font": "hoi_18mbs",
+      "text": "",
+      "format": "right",
+      "fixedsize": "yes",
+      "vertical_alignment": "center"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "sample": "99999 Km",
+     "required": false,
+     "comment": "distancia ate o alvo em km"
+    },
+    {
+     "id": "k7vj60sf",
+     "type": "button",
+     "name": "mk_rs2",
+     "props": {
+      "quadTextureSprite": "GFX_mini_tooltip",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 3,
+     "row": 76,
+     "cols": 36,
+     "rows": 8,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "rv8rratr",
+     "type": "button",
+     "name": "mk_rs2_on",
+     "props": {
+      "quadTextureSprite": "GFX_mk_active_tile",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 3,
+     "row": 76,
+     "cols": 36,
+     "rows": 8,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "5sho8w7j",
+     "type": "button",
+     "name": "mk_rs2_ic_carrier",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "25",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 77,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "vrl3aa1z",
+     "type": "button",
+     "name": "mk_rs2_ic_battleship",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "18",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 77,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "4dfaogrt",
+     "type": "button",
+     "name": "mk_rs2_ic_cruiser",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "15",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 77,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "mahqtw98",
+     "type": "button",
+     "name": "mk_rs2_ic_destroyer",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "14",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 77,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "ouk0aa95",
+     "type": "button",
+     "name": "mk_rs2_ic_frigate",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "12",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 77,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "c8nf6nzz",
+     "type": "button",
+     "name": "mk_rs2_ic_corvette",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "10",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 77,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "9vgwptw2",
+     "type": "button",
+     "name": "mk_rs2_ic_submarine",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "27",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 77,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "ococ13kg",
+     "type": "button",
+     "name": "mk_rs2_ic_support",
+     "props": {
+      "spriteType": "GFX_naval_equipment_role_icons",
+      "frame": "19",
+      "scale": "0.632",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 77,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "yu5f9zhf",
+     "type": "button",
+     "name": "mk_rs2_ic_land",
+     "props": {
+      "spriteType": "GFX_ICBMsilo_icon_small",
+      "frame": "1",
+      "scale": "0.75",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 4,
+     "row": 77,
+     "hidden": true,
+     "required": false
+    },
+    {
+     "id": "qje189sk",
+     "type": "text",
+     "name": "mk_rs2_txt",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "left",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 8,
+     "row": 77,
+     "cols": 24,
+     "rows": 3,
+     "sample": "Florida (land)",
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "7d3hzgcu",
+     "type": "button",
+     "name": "mk_rs2_hov",
+     "props": {
+      "quadTextureSprite": "GFX_tiled_window_transparent",
+      "font": "hoi_16mbs",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 8,
+     "row": 77,
+     "cols": 30,
+     "rows": 6,
+     "required": false,
+     "offGrid": false
+    },
+    {
+     "id": "29bx4ozh",
+     "type": "text",
+     "name": "mk_rs2_cnt",
+     "props": {
+      "text": "",
+      "font": "hoi_18mbs",
+      "format": "right",
+      "fixedsize": "yes",
+      "multiline": "no",
+      "vertical_alignment": "center"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "col": 33,
+     "row": 77,
+     "cols": 5,
+     "rows": 3,
+     "sample": "[60]",
+     "required": false,
+     "offGrid": false,
+     "comment": "quantidade de misseis embarcados no lancador (nome do navio sem a quantidade)"
+    },
+    {
+     "id": "mgmdwiuz",
+     "type": "icon",
+     "name": "mk_rs2_locic",
+     "col": 4,
+     "row": 80,
+     "props": {
+      "spriteType": "fa:solid/location-dot",
+      "scale": "0.375"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false
+    },
+    {
+     "id": "ygfk948i",
+     "type": "text",
+     "name": "mk_rs2_loc",
+     "col": 8,
+     "row": 80,
+     "cols": 20,
+     "rows": 3,
+     "props": {
+      "font": "hoi_18mbs",
+      "text": "",
+      "format": "left",
+      "fixedsize": "yes",
+      "vertical_alignment": "center"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "sample": "Florida",
+     "comment": "localizacao atual do lancador"
+    },
+    {
+     "id": "4i3wn2jg",
+     "type": "text",
+     "name": "mk_rs2_dist",
+     "col": 29,
+     "row": 80,
+     "cols": 9,
+     "rows": 3,
+     "props": {
+      "font": "hoi_18mbs",
+      "text": "",
+      "format": "right",
+      "fixedsize": "yes",
+      "vertical_alignment": "center"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "sample": "99999 Km",
+     "required": false,
+     "comment": "distancia ate o alvo em km"
+    },
+    {
+     "id": "3ss3la3v",
+     "type": "button",
+     "name": "mk_rp_sflt",
+     "col": 36,
+     "row": 56,
+     "props": {
+      "spriteType": "fa:solid/ship",
+      "scale": "0.375",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "comment": "Filtro de tipo de lancador: cada clique troca entre Todos e os tipos presentes (navio, submarino... ou terra)"
+    },
+    {
+     "id": "lsz87x8i",
+     "type": "button",
+     "name": "mk_rp_ssort",
+     "col": 32,
+     "row": 56,
+     "props": {
+      "spriteType": "fa:solid/arrow-down-9-1",
+      "scale": "0.375",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "comment": "Ordem dos lancadores: do mais perto ao mais longe / do mais longe ao mais perto"
+    },
+    {
+     "id": "smz8muis",
+     "type": "button",
+     "name": "mk_rp_mflt",
+     "col": 36,
+     "row": 14,
+     "props": {
+      "spriteType": "fa:solid/gun",
+      "scale": "0.375",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "comment": "Filtro de tipo de missil: cada clique troca entre Todos e os tipos presentes"
+    },
+    {
+     "id": "7fpiwjir",
+     "type": "button",
+     "name": "mk_rp_msort",
+     "col": 32,
+     "row": 14,
+     "props": {
+      "spriteType": "fa:solid/arrow-down-9-1",
+      "scale": "0.375",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "comment": "Ordem dos misseis: maior para menor quantidade e vice-versa",
+     "required": false
+    },
+    {
+     "id": "7kw1cx2y",
+     "type": "button",
+     "name": "mk_rp_ssort_alt",
+     "col": 32,
+     "row": 56,
+     "props": {
+      "spriteType": "fa:solid/arrow-down-1-9",
+      "scale": "0.375",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "comment": "sprite alternativo (setas invertidas); o plugin troca em tempo de execucao",
+     "hidden": true
+    },
+    {
+     "id": "f9q6b97k",
+     "type": "button",
+     "name": "mk_rp_msort_alt",
+     "col": 32,
+     "row": 14,
+     "props": {
+      "spriteType": "fa:solid/arrow-down-1-9",
+      "scale": "0.375",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "comment": "sprite alternativo (setas invertidas); o plugin troca em tempo de execucao",
+     "required": false,
+     "hidden": true
+    }
+   ],
+   "col": 0,
+   "row": -52,
+   "cols": 42,
+   "rows": 97,
+   "required": false,
+   "offGrid": false
+  },
+  {
+   "id": "yg31hlnh",
+   "type": "container",
+   "name": "raid_type_entry",
+   "props": {
+    "clipping": "no"
+   },
+   "extra": [
+    {
+     "k": "background",
+     "v": {
+      "t": "b",
+      "e": [
+       {
+        "k": "name",
+        "v": {
+         "t": "s",
+         "v": "background",
+         "q": true
+        }
+       },
+       {
+        "k": "spriteType",
+        "v": {
+         "t": "s",
+         "v": "GFX_raid_type_background_round",
+         "q": true
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "children": [
+    {
+     "id": "72qb8pzv",
+     "type": "button",
+     "name": "type_button",
+     "props": {
+      "quadTextureSprite": "GFX_raid_type_icon_unknown",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 0,
+     "row": 0
+    }
+   ],
+   "col": 0,
+   "row": 0,
+   "cols": 16,
+   "rows": 13
+  },
+  {
+   "id": "yjl585y3",
+   "type": "container",
+   "name": "raid_type_icon_entry",
+   "props": {
+    "clipping": "no"
+   },
+   "extra": [
+    {
+     "k": "background",
+     "v": {
+      "t": "b",
+      "e": [
+       {
+        "k": "name",
+        "v": {
+         "t": "s",
+         "v": "Background",
+         "q": true
+        }
+       },
+       {
+        "k": "spriteType",
+        "v": {
+         "t": "s",
+         "v": "GFX_raid_type_background_round",
+         "q": true
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "children": [
+    {
+     "id": "8im86re2",
+     "type": "button",
+     "name": "raid_type_button",
+     "props": {
+      "quadTextureSprite": "GFX_raid_type_icon_unknown",
+      "clicksound": "click_default",
+      "centerPosition": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 2,
+     "row": 2
+    }
+   ],
+   "col": 0,
+   "row": 0,
+   "cols": 5,
+   "rows": 5
+  },
+  {
+   "id": "p57xolin",
+   "type": "container",
+   "name": "raid_unit_entry",
+   "props": {
+    "clipping": "no"
+   },
+   "extra": [],
+   "children": [
+    {
+     "id": "viqgcz5g",
+     "type": "button",
+     "name": "background_button",
+     "props": {
+      "quadTextureSprite": "GFX_tiled_window_small",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 0,
+     "row": 0,
+     "cols": 25,
+     "rows": 8
+    },
+    {
+     "id": "88wna15k",
+     "type": "icon",
+     "name": "raid_land_unit_icon",
+     "props": {
+      "spriteType": "GFX_technology_medium",
+      "Orientation": "center",
+      "alwaystransparent": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": -5,
+     "row": -2
+    },
+    {
+     "id": "thu7j1ut",
+     "type": "icon",
+     "name": "raid_air_unit_icon",
+     "props": {
+      "spriteType": "GFX_technology_medium",
+      "Orientation": "center",
+      "scale": "0.65",
+      "alwaystransparent": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": -6,
+     "row": -1
+    },
+    {
+     "id": "dwy3yg67",
+     "type": "icon",
+     "name": "xp_level",
+     "props": {
+      "spriteType": "GFX_unit_level",
+      "alwaystransparent": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 3,
+     "row": 3
+    },
+    {
+     "id": "u5hc5p64",
+     "type": "text",
+     "name": "name",
+     "props": {
+      "maxWidth": "186",
+      "maxHeight": "30",
+      "format": "center",
+      "font": "hoi_16mbs",
+      "alwaystransparent": "yes",
+      "fixedsize": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 1,
+     "row": 1
+    },
+    {
+     "id": "35erav98",
+     "type": "text",
+     "name": "success_modifier_text",
+     "props": {
+      "maxWidth": "50",
+      "maxHeight": "20",
+      "format": "center",
+      "font": "hoi_16mbs",
+      "alwaystransparent": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 18,
+     "row": 3
+    }
+   ],
+   "col": 0,
+   "row": 0,
+   "cols": 25,
+   "rows": 8
+  },
+  {
+   "id": "qlhq3anu",
+   "type": "container",
+   "name": "raid_source_entry",
+   "props": {
+    "clipping": "no"
+   },
+   "extra": [],
+   "children": [
+    {
+     "id": "54lljoqx",
+     "type": "button",
+     "name": "background_button",
+     "props": {
+      "quadTextureSprite": "GFX_tiled_window_small",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 0,
+     "row": 0,
+     "cols": 25,
+     "rows": 8
+    },
+    {
+     "id": "zi7ajvge",
+     "type": "text",
+     "name": "name",
+     "props": {
+      "maxWidth": "160",
+      "maxHeight": "30",
+      "format": "left",
+      "font": "hoi_18mbs",
+      "alwaystransparent": "yes",
+      "fixedsize": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 3,
+     "row": 1
+    },
+    {
+     "id": "wil6v78z",
+     "type": "text",
+     "name": "distance",
+     "props": {
+      "maxWidth": "140",
+      "maxHeight": "30",
+      "format": "left",
+      "font": "hoi_16mbs",
+      "alwaystransparent": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 3,
+     "row": 4
+    }
+   ],
+   "col": 0,
+   "row": 0,
+   "cols": 25,
+   "rows": 8
+  },
+  {
+   "id": "ldrkagzt",
+   "type": "container",
+   "name": "raid_instance_view",
+   "props": {
+    "Orientation": "center",
+    "moveable": "yes"
+   },
+   "extra": [
+    {
+     "k": "background",
+     "v": {
+      "t": "b",
+      "e": [
+       {
+        "k": "name",
+        "v": {
+         "t": "s",
+         "v": "Background",
+         "q": true
+        }
+       },
+       {
+        "k": "spriteType",
+        "v": {
+         "t": "s",
+         "v": "GFX_raids_launch_bg",
+         "q": true
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "children": [
+    {
+     "id": "yly558d0",
+     "type": "button",
+     "name": "close",
+     "props": {
+      "quadTextureSprite": "GFX_closebutton",
+      "buttonFont": "Main_14_black",
+      "shortcut": "ESCAPE",
+      "Orientation": "UPPER_RIGHT",
+      "clicksound": "click_close"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": -6,
+     "row": 3
+    },
+    {
+     "id": "g1figw02",
+     "type": "text",
+     "name": "intel_level",
+     "props": {
+      "maxWidth": "180",
+      "maxHeight": "30",
+      "format": "left",
+      "font": "hoi_18mbs"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 44,
+     "row": 61
+    },
+    {
+     "id": "shnow7to",
+     "type": "icon",
+     "name": "terrain_picture",
+     "props": {
+      "spriteType": "GFX_terrain_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 2,
+     "row": 15
+    },
+    {
+     "id": "3a28b85p",
+     "type": "icon",
+     "name": "unit_picture",
+     "props": {},
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 4,
+     "row": 17
+    },
+    {
+     "id": "bkrbwfl9",
+     "type": "icon",
+     "name": "target_picture",
+     "props": {
+      "Orientation": "upper_right",
+      "spriteType": "GFX_terrain_default"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": -14,
+     "row": 16
+    },
+    {
+     "id": "az39x9y9",
+     "type": "button",
+     "name": "create",
+     "props": {
+      "Orientation": "center_up",
+      "quadTextureSprite": "GFX_play_button",
+      "buttonFont": "hoi_18mbs"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": -15,
+     "row": 66
+    },
+    {
+     "id": "wrtdk8ny",
+     "type": "icon",
+     "name": "keys_icon",
+     "props": {
+      "quadTextureSprite": "GFX_raids_launch_keys"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 41,
+     "row": 66
+    },
+    {
+     "id": "6doin0nh",
+     "type": "button",
+     "name": "start",
+     "props": {
+      "quadTextureSprite": "GFX_raids_launch_button_single"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 53,
+     "row": 67
+    },
+    {
+     "id": "7yj917dr",
+     "type": "button",
+     "name": "cancel",
+     "props": {
+      "quadTextureSprite": "GFX_button_123x34",
+      "buttonFont": "hoi_18mbs",
+      "text": "raid_inst_cancel"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 61,
+     "row": 67
+    },
+    {
+     "id": "dkggvtu7",
+     "type": "icon",
+     "name": "success_display_bg",
+     "props": {
+      "spriteType": "GFX_success_chance_display"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 8,
+     "row": 32
+    },
+    {
+     "id": "9gjo0a3b",
+     "type": "button",
+     "name": "risk_taking_switch_low",
+     "props": {
+      "spriteType": "GFX_raids_toggle_switch",
+      "frame": "1"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 8,
+     "row": 53
+    },
+    {
+     "id": "5qlksusf",
+     "type": "button",
+     "name": "risk_taking_switch_medium",
+     "props": {
+      "spriteType": "GFX_raids_toggle_switch",
+      "frame": "1"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 18,
+     "row": 53
+    },
+    {
+     "id": "pnflzdbu",
+     "type": "button",
+     "name": "risk_taking_switch_high",
+     "props": {
+      "spriteType": "GFX_raids_toggle_switch",
+      "frame": "1"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 27,
+     "row": 53
+    },
+    {
+     "id": "msk1h829",
+     "type": "text",
+     "name": "risk_taking_high_text",
+     "props": {
+      "text": "raid_inst_risk_taking_high",
+      "maxWidth": "90",
+      "maxHeight": "30",
+      "format": "centre",
+      "font": "hoi_18mbs"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 24,
+     "row": 52
+    },
+    {
+     "id": "dclik7pe",
+     "type": "text",
+     "name": "risk_taking_low_text",
+     "props": {
+      "text": "raid_inst_risk_taking_low",
+      "maxWidth": "90",
+      "maxHeight": "30",
+      "format": "centre",
+      "font": "hoi_18mbs"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 6,
+     "row": 52
+    },
+    {
+     "id": "jm7ervrf",
+     "type": "text",
+     "name": "risk_taking_medium_text",
+     "props": {
+      "text": "raid_inst_risk_taking_medium",
+      "maxWidth": "85",
+      "maxHeight": "30",
+      "format": "centre",
+      "font": "hoi_18mbs"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 16,
+     "row": 52
+    },
+    {
+     "id": "j08h1415",
+     "type": "checkbox",
+     "name": "auto_complete",
+     "props": {
+      "quadTextureSprite": "GFX_generic_checkbox"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 35,
+     "row": 68
+    },
+    {
+     "id": "k09pc8qg",
+     "type": "text",
+     "name": "auto_complete_text",
+     "props": {
+      "text": "raid_inst_auto_complete",
+      "maxWidth": "90",
+      "maxHeight": "30",
+      "format": "right",
+      "font": "hoi_18mbs"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 23,
+     "row": 68
+    },
+    {
+     "id": "t3ckan6e",
+     "type": "generic",
+     "guiKey": "dropDownBoxType",
+     "name": "auto_launch_options",
+     "props": {},
+     "extra": [
+      {
+       "k": "containerWindowType",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "name",
+          "v": {
+           "t": "s",
+           "v": "bg",
+           "q": true
+          }
+         },
+         {
+          "k": "size",
+          "v": {
+           "t": "b",
+           "e": [
+            {
+             "k": "width",
+             "v": {
+              "t": "s",
+              "v": "150",
+              "q": false
+             }
+            },
+            {
+             "k": "height",
+             "v": {
+              "t": "s",
+              "v": "30",
+              "q": false
+             }
+            }
+           ]
+          }
+         },
+         {
+          "k": "background",
+          "v": {
+           "t": "b",
+           "e": [
+            {
+             "k": "name",
+             "v": {
+              "t": "s",
+              "v": "Background",
+              "q": true
+             }
+            },
+            {
+             "k": "quadTextureSprite",
+             "v": {
+              "t": "s",
+              "v": "GFX_generic_background",
+              "q": true
+             }
+            },
+            {
+             "k": "position",
+             "v": {
+              "t": "b",
+              "e": [
+               {
+                "k": "x",
+                "v": {
+                 "t": "s",
+                 "v": "15",
+                 "q": false
+                }
+               },
+               {
+                "k": "y",
+                "v": {
+                 "t": "s",
+                 "v": "0",
+                 "q": false
+                }
+               }
+              ]
+             }
+            },
+            {
+             "k": "alwaystransparent",
+             "v": {
+              "t": "s",
+              "v": "yes",
+              "q": false
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "k": "instantTextboxType",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "name",
+          "v": {
+           "t": "s",
+           "v": "name",
+           "q": true
+          }
+         },
+         {
+          "k": "position",
+          "v": {
+           "t": "b",
+           "e": [
+            {
+             "k": "x",
+             "v": {
+              "t": "s",
+              "v": "25",
+              "q": false
+             }
+            },
+            {
+             "k": "y",
+             "v": {
+              "t": "s",
+              "v": "5",
+              "q": false
+             }
+            }
+           ]
+          }
+         },
+         {
+          "k": "font",
+          "v": {
+           "t": "s",
+           "v": "hoi_18mbs",
+           "q": true
+          }
+         },
+         {
+          "k": "maxWidth",
+          "v": {
+           "t": "s",
+           "v": "164",
+           "q": false
+          }
+         },
+         {
+          "k": "maxHeight",
+          "v": {
+           "t": "s",
+           "v": "20",
+           "q": false
+          }
+         },
+         {
+          "k": "fixedsize",
+          "v": {
+           "t": "s",
+           "v": "yes",
+           "q": false
+          }
+         },
+         {
+          "k": "format",
+          "v": {
+           "t": "s",
+           "v": "left",
+           "q": false
+          }
+         }
+        ]
+       }
+      },
+      {
+       "k": "expandButton",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "name",
+          "v": {
+           "t": "s",
+           "v": "expand_button",
+           "q": true
+          }
+         },
+         {
+          "k": "position",
+          "v": {
+           "t": "b",
+           "e": [
+            {
+             "k": "x",
+             "v": {
+              "t": "s",
+              "v": "-9",
+              "q": false
+             }
+            },
+            {
+             "k": "y",
+             "v": {
+              "t": "s",
+              "v": "6",
+              "q": false
+             }
+            }
+           ]
+          }
+         },
+         {
+          "k": "quadTextureSprite",
+          "v": {
+           "t": "s",
+           "v": "GFX_expand_button",
+           "q": true
+          }
+         },
+         {
+          "k": "buttonFont",
+          "v": {
+           "t": "s",
+           "v": "Main_14_black",
+           "q": true
+          }
+         },
+         {
+          "k": "Orientation",
+          "v": {
+           "t": "s",
+           "v": "UPPER_RIGHT",
+           "q": true
+          }
+         },
+         {
+          "k": "clicksound",
+          "v": {
+           "t": "s",
+           "v": "click_default",
+           "q": false
+          }
+         }
+        ]
+       }
+      },
+      {
+       "k": "expandedWindow",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "name",
+          "v": {
+           "t": "s",
+           "v": "expanded_window",
+           "q": true
+          }
+         },
+         {
+          "k": "position",
+          "v": {
+           "t": "b",
+           "e": [
+            {
+             "k": "x",
+             "v": {
+              "t": "s",
+              "v": "10",
+              "q": false
+             }
+            },
+            {
+             "k": "y",
+             "v": {
+              "t": "s",
+              "v": "-160",
+              "q": false
+             }
+            }
+           ]
+          }
+         },
+         {
+          "k": "show_position",
+          "v": {
+           "t": "b",
+           "e": [
+            {
+             "k": "x",
+             "v": {
+              "t": "s",
+              "v": "10",
+              "q": false
+             }
+            },
+            {
+             "k": "y",
+             "v": {
+              "t": "s",
+              "v": "25",
+              "q": false
+             }
+            }
+           ]
+          }
+         },
+         {
+          "k": "show_animation_type",
+          "v": {
+           "t": "s",
+           "v": "decelerated",
+           "q": false
+          }
+         },
+         {
+          "k": "hide_animation_type",
+          "v": {
+           "t": "s",
+           "v": "accelerated",
+           "q": false
+          }
+         },
+         {
+          "k": "animation_time",
+          "v": {
+           "t": "s",
+           "v": "300",
+           "q": false
+          }
+         },
+         {
+          "k": "size",
+          "v": {
+           "t": "b",
+           "e": [
+            {
+             "k": "width",
+             "v": {
+              "t": "s",
+              "v": "230",
+              "q": false
+             }
+            },
+            {
+             "k": "height",
+             "v": {
+              "t": "s",
+              "v": "168",
+              "q": false
+             }
+            }
+           ]
+          }
+         },
+         {
+          "k": "verticalScrollbar",
+          "v": {
+           "t": "s",
+           "v": "right_vertical_slider",
+           "q": true
+          }
+         },
+         {
+          "k": "scroll_wheel_factor",
+          "v": {
+           "t": "s",
+           "v": "45",
+           "q": false
+          }
+         },
+         {
+          "k": "smooth_scrolling",
+          "v": {
+           "t": "s",
+           "v": "yes",
+           "q": false
+          }
+         },
+         {
+          "k": "margin",
+          "v": {
+           "t": "b",
+           "e": [
+            {
+             "k": "top",
+             "v": {
+              "t": "s",
+              "v": "7",
+              "q": false
+             }
+            },
+            {
+             "k": "bottom",
+             "v": {
+              "t": "s",
+              "v": "7",
+              "q": false
+             }
+            },
+            {
+             "k": "right",
+             "v": {
+              "t": "s",
+              "v": "6",
+              "q": false
+             }
+            }
+           ]
+          }
+         },
+         {
+          "k": "background",
+          "v": {
+           "t": "b",
+           "e": [
+            {
+             "k": "name",
+             "v": {
+              "t": "s",
+              "v": "Background",
+              "q": true
+             }
+            },
+            {
+             "k": "quadTextureSprite",
+             "v": {
+              "t": "s",
+              "v": "GFX_tiled_window_1b_thin_border",
+              "q": true
+             }
+            },
+            {
+             "k": "position",
+             "v": {
+              "t": "b",
+              "e": [
+               {
+                "k": "x",
+                "v": {
+                 "t": "s",
+                 "v": "0",
+                 "q": false
+                }
+               },
+               {
+                "k": "y",
+                "v": {
+                 "t": "s",
+                 "v": "0",
+                 "q": false
+                }
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "k": "gridBoxType",
+          "v": {
+           "t": "b",
+           "e": [
+            {
+             "k": "name",
+             "v": {
+              "t": "s",
+              "v": "names_grid",
+              "q": true
+             }
+            },
+            {
+             "k": "position",
+             "v": {
+              "t": "b",
+              "e": [
+               {
+                "k": "x",
+                "v": {
+                 "t": "s",
+                 "v": "8",
+                 "q": false
+                }
+               },
+               {
+                "k": "y",
+                "v": {
+                 "t": "s",
+                 "v": "0",
+                 "q": false
+                }
+               }
+              ]
+             }
+            },
+            {
+             "k": "size",
+             "v": {
+              "t": "b",
+              "e": [
+               {
+                "k": "width",
+                "v": {
+                 "t": "s",
+                 "v": "199",
+                 "q": false
+                }
+               },
+               {
+                "k": "height",
+                "v": {
+                 "t": "s",
+                 "v": "100%%",
+                 "q": false
+                }
+               }
+              ]
+             }
+            },
+            {
+             "k": "slotsize",
+             "v": {
+              "t": "b",
+              "e": [
+               {
+                "k": "width",
+                "v": {
+                 "t": "s",
+                 "v": "186",
+                 "q": false
+                }
+               },
+               {
+                "k": "height",
+                "v": {
+                 "t": "s",
+                 "v": "30",
+                 "q": false
+                }
+               }
+              ]
+             }
+            },
+            {
+             "k": "max_slots_horizontal",
+             "v": {
+              "t": "s",
+              "v": "1",
+              "q": false
+             }
+            },
+            {
+             "k": "format",
+             "v": {
+              "t": "s",
+              "v": "UPPER_LEFT",
+              "q": true
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "offGrid": false,
+     "col": 1,
+     "row": 68,
+     "cols": 19,
+     "rows": 4
+    },
+    {
+     "id": "amz40isl",
+     "type": "text",
+     "name": "raid_phase_title",
+     "props": {
+      "maxWidth": "320",
+      "maxHeight": "29",
+      "format": "centre",
+      "Orientation": "center_up",
+      "font": "hoi_30header",
+      "fixedsize": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": -20,
+     "row": 2
+    },
+    {
+     "id": "6jfio4xy",
+     "type": "text",
+     "name": "raid_type",
+     "props": {
+      "maxWidth": "400",
+      "maxHeight": "37",
+      "Orientation": "center_up",
+      "format": "centre",
+      "font": "hoi_24header",
+      "fixedsize": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "col": -25,
+     "row": 9
+    },
+    {
+     "id": "x2mevln7",
+     "type": "text",
+     "name": "equipment_list_header",
+     "props": {
+      "text": "EQUIPMENT_LIST_HEADER",
+      "maxWidth": "287",
+      "maxHeight": "30",
+      "format": "centre",
+      "font": "hoi_24header",
+      "pdx_tooltip": "tooltip_additional_equipment_header"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 41,
+     "row": 27
+    },
+    {
+     "id": "l4b9mwoe",
+     "type": "text",
+     "name": "equipment_type_header",
+     "props": {
+      "text": "equipment_list_type_header",
+      "maxWidth": "130",
+      "maxHeight": "16",
+      "font": "hoi4_typewriter16_inverted",
+      "fixedsize": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 41,
+     "row": 31
+    },
+    {
+     "id": "nr8jowrs",
+     "type": "text",
+     "name": "equipment_current_amount_header",
+     "props": {
+      "text": "equipment_list_current_amount_header",
+      "maxWidth": "80",
+      "maxHeight": "20",
+      "font": "hoi4_typewriter16_inverted",
+      "fixedsize": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 58,
+     "row": 31
+    },
+    {
+     "id": "fhexnhdc",
+     "type": "text",
+     "name": "equipment_required_amount_header",
+     "props": {
+      "text": "equipment_list_required_amount_header",
+      "maxWidth": "76",
+      "maxHeight": "20",
+      "font": "hoi4_typewriter16_inverted",
+      "fixedsize": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 68,
+     "row": 31
+    },
+    {
+     "id": "elp55jud",
+     "type": "gridbox",
+     "name": "equipment_list",
+     "props": {
+      "max_slots_horizontal": "1"
+     },
+     "extra": [
+      {
+       "k": "slotsize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "width",
+          "v": {
+           "t": "s",
+           "v": "287",
+           "q": false
+          }
+         },
+         {
+          "k": "height",
+          "v": {
+           "t": "s",
+           "v": "20",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "offGrid": false,
+     "col": 3,
+     "row": 35,
+     "cols": 36,
+     "rows": 13
+    },
+    {
+     "id": "lctrc7nh",
+     "type": "text",
+     "name": "success_chance",
+     "props": {
+      "text": "SUCCESS_CHANCE_HEADER",
+      "maxWidth": "287",
+      "maxHeight": "30",
+      "format": "centre",
+      "font": "hoi_24header"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 3,
+     "row": 27
+    },
+    {
+     "id": "pl43vfsl",
+     "type": "text",
+     "name": "preparation",
+     "props": {
+      "text": "PREPARATION_HEADER",
+      "maxWidth": "287",
+      "maxHeight": "30",
+      "format": "centre",
+      "font": "hoi_24header"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 41,
+     "row": 46
+    },
+    {
+     "id": "bhup13go",
+     "type": "text",
+     "name": "risk_taking",
+     "props": {
+      "text": "RISK_TAKING_HEADER",
+      "maxWidth": "287",
+      "maxHeight": "30",
+      "format": "centre",
+      "font": "hoi_24header"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 3,
+     "row": 46
+    },
+    {
+     "id": "uyr4plow",
+     "type": "text",
+     "name": "target_text",
+     "props": {
+      "maxWidth": "300",
+      "maxHeight": "30",
+      "format": "right",
+      "font": "hoi_18mbs",
+      "fixedsize": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "col": 40,
+     "row": 12
+    },
+    {
+     "id": "bqcvqvj8",
+     "type": "text",
+     "name": "unit_text",
+     "props": {
+      "maxWidth": "300",
+      "maxHeight": "30",
+      "format": "left",
+      "font": "hoi_18mbs",
+      "fixedsize": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 3,
+     "row": 12
+    },
+    {
+     "id": "h6bu7xz2",
+     "type": "text",
+     "name": "success_chance_text",
+     "props": {
+      "maxWidth": "200",
+      "maxHeight": "30",
+      "format": "centre",
+      "font": "hoi_24header"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 8,
+     "row": 34
+    },
+    {
+     "id": "u7zl55xl",
+     "type": "text",
+     "name": "success_chance_percent_text",
+     "props": {
+      "maxWidth": "200",
+      "maxHeight": "30",
+      "format": "centre",
+      "font": "hoi_18mbs"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 8,
+     "row": 37
+    },
+    {
+     "id": "v8ve5arz",
+     "type": "icon",
+     "name": "disaster_icon",
+     "props": {
+      "spriteType": "GFX_raid_disaster_icon",
+      "scale": "0.4"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 31,
+     "row": 42
+    },
+    {
+     "id": "sgf268nb",
+     "type": "text",
+     "name": "disaster_risk_text",
+     "props": {
+      "maxWidth": "80",
+      "maxHeight": "30",
+      "format": "centre",
+      "font": "hoi_16mbs"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 31,
+     "row": 42
+    },
+    {
+     "id": "ofvb2puh",
+     "type": "text",
+     "name": "remaining_time_text",
+     "props": {
+      "maxWidth": "300",
+      "maxHeight": "30",
+      "format": "center",
+      "font": "hoi_18mbs"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 41,
+     "row": 52
+    },
+    {
+     "id": "t6ky7302",
+     "type": "icon",
+     "name": "progressbar_content",
+     "props": {
+      "spriteType": "GFX_raids_loading_bar_fill"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 43,
+     "row": 57
+    },
+    {
+     "id": "vdptvz1r",
+     "type": "icon",
+     "name": "progressbar_frame",
+     "props": {
+      "spriteType": "GFX_raids_loading_bar_frame"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 42,
+     "row": 56
+    },
+    {
+     "id": "om6dwexi",
+     "type": "text",
+     "name": "progress_text",
+     "props": {
+      "maxWidth": "300",
+      "maxHeight": "30",
+      "format": "center",
+      "font": "hoi_18mbs"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 41,
+     "row": 56
+    }
+   ],
+   "col": -40,
+   "row": -50,
+   "cols": 80,
+   "rows": 75
+  },
+  {
+   "id": "q5wccvga",
+   "type": "container",
+   "name": "raid_feedback_view",
+   "props": {
+    "Orientation": "center",
+    "moveable": "yes"
+   },
+   "extra": [
+    {
+     "k": "background",
+     "v": {
+      "t": "b",
+      "e": [
+       {
+        "k": "name",
+        "v": {
+         "t": "s",
+         "v": "Background",
+         "q": true
+        }
+       },
+       {
+        "k": "quadTextureSprite",
+        "v": {
+         "t": "s",
+         "v": "GFX_raids_outcome_bg",
+         "q": true
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "children": [
+    {
+     "id": "xdhyuxrm",
+     "type": "button",
+     "name": "close_button",
+     "props": {
+      "quadTextureSprite": "GFX_closebutton",
+      "buttonFont": "Main_14_black",
+      "shortcut": "ESCAPE",
+      "Orientation": "UPPER_RIGHT",
+      "clicksound": "click_close"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": -13,
+     "row": 3
+    },
+    {
+     "id": "98ifgk8z",
+     "type": "button",
+     "name": "dismiss_button",
+     "props": {
+      "quadTextureSprite": "GFX_button_reset_123x34",
+      "buttonFont": "hoi_16mbs",
+      "Orientation": "center_down",
+      "buttonText": "RAID_OUTCOME_DISMISS",
+      "clicksound": "click_close",
+      "shortcut": "RETURN"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": -12,
+     "row": -7
+    },
+    {
+     "id": "oyj8fp92",
+     "type": "icon",
+     "name": "terrain_picture",
+     "props": {
+      "Orientation": "CENTER_UP",
+      "spriteType": "GFX_raids_terrain_plains"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": -42,
+     "row": 9
+    },
+    {
+     "id": "eu29rwq7",
+     "type": "icon",
+     "name": "outcome_frame",
+     "props": {
+      "Orientation": "CENTER_UP",
+      "spriteType": "GFX_province_view_frame_success"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": -43,
+     "row": 7
+    },
+    {
+     "id": "gwatw8w1",
+     "type": "icon",
+     "name": "actor_flag",
+     "props": {
+      "Orientation": "upper_left",
+      "spriteType": "GFX_flag_medium"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 6,
+     "row": 21
+    },
+    {
+     "id": "vcz67vsh",
+     "type": "icon",
+     "name": "actor_flag_frame",
+     "props": {
+      "Orientation": "upper_left",
+      "spriteType": "GFX_large_flag_frame",
+      "scale": "0.8"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 5,
+     "row": 20
+    },
+    {
+     "id": "mg9ewi73",
+     "type": "icon",
+     "name": "victim_flag",
+     "props": {
+      "Orientation": "upper_left",
+      "spriteType": "GFX_flag_medium"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 68,
+     "row": 21
+    },
+    {
+     "id": "35zch79b",
+     "type": "icon",
+     "name": "victim_flag_frame",
+     "props": {
+      "Orientation": "upper_left",
+      "spriteType": "GFX_large_flag_frame",
+      "scale": "0.8"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 67,
+     "row": 20
+    },
+    {
+     "id": "8nkps2m0",
+     "type": "icon",
+     "name": "unit_picture",
+     "props": {
+      "spriteType": "GFX_tiled_window_transparent"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 4,
+     "row": 11
+    },
+    {
+     "id": "pwbpbk10",
+     "type": "icon",
+     "name": "target_picture",
+     "props": {
+      "Orientation": "upper_right",
+      "spriteType": "GFX_tiled_window_transparent"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": -21,
+     "row": 9
+    },
+    {
+     "id": "f76lm6da",
+     "type": "text",
+     "name": "raid_name",
+     "props": {
+      "maxWidth": "400",
+      "maxHeight": "30",
+      "format": "center",
+      "Orientation": "center_up",
+      "font": "hoi_30header",
+      "fixedsize": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": -29,
+     "row": 3
+    },
+    {
+     "id": "720lolfr",
+     "type": "icon",
+     "name": "outcome_icon_left",
+     "props": {
+      "Orientation": "center_up",
+      "spriteType": "GFX_raid_outcome_failure",
+      "scale": "0.5"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": -32,
+     "row": 4
+    },
+    {
+     "id": "hwrxpoos",
+     "type": "icon",
+     "name": "outcome_icon_right",
+     "props": {
+      "Orientation": "center_up",
+      "spriteType": "GFX_raid_outcome_failure",
+      "scale": "0.5"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 22,
+     "row": 4
+    },
+    {
+     "id": "d93j03ky",
+     "type": "text",
+     "name": "raid_outcome",
+     "props": {
+      "maxWidth": "380",
+      "maxHeight": "50",
+      "fixedsize": "yes",
+      "Orientation": "center_up",
+      "format": "center",
+      "font": "hoi_24header"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": -27,
+     "row": 20
+    },
+    {
+     "id": "jlcqkh1e",
+     "type": "container",
+     "name": "raid_actor_window",
+     "props": {
+      "Orientation": "upper_left"
+     },
+     "extra": [],
+     "children": [
+      {
+       "id": "rs7a8jpr",
+       "type": "container",
+       "name": "raid_actor_title_window",
+       "props": {},
+       "extra": [],
+       "children": [
+        {
+         "id": "odzbqxgu",
+         "type": "text",
+         "name": "unit_text",
+         "props": {
+          "maxWidth": "280",
+          "maxHeight": "30",
+          "Orientation": "upper_left",
+          "format": "centre",
+          "font": "hoi_18mbs",
+          "fixedsize": "yes"
+         },
+         "extra": [],
+         "children": [],
+         "offGrid": false,
+         "col": 0,
+         "row": 0
+        }
+       ],
+       "offGrid": false,
+       "col": 1,
+       "row": 1,
+       "cols": 38,
+       "rows": 5
+      },
+      {
+       "id": "cxhtgtc6",
+       "type": "container",
+       "name": "raid_actor_text_window",
+       "props": {},
+       "extra": [],
+       "children": [
+        {
+         "id": "67kszbgf",
+         "type": "text",
+         "name": "actor_effects_text",
+         "props": {
+          "maxWidth": "252",
+          "maxHeight": "170",
+          "Orientation": "upper_left",
+          "font": "hoi_16mbs"
+         },
+         "extra": [
+          {
+           "k": "scrollbarType",
+           "v": {
+            "t": "s",
+            "v": "standardtext_slider",
+            "q": false
+           }
+          }
+         ],
+         "children": [],
+         "offGrid": false,
+         "col": 1,
+         "row": 1
+        }
+       ],
+       "offGrid": false,
+       "col": 0,
+       "row": 6,
+       "cols": 40,
+       "rows": 24
+      }
+     ],
+     "offGrid": false,
+     "col": 4,
+     "row": 28,
+     "cols": 40,
+     "rows": 43
+    },
+    {
+     "id": "cr32hrj6",
+     "type": "container",
+     "name": "raid_victim_window",
+     "props": {
+      "Orientation": "upper_right"
+     },
+     "extra": [],
+     "children": [
+      {
+       "id": "akia8wmp",
+       "type": "container",
+       "name": "raid_victim_title_window",
+       "props": {},
+       "extra": [],
+       "children": [
+        {
+         "id": "i1jj4hs4",
+         "type": "text",
+         "name": "target_text",
+         "props": {
+          "maxWidth": "280",
+          "maxHeight": "30",
+          "Orientation": "upper_left",
+          "format": "centre",
+          "font": "hoi_18mbs",
+          "fixedsize": "yes"
+         },
+         "extra": [],
+         "children": [],
+         "offGrid": false,
+         "col": 0,
+         "row": 0
+        }
+       ],
+       "offGrid": false,
+       "col": 1,
+       "row": 1,
+       "cols": 38,
+       "rows": 5
+      },
+      {
+       "id": "6cg175ea",
+       "type": "container",
+       "name": "raid_victim_text_window",
+       "props": {},
+       "extra": [],
+       "children": [
+        {
+         "id": "cq33zo9c",
+         "type": "text",
+         "name": "victim_effects_text",
+         "props": {
+          "maxWidth": "252",
+          "maxHeight": "170",
+          "Orientation": "upper_left",
+          "font": "hoi_16mbs"
+         },
+         "extra": [
+          {
+           "k": "scrollbarType",
+           "v": {
+            "t": "s",
+            "v": "standardtext_slider",
+            "q": false
+           }
+          }
+         ],
+         "children": [],
+         "offGrid": false,
+         "col": 0,
+         "row": 1
+        }
+       ],
+       "offGrid": false,
+       "col": 0,
+       "row": 6,
+       "cols": 40,
+       "rows": 24
+      }
+     ],
+     "offGrid": false,
+     "col": -44,
+     "row": 28,
+     "cols": 40,
+     "rows": 30
+    }
+   ],
+   "offGrid": false,
+   "col": -44,
+   "row": -31,
+   "cols": 88,
+   "rows": 66
+  },
+  {
+   "id": "0ekazawh",
+   "type": "container",
+   "name": "raid_equipment_item",
+   "props": {},
+   "extra": [],
+   "children": [
+    {
+     "id": "mxrc8dbs",
+     "type": "text",
+     "name": "name",
+     "props": {
+      "maxWidth": "150",
+      "maxHeight": "20",
+      "font": "hoi4_typewriter16_inverted"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 38,
+     "row": -1
+    },
+    {
+     "id": "zssqci5t",
+     "type": "text",
+     "name": "current_amount",
+     "props": {
+      "maxWidth": "80",
+      "maxHeight": "20",
+      "font": "hoi4_typewriter16_inverted",
+      "format": "right"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 54,
+     "row": -1
+    },
+    {
+     "id": "bxftbwvx",
+     "type": "text",
+     "name": "required_amount",
+     "props": {
+      "maxWidth": "76",
+      "maxHeight": "20",
+      "font": "hoi4_typewriter16_inverted",
+      "format": "right"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 64,
+     "row": -1
+    }
+   ],
+   "offGrid": false,
+   "col": 0,
+   "row": 0,
+   "cols": 36,
+   "rows": 3
+  },
+  {
+   "id": "n10esouo",
+   "type": "container",
+   "name": "raid_simple_text_item",
+   "props": {
+    "clipping": "no"
+   },
+   "extra": [
+    {
+     "k": "background",
+     "v": {
+      "t": "b",
+      "e": [
+       {
+        "k": "name",
+        "v": {
+         "t": "s",
+         "v": "Background",
+         "q": true
+        }
+       },
+       {
+        "k": "quadTextureSprite",
+        "v": {
+         "t": "s",
+         "v": "GFX_mini_tooltip",
+         "q": true
+        }
+       },
+       {
+        "k": "clicksound",
+        "v": {
+         "t": "s",
+         "v": "click_default",
+         "q": false
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "children": [
+    {
+     "id": "tt9o1yo4",
+     "type": "text",
+     "name": "text",
+     "props": {
+      "font": "hoi_18mbs",
+      "maxWidth": "170",
+      "maxHeight": "30",
+      "fixedsize": "yes",
+      "format": "left",
+      "alwaystransparent": "yes"
+     },
+     "extra": [
+      {
+       "k": "borderSize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "x",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         },
+         {
+          "k": "y",
+          "v": {
+           "t": "s",
+           "v": "0",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "offGrid": false,
+     "col": 1,
+     "row": 0
+    }
+   ],
+   "offGrid": false,
+   "col": 0,
+   "row": 0,
+   "cols": 25,
+   "rows": 4
+  },
+  {
+   "id": "lg0c9724",
+   "type": "container",
+   "name": "raid_instance_list",
+   "props": {
+    "Orientation": "upper_right"
+   },
+   "extra": [
+    {
+     "k": "background",
+     "v": {
+      "t": "b",
+      "e": [
+       {
+        "k": "name",
+        "v": {
+         "t": "s",
+         "v": "Background",
+         "q": true
+        }
+       },
+       {
+        "k": "quadTextureSprite",
+        "v": {
+         "t": "s",
+         "v": "GFX_tiled_plain_bg_small",
+         "q": true
+        }
+       },
+       {
+        "k": "frame",
+        "v": {
+         "t": "s",
+         "v": "5",
+         "q": false
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "children": [
+    {
+     "id": "0z8y6k08",
+     "type": "text",
+     "name": "title",
+     "props": {
+      "font": "hoi_18mbs",
+      "maxWidth": "170",
+      "maxHeight": "32",
+      "text": "raid_inst_list_title",
+      "fixedsize": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 5,
+     "row": 1
+    },
+    {
+     "id": "vv3e1c22",
+     "type": "button",
+     "name": "history_button",
+     "props": {
+      "spriteType": "GFX_theatre_combat_log_icon",
+      "frame": "1"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 26,
+     "row": 0
+    },
+    {
+     "id": "ut17yevz",
+     "type": "button",
+     "name": "collapse_expand_button",
+     "props": {
+      "spriteType": "GFX_expand_button"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 30,
+     "row": 2
+    },
+    {
+     "id": "abnqyc1t",
+     "type": "button",
+     "name": "launch_all_button",
+     "props": {
+      "spriteType": "GFX_raid_target_icon_generic"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 33,
+     "row": 1
+    },
+    {
+     "id": "tdc2sf07",
+     "type": "container",
+     "name": "expanded_list",
+     "props": {},
+     "extra": [],
+     "children": [
+      {
+       "id": "rlivxpsq",
+       "type": "smoothlistbox",
+       "name": "raid_instances",
+       "props": {},
+       "extra": [
+        {
+         "k": "scrollbartype",
+         "v": {
+          "t": "s",
+          "v": "standardlistbox_slider",
+          "q": true
+         }
+        }
+       ],
+       "children": [],
+       "offGrid": false,
+       "col": 0,
+       "row": 5,
+       "cols": 37,
+       "rows": 44
+      }
+     ]
+    }
+   ],
+   "col": -40,
+   "row": 20,
+   "cols": 38,
+   "rows": 5
+  },
+  {
+   "id": "qx4vy43a",
+   "type": "container",
+   "name": "raid_instance_entry",
+   "props": {},
+   "extra": [],
+   "children": [
+    {
+     "id": "utyt71h2",
+     "type": "button",
+     "name": "raid_instance_middle_bg",
+     "props": {
+      "spriteType": "GFX_theatre_dropdown_middle",
+      "buttonFont": "hoi_18mbs"
+     },
+     "extra": [],
+     "children": []
+    },
+    {
+     "id": "jyl15ocp",
+     "type": "icon",
+     "name": "raid_instance_type_icon",
+     "props": {
+      "spriteType": "GFX_raid_type_icon_unknown"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 0,
+     "row": 0
+    },
+    {
+     "id": "h3fm17np",
+     "type": "text",
+     "name": "description_text",
+     "props": {
+      "font": "hoi_18mbs",
+      "maxWidth": "200",
+      "fixedsize": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 4,
+     "row": 0
+    },
+    {
+     "id": "h9kkha0n",
+     "type": "text",
+     "name": "status_text",
+     "props": {
+      "font": "hoi_18mbs",
+      "maxWidth": "200"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 4,
+     "row": 2
+    },
+    {
+     "id": "ti2offsn",
+     "type": "icon",
+     "name": "raid_outcome_success",
+     "props": {
+      "spriteType": "GFX_raid_outcome_success",
+      "scale": "0.5"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 29,
+     "row": 1
+    },
+    {
+     "id": "g365cywh",
+     "type": "text",
+     "name": "success_chance",
+     "props": {
+      "font": "hoi_18mbs",
+      "maxWidth": "30"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 33,
+     "row": 1
+    }
+   ],
+   "offGrid": false,
+   "col": 0,
+   "row": 0,
+   "cols": 37,
+   "rows": 4
+  },
+  {
+   "id": "75mfadk4",
+   "type": "container",
+   "name": "raid_category_filter_entry",
+   "props": {
+    "clipping": "no"
+   },
+   "extra": [],
+   "children": [
+    {
+     "id": "vtusnn0l",
+     "type": "icon",
+     "name": "icon_background",
+     "props": {
+      "spriteType": "GFX_raid_type_background_round"
+     },
+     "extra": [],
+     "children": [],
+     "col": 0,
+     "row": 0
+    },
+    {
+     "id": "s6ecsm5k",
+     "type": "button",
+     "name": "raid_category_button",
+     "props": {
+      "quadTextureSprite": "GFX_raid_type_icon_unknown",
+      "clicksound": "click_default"
+     },
+     "extra": [],
+     "children": [],
+     "col": 0,
+     "row": 0
+    },
+    {
+     "id": "64ij4tpq",
+     "type": "icon",
+     "name": "toggle_icon",
+     "props": {
+      "spriteType": "GFX_deploy_priority",
+      "alwaystransparent": "yes",
+      "scale": "0.65",
+      "frame": "4"
+     },
+     "extra": [],
+     "children": [],
+     "col": 2,
+     "row": 3
+    }
+   ],
+   "col": 0,
+   "row": 0,
+   "cols": 4,
+   "rows": 5
+  },
+  {
+   "id": "dbqx7int",
+   "type": "container",
+   "name": "raid_filter",
+   "props": {
+    "clipping": "no",
+    "Orientation": "lower_right"
+   },
+   "extra": [
+    {
+     "k": "show_animation_type",
+     "v": {
+      "t": "s",
+      "v": "decelerated",
+      "q": false
+     }
+    },
+    {
+     "k": "hide_animation_type",
+     "v": {
+      "t": "s",
+      "v": "accelerated",
+      "q": false
+     }
+    },
+    {
+     "k": "animation_time",
+     "v": {
+      "t": "s",
+      "v": "300",
+      "q": false
+     }
+    },
+    {
+     "k": "background",
+     "v": {
+      "t": "b",
+      "e": [
+       {
+        "k": "name",
+        "v": {
+         "t": "s",
+         "v": "Background",
+         "q": true
+        }
+       },
+       {
+        "k": "quadTextureSprite",
+        "v": {
+         "t": "s",
+         "v": "GFX_raids_filter_tiled_bg",
+         "q": true
+        }
+       },
+       {
+        "k": "position",
+        "v": {
+         "t": "b",
+         "e": [
+          {
+           "k": "x",
+           "v": {
+            "t": "s",
+            "v": "0",
+            "q": false
+           }
+          },
+          {
+           "k": "y",
+           "v": {
+            "t": "s",
+            "v": "0",
+            "q": false
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "children": [
+    {
+     "id": "kg6qhf1p",
+     "type": "icon",
+     "name": "filter_top_bg",
+     "props": {
+      "frame": "1",
+      "spriteType": "GFX_raids_filter_header_button"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 0,
+     "row": -5
+    },
+    {
+     "id": "jtbtceot",
+     "type": "button",
+     "name": "raids_icon",
+     "props": {
+      "spriteType": "GFX_raid_target_icon_generic"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": false,
+     "col": 3,
+     "row": -4
+    },
+    {
+     "id": "fwij5959",
+     "type": "gridbox",
+     "name": "raid_categories_grid",
+     "props": {
+      "max_slots_horizontal": "2",
+      "Orientation": "upper_left",
+      "format": "UPPER_LEFT"
+     },
+     "extra": [
+      {
+       "k": "slotsize",
+       "v": {
+        "t": "b",
+        "e": [
+         {
+          "k": "width",
+          "v": {
+           "t": "s",
+           "v": "34",
+           "q": false
+          }
+         },
+         {
+          "k": "height",
+          "v": {
+           "t": "s",
+           "v": "36",
+           "q": false
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "children": [],
+     "offGrid": false,
+     "col": 1,
+     "row": 1,
+     "cols": 2,
+     "rows": 2
+    }
+   ],
+   "offGrid": false,
+   "col": -9,
+   "row": -29,
+   "cols": 10,
+   "rows": 1
+  }
+ ],
+ "guiExtra": [],
+ "fileExtra": [],
+ "requiredNames": [
+  "mk_rp_auto",
+  "mk_rp_bg",
+  "mk_rp_dn",
+  "mk_rp_hdr",
+  "mk_rp_mdn",
+  "mk_rp_mflt",
+  "mk_rp_mlbl",
+  "mk_rp_mlbl_2",
+  "mk_rp_msort",
+  "mk_rp_mup",
+  "mk_rp_ok",
+  "mk_rp_sbg",
+  "mk_rp_sflt",
+  "mk_rp_shiplbl",
+  "mk_rp_shiplbl_2",
+  "mk_rp_ssort",
+  "mk_rp_tot",
+  "mk_rp_up",
+  "mk_rs0",
+  "mk_rs0_cnt",
+  "mk_rs0_dist",
+  "mk_rs0_hov",
+  "mk_rs0_ic_battleship",
+  "mk_rs0_ic_carrier",
+  "mk_rs0_ic_corvette",
+  "mk_rs0_ic_cruiser",
+  "mk_rs0_ic_destroyer",
+  "mk_rs0_ic_frigate",
+  "mk_rs0_ic_land",
+  "mk_rs0_ic_submarine",
+  "mk_rs0_ic_support",
+  "mk_rs0_loc",
+  "mk_rs0_locic",
+  "mk_rs0_on",
+  "mk_rs0_txt",
+  "mk_rs1",
+  "mk_rs1_cnt",
+  "mk_rs1_dist",
+  "mk_rs1_hov",
+  "mk_rs1_ic_battleship",
+  "mk_rs1_ic_carrier",
+  "mk_rs1_ic_corvette",
+  "mk_rs1_ic_cruiser",
+  "mk_rs1_ic_destroyer",
+  "mk_rs1_ic_frigate",
+  "mk_rs1_ic_land",
+  "mk_rs1_ic_submarine",
+  "mk_rs1_ic_support",
+  "mk_rs1_loc",
+  "mk_rs1_locic",
+  "mk_rs1_on",
+  "mk_rs1_txt",
+  "mk_rs2",
+  "mk_rs2_cnt",
+  "mk_rs2_dist",
+  "mk_rs2_hov",
+  "mk_rs2_ic_battleship",
+  "mk_rs2_ic_carrier",
+  "mk_rs2_ic_corvette",
+  "mk_rs2_ic_cruiser",
+  "mk_rs2_ic_destroyer",
+  "mk_rs2_ic_frigate",
+  "mk_rs2_ic_land",
+  "mk_rs2_ic_submarine",
+  "mk_rs2_ic_support",
+  "mk_rs2_loc",
+  "mk_rs2_locic",
+  "mk_rs2_on",
+  "mk_rs2_txt",
+  "mk_rt0_card",
+  "mk_rt0_clr",
+  "mk_rt0_hov",
+  "mk_rt0_ic",
+  "mk_rt0_m",
+  "mk_rt0_m10",
+  "mk_rt0_max",
+  "mk_rt0_name",
+  "mk_rt0_p",
+  "mk_rt0_p10",
+  "mk_rt0_q",
+  "mk_rt0_stock",
+  "mk_rt1_card",
+  "mk_rt1_clr",
+  "mk_rt1_hov",
+  "mk_rt1_ic",
+  "mk_rt1_m",
+  "mk_rt1_m10",
+  "mk_rt1_max",
+  "mk_rt1_name",
+  "mk_rt1_p",
+  "mk_rt1_p10",
+  "mk_rt1_q",
+  "mk_rt1_stock",
+  "mk_rt2_card",
+  "mk_rt2_clr",
+  "mk_rt2_hov",
+  "mk_rt2_ic",
+  "mk_rt2_m",
+  "mk_rt2_m10",
+  "mk_rt2_max",
+  "mk_rt2_name",
+  "mk_rt2_p",
+  "mk_rt2_p10",
+  "mk_rt2_q",
+  "mk_rt2_stock",
+  "mk_rt3_card",
+  "mk_rt3_clr",
+  "mk_rt3_hov",
+  "mk_rt3_ic",
+  "mk_rt3_m",
+  "mk_rt3_m10",
+  "mk_rt3_max",
+  "mk_rt3_name",
+  "mk_rt3_p",
+  "mk_rt3_p10",
+  "mk_rt3_q",
+  "mk_rt3_stock"
+ ],
+ "spritePrefix": "GFX_nfe_",
+ "view": {
+  "activeRoot": "kohb0j4n"
+ }
+}
