@@ -1403,6 +1403,9 @@ static void mode_tick() {
     { static uint64_t last_sig = 0; static std::chrono::steady_clock::time_point last_change; uint64_t sig = sel.size() * 1469598103934665603ULL; for (uintptr_t u : sel) sig = (sig ^ (uint64_t)u) * 1099511628211ULL; auto nw = std::chrono::steady_clock::now();
       if (sig != last_sig) { last_sig = sig; last_change = nw; return; } if (std::chrono::duration<double>(nw - last_change).count() < 0.6) return; }
     char b[4096]; std::vector<uintptr_t> f(1, g_mode_tf); uintptr_t tf = g_mode_tf; g_mode_tf = 0; g_mode_armed = false; embark_core(f, b, sizeof b); mk_log("[amph] embark mode: %s", b);
+    { std::string all = b; size_t nl = all.find('\n'); std::string detail = nl == std::string::npos ? "" : all.substr(nl + 1), why; int lines = 0;   // tell the player why a division was not embarked (capacity, not in port, engine refusal)
+      for (size_t pos = 0; pos < detail.size() && lines < 3;) { size_t e = detail.find('\n', pos); if (e == std::string::npos) e = detail.size(); std::string ln = detail.substr(pos, e - pos); pos = e + 1; if (ln.find(" embarked (weight") != std::string::npos || ln.empty()) continue; size_t c = ln.find(": "); why += (c == std::string::npos ? ln : ln.substr(c + 2)) + "\n"; lines++; }
+      if (!why.empty()) amph_notify_text("Not every division was embarked:\n" + why); }
     { uint64_t g = amph::rq(0x10372be88ULL + mk_slide());   // back to the ship screen: selection = the task force only (the same calls a map click makes)
       if (amph::ptr_like(g)) { uintptr_t sl = mk_slide(); ((void (*)(uint64_t))(uintptr_t)(0x1006bd0e0ULL + sl))(g); ((void (*)(uint64_t, uint64_t, int, char))(uintptr_t)(0x1006bce50ULL + sl))(g, tf, 0, 0); } }
 }
