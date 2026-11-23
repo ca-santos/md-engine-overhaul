@@ -25,3 +25,4 @@
 Skills for Claude Code are in `../.claude/skills/` (see its README).
 
 **Process rule (read before any in-game test):** `lessons-learned.md` section 7 and the skill `hoi4nf-research-before-test`: exhaust the code search first, then run one batched test; never use the UI driver while the owner works.
+- `amphibious-lag-report.md`: main-thread lag from the national lift scan (`get_player_national_lift`), measured 2026-11-23 in another worktree; evidence, suspected causes, suggested fixes, how to turn the plugin off.
