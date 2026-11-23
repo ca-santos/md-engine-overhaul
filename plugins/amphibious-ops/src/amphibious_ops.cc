@@ -1667,15 +1667,43 @@ static void amph_pick_tick() {
         std::vector<uintptr_t> units; for (uint64_t uk : g_pick.units) { uintptr_t u = amph_resolve(uk); if (amph::ptr_like(u) && amph::bound_index_of_unit(u) >= 0) units.push_back(u); }
         char b[2048]; amph_land_units(units, target, b, sizeof b); mk_log("[amph] landing picker: target %d chosen: %s", target, b); amph_notify_text(std::string(b).substr(0, std::string(b).find('\n')));
         amph_pick_finish("destination chosen", true); } }
+// ---- Air wings of a task force's ships follow its army (docs/amphibious-wings-research.md) ----
+// chain: task force +0x340 ships (+0x34c) -> ship +0x6f8 air base (kind +0x7c == 0 hangar) -> base +0x30[country index] slot -> slot +0xb8 pools (+0xc4) -> pool +0x28 wings (+0x34). An attached wing supports the combats of
+// its army (the army keeps the divisions after landing). The engine persists the link on the wing. Mode 0 off, 1 dry run (log only), 2 attach/detach. Every offset here comes from static research: the dry run is the probe.
+__attribute__((visibility("default"))) volatile int mk_amph_wings_mode = 1;
+static std::set<uint64_t> g_wing_claimed;   // keys of the wings the plugin attached (only those are ever detached by it)
+static void amph_wings_of_tf(uintptr_t tf, std::vector<uintptr_t> &out, bool log) {
+    uintptr_t sl = mk_slide(); int player = mk::player_country(), n = 0; amph::rd(tf + 0x34c, &n, 4); uint64_t arr = amph::rq(tf + 0x340); if (n < 1 || n > 256 || !amph::ptr_like(arr)) return;
+    int idx = ((int (*)(int *))(0x1012781e0ULL + sl))(&player); uint64_t ship_vt = 0x10351a380ULL + sl, wing_vt = 0x1034ac5f8ULL + sl;
+    for (int i = 0; i < n; i++) { uint64_t ship = amph::rq(arr + 8ULL * i); if (!amph::ptr_like(ship) || amph::rq(ship) != ship_vt) continue; uint64_t base = amph::rq(ship + 0x6f8); if (!amph::ptr_like(base)) continue;
+        int kind = -1, sc = 0, pc = 0, wcount = 0; amph::rd(base + 0x7c, &kind, 4); amph::rd(base + 0x3c, &sc, 4); uint64_t slots = amph::rq(base + 0x30), slot = (idx >= 0 && idx < sc && amph::ptr_like(slots)) ? amph::rq(slots + 8ULL * idx) : 0;
+        if (kind == 0 && amph::ptr_like(slot)) { amph::rd(slot + 0xc4, &pc, 4); uint64_t pools = amph::rq(slot + 0xb8); if (pc > 0 && pc < 64 && amph::ptr_like(pools)) for (int j = 0; j < pc; j++) { uint64_t pool = amph::rq(pools + 8ULL * j); if (!amph::ptr_like(pool)) continue;
+            int wn = 0; amph::rd(pool + 0x34, &wn, 4); uint64_t wa = amph::rq(pool + 0x28); if (wn < 1 || wn > 256 || !amph::ptr_like(wa)) continue;
+            for (int k = 0; k < wn; k++) { uint64_t w = amph::rq(wa + 8ULL * k); if (!amph::ptr_like(w) || amph::rq(w) != wing_vt) continue; int tag = 0; amph::rd(w + 0x95c, &tag, 4); if (tag != player) continue; out.push_back((uintptr_t)w); wcount++; } } }
+        if (log) { static int budget = 40; if (budget-- > 0) mk_log("[amph] wings: ship %llx base %llx kind %d countries %d idx %d slot %llx pools %d -> %d wing(s)", (unsigned long long)ship, (unsigned long long)base, kind, sc, idx, (unsigned long long)slot, pc, wcount); } } }
+static void amph_wings_sync() {
+    if (!mk_amph_wings_mode || !g_amph_rebound || g_tf_army.empty()) return; static auto t0 = std::chrono::steady_clock::now(); auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - t0).count() < 2.5) return; t0 = now;
+    uintptr_t sl = mk_slide(); static std::map<uint64_t, std::string> last_sig;
+    for (auto &kv : g_tf_army) { uintptr_t tf = amph_resolve(kv.first), g = amph_group_ptr(kv.second); if (!tf || !g) continue; bool first = !last_sig.count(kv.first);
+        std::vector<uintptr_t> wanted; amph_wings_of_tf(tf, wanted, first); std::set<uintptr_t> ws(wanted.begin(), wanted.end());
+        int gn = 0; amph::rd(g + 0x7c, &gn, 4); uint64_t ga = amph::rq(g + 0x70); std::vector<uintptr_t> cur; if (gn > 0 && gn < 512 && amph::ptr_like(ga)) for (int i = 0; i < gn; i++) { uint64_t w = amph::rq(ga + 8ULL * i); if (amph::ptr_like(w)) cur.push_back((uintptr_t)w); }
+        for (uintptr_t w : cur) if (ws.count(w)) g_wing_claimed.insert(amph_key_of(w));   // after a load the engine restored the link: those are ours
+        int to_attach = 0, to_detach = 0, attached = 0, detached = 0, ineligible = 0;
+        for (uintptr_t w : wanted) { uint64_t cg = amph::rq(w + 0x950); if (cg == g) continue; int el = ((int (*)(uint64_t, uint64_t))(0x1009654a0ULL + sl))(g, w); if (el != 4) { ineligible++; continue; }
+            bool ours = cg == 0 || g_wing_claimed.count(amph_key_of(w)); if (!ours) continue; to_attach++;
+            if (mk_amph_wings_mode >= 2) { ((void (*)(uint64_t, uint64_t))(0x100965550ULL + sl))(g, w); g_wing_claimed.insert(amph_key_of(w)); attached++; } }
+        for (uintptr_t w : cur) { if (ws.count(w) || !g_wing_claimed.count(amph_key_of(w))) continue; to_detach++; if (mk_amph_wings_mode >= 2) { ((void (*)(uint64_t))(0x10004a310ULL + sl))(w); g_wing_claimed.erase(amph_key_of(w)); detached++; } }
+        char b[160]; snprintf(b, sizeof b, "wanted %zu attached %zu to_attach %d to_detach %d ineligible %d did +%d -%d mode %d", wanted.size(), cur.size(), to_attach, to_detach, ineligible, attached, detached, (int)mk_amph_wings_mode);
+        if (last_sig[kv.first] != b) { last_sig[kv.first] = b; mk_log("[amph] wings: task force %llx army %llx: %s", (unsigned long long)tf, (unsigned long long)g, b); } } }
 __attribute__((visibility("default"))) void mk_amph_poll() {
-    if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_mis_sig.clear(); g_dim_state.clear(); g_dim_pending.clear(); g_tf_army.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
+    if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_mis_sig.clear(); g_dim_state.clear(); g_dim_pending.clear(); g_tf_army.clear(); g_wing_claimed.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
     { static auto tr0 = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
       if (!g_amph_rebound && !g_amph_load_flag && g_amph_load_finished && std::chrono::duration<double>(nw - g_amph_load_done).count() > 1.5 && std::chrono::duration<double>(nw - tr0).count() > 0.5 && mk::hours() > 0) { tr0 = nw; amph_rebind_from_sidecar(); } }   // right after a load, from the poll: a paused game has no transfer ticks to do it
     PerfScope _all(PF_POLL_ALL);
     { PerfScope p(PF_POLL_OTHER); amph::remember_selection(); mode_tick(); }
     { PerfScope p(PF_POLL_CHIP); chip_poll(); }
     { PerfScope p(PF_POLL_DIM); dim_poll(); }
-    { PerfScope p(PF_POLL_ROWS); amph_army_sync(); amph_origin_refresh(); amph_pick_tick(); amph_land_poll(); amph_rows_poll(); amph_process_losses(); amph_toast_poll(); }
+    { PerfScope p(PF_POLL_ROWS); amph_army_sync(); amph_wings_sync(); amph_origin_refresh(); amph_pick_tick(); amph_land_poll(); amph_rows_poll(); amph_process_losses(); amph_toast_poll(); }
     static auto t_log = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
     if (mk_amph_perf_log && std::chrono::duration<double>(nw - t_log).count() >= 10.0) { double secs = std::chrono::duration<double>(nw - t_log).count(); t_log = nw; std::string l;
         for (int i = 0; i < PF_N; i++) { uint64_t ns = g_pf_ns[i].exchange(0), c = g_pf_calls[i].exchange(0); char b[100]; snprintf(b, sizeof b, " | %s: %llu calls, %.1f ms (%.2f%%)", PF_NAME[i], (unsigned long long)c, ns / 1e6, ns / 1e9 / secs * 100.0); l += b; }
@@ -1804,3 +1832,4 @@ MK_COMMAND(embark, "mk_embark", "Embark the selected divisions on an amphibious 
 MK_COMMAND(disembark, "mk_disembark", "Disembark the selected embarked divisions (or the divisions of the selected task force) in one of your ports.", mk::NoArgs) { char b[4096]; mk_amph_do_disembark(b, sizeof b); reply.say("%s", b); }
 MK_COMMAND(land, "mk_land", "mk_land <province id>: land the selected embarked divisions in that province (experimental instant landing, organisation penalty).", mk::TakesArgs) { long p = 0; if (!args.first_int(&p)) { reply.fail("Usage: mk_land <province id>"); return; } char b[4096]; mk_amph_do_land((int)p, b, sizeof b); reply.say("%s", b); }
 MK_COMMAND(amph, "mk_amph", "Report: amphibious task forces with their lift capacity from the ship modules, embarked weight and free capacity.", mk::NoArgs) { char b[4096]; mk_amph_do_report(b, sizeof b); reply.say("%s", b); }
+MK_COMMAND(wings, "mk_wings", "mk_wings <0|1|2>: air wings of a task force's ships and its army: 0 off, 1 dry run (log only, default), 2 attach/detach the wings of the carrier and helicopter ships to the task force's army.", mk::TakesArgs) { long m = 0; if (!args.first_int(&m) || m < 0 || m > 2) { reply.fail("Usage: mk_wings <0|1|2>"); return; } mk_amph_wings_mode = (int)m; reply.say("Air wing link mode %ld (0 off, 1 dry run, 2 on).", m); }
