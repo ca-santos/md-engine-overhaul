@@ -1685,10 +1685,10 @@ static PickCtx g_pick;
 static uintptr_t amph_tool() { uintptr_t sl = mk_slide(); uint64_t ctrl = amph::rq(0x10372be88ULL + sl); if (!amph::ptr_like(ctrl)) return 0; uint64_t vt = amph::rq(ctrl), fn = amph::ptr_like(vt) ? amph::rq(vt + 0xe8) : 0; if (!amph::ptr_like(fn)) return 0; uint64_t t = ((uint64_t (*)(uint64_t))fn)(ctrl); return amph::ptr_like(t) ? (uintptr_t)t : 0; }
 static void amph_pick_finish(const char *why, bool restore_view) {
     uintptr_t sl = mk_slide(); uintptr_t T = amph_tool(); uint64_t ctrl = amph::rq(0x10372be88ULL + sl); uintptr_t tf = amph_resolve(g_pick.tfkey);
-    if (T && g_pick.order && amph::rq(T + 0x218) == g_pick.order && g_pick_group) {   // our temporary order is still the edited one: delete it through the command funnel (delete order command, size 0x30)
-        int oid = 0; amph::rd(g_pick.order + 0x214, &oid, 4); alignas(16) uint8_t c[0x80]; memset(c, 0, sizeof c); uint64_t gkey = amph::rq(g_pick_group + 8); (void)gkey;
-        uint64_t gp = amph::rq(0x10372be80ULL + sl), vt = amph::ptr_like(gp) ? amph::rq(gp) : 0, fn = amph::ptr_like(vt) ? amph::rq(vt + 0x90) : 0;
-        if (amph::ptr_like(fn)) { uint64_t funnel = ((uint64_t (*)(uint64_t))fn)(gp); ((void (*)(void *, uint64_t, int))(0x10092dfd0ULL + sl))(c, g_pick_group, oid); ((uint64_t (*)(uint64_t, void *, int))(0x10284d480ULL + sl))(funnel, c, 0); } }
+    if (T && g_pick.order && amph::rq(T + 0x218) == g_pick.order) {   // our temporary order is still the edited one: delete it exactly like FUN_1025c3480 does (heap command of 0x30 bytes, owned and freed by the funnel, funnel = vfn 0x90 of the tool's controller T+0x50)
+        int oid = 0; amph::rd(g_pick.order + 0x214, &oid, 4); uint64_t og = amph::rq(g_pick.order + 0x38), tc = amph::rq(T + 0x50), tvt = amph::ptr_like(tc) ? amph::rq(tc) : 0, fn = amph::ptr_like(tvt) ? amph::rq(tvt + 0x90) : 0;
+        if (amph::ptr_like(fn) && amph::ptr_like(og)) { uint64_t funnel = ((uint64_t (*)(uint64_t))fn)(tc); void *c = ::operator new(0x30); memset(c, 0, 0x30); ((void (*)(void *, uint64_t, int))(0x10092dfd0ULL + sl))(c, og, oid); ((uint64_t (*)(uint64_t, void *, int))(0x10284d480ULL + sl))(funnel, c, 0); }
+        *(volatile uint64_t *)(T + 0x218) = 0; }
     g_pick_active = false; g_pick_group = 0; g_pick_sea = 0; g_pick_adj.clear();
     if (T && amph::rq(T + 0x90) == 3) ((void (*)(uint64_t, int))(0x1025b25e0ULL + sl))(T, 0);
     if (amph::ptr_like(ctrl) && tf) { ((void (*)(uint64_t))(0x1006bd0e0ULL + sl))(ctrl); ((void (*)(uint64_t, uint64_t, int, char))(0x1006bce50ULL + sl))(ctrl, tf, 0, 0); }
