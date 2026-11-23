@@ -914,7 +914,7 @@ MK_HOOK(amph_load, uintptr_t, (uintptr_t gs, uintptr_t archive, uintptr_t params
 
 // ---- command funnel (FUN_10284d480(commandInterface, command, flag): every command, UI and AI, passes here; the engine's own drop path frees the command with vfn+8 and returns 0) ----
 __attribute__((visibility("default"))) volatile int mk_amph_block_mode = 1;          // 1 = drop commands that reference a bound unit (except tokens in mk_amph_allow)
-__attribute__((visibility("default"))) uint32_t mk_amph_allow[16] = {0x304d /*order_unassign_command*/, 0x4ce9 /*set_supply_truck_buffer_ratio_command*/, 0x282d /*selection_group_command (ctrl+N groups)*/, 0x33b3 /*set_unit_name*/, 0x3909 /*set_division_name*/, 0x3051 /*set_army_leader*/, 0x33fa /*promote_unit_leader*/, 0x4dc7 /*set_preferred_tactic*/, 0x3887 /*remove_from_army_group*/, 0x303e /*order_assign: moves the unit into the army of the order; amph_army_sync puts it back into the task force army if that was another army*/, 0, 0, 0, 0, 0, 0};
+__attribute__((visibility("default"))) uint32_t mk_amph_allow[16] = {0x304d /*order_unassign_command*/, 0x4ce9 /*set_supply_truck_buffer_ratio_command*/, 0x282d /*selection_group_command (ctrl+N groups)*/, 0x33b3 /*set_unit_name*/, 0x3909 /*set_division_name*/, 0x3051 /*set_army_leader*/, 0x33fa /*promote_unit_leader*/, 0x4dc7 /*set_preferred_tactic*/, 0x3887 /*remove_from_army_group*/, 0x303e /*order_assign: moves the unit into the army of the order; amph_army_sync puts it back into the task force army if that was another army*/, 0x3163 /*set_invasion_source: the planner click carries the selected embarked divisions (confirmed dropped by this guard in the first test)*/, 0, 0, 0, 0, 0};
 // Commands on the CARRIER that would strip or scatter its lift while divisions are embarked: merge (0x3378), move ships (0x3324), reorganize (0x3b46), detach and merge / refit (0x3b4b, 0x3b7e), set fleet (0x3b3d), delete ship (0x335e). Only seen when the command carries a bound task force key.
 __attribute__((visibility("default"))) uint32_t mk_amph_tf_block[8] = {0x3378, 0x3324, 0x3b46, 0x3b4b, 0x3b7e, 0x3b3d, 0, 0};
 __attribute__((visibility("default"))) uint32_t mk_amph_cmdlog[256][3];              // {command token (vfn+0x60), low 32 bits of vtable, flags: 1 refs bound unit, 2 dropped, 4 refs bound task force}
@@ -1698,8 +1698,10 @@ static bool amph_pick_start(uintptr_t tf, std::string &msg) {
     if (g_pick.st) { msg = "A landing is already being picked (press Esc to cancel)."; return false; }
     uint64_t fk = amph_key_of(tf); auto it = g_tf_army.find(fk); uintptr_t g = it == g_tf_army.end() ? 0 : amph_group_ptr(it->second); if (!g) { msg = "This task force has no army yet (embark a division first)."; return false; }
     uint64_t sp = amph::rq(tf + 0x1f0); if (!amph::ptr_like(sp) || amph::is_land(sp)) { msg = "The task force must be at sea to land on a beach."; return false; }
-    std::vector<int> adj; amph_prov_adjacent(sp, adj); std::set<int> land; for (int id : adj) { uint64_t pp = amph_province(id); if (amph::ptr_like(pp) && amph::is_land(pp)) land.insert(id); }
-    if (land.empty()) { msg = "There is no coast next to the task force's sea province."; return false; }
+    uintptr_t any_unit = 0; for (int i = 0; i < mk_amph_bound_n && i < 256; i++) if (mk_amph_bound[i][4] == fk) { any_unit = (uintptr_t)mk_amph_bound[i][1]; break; }
+    std::vector<int> adj; amph_prov_adjacent(sp, adj); std::set<int> land; int player = mk::player_country();
+    for (int id : adj) { uint64_t pp = amph_province(id); if (!amph::ptr_like(pp) || !amph::is_land(pp)) continue; int ow = 0; amph::rd(pp + 0x188, &ow, 4); if (ow == player || (any_unit && amph_hostile_province(any_unit, pp))) land.insert(id); }   // only your own territory or a country you are at war with
+    if (land.empty()) { msg = "There is no coast next to the task force that you can land on (your own territory or a country you are at war with)."; return false; }
     g_pick = PickCtx(); g_pick.st = 1; g_pick.tfkey = fk; g_pick.t0 = g_pick.step = std::chrono::steady_clock::now(); g_pick.prev_view = mk_amph_get_mapmode(); if (g_pick.prev_view < 0 || g_pick.prev_view > 3) g_pick.prev_view = 2;
     g_pick_group = g; g_pick_sea = amph::pid_of(sp); g_pick_adj = land;
     for (int i = 0; i < mk_amph_bound_n && i < 256; i++) if (mk_amph_bound[i][4] == fk) g_pick.units.push_back(mk_amph_bound[i][6]);
@@ -1829,6 +1831,7 @@ static void amph_land_units(const std::vector<uintptr_t> &units, int target, cha
     uint64_t tprov = amph_province(target);
     if (target > 0 && amph::pid_of(tprov) == target && !amph::is_land(tprov)) { snprintf(out, n, "Province %d is a sea province.", target); return; }
     if (target <= 0 || amph::pid_of(tprov) != target) { snprintf(out, n, "Province %d does not exist (type province_ids in the console to show the ids on the map).", target); return; }
+    { int ow = 0; amph::rd(tprov + 0x188, &ow, 4); if (ow != mk::player_country() && !units.empty() && !amph_hostile_province(units[0], tprov)) { snprintf(out, n, "You can only land in your own territory or in a country you are at war with."); return; } }
     int done = 0, queued = 0; double prep = (mk_amph_land_prep && !prepared) ? amph_prep_hours() : 0.0; long ready = (long)mk::hours() + (long)(prep + 0.999);
     for (uintptr_t u : units) { char nm[64]; snprintf(nm, sizeof nm, "division %llx", (unsigned long long)u); int bi = amph::bound_index_of_unit(u); if (bi < 0) continue;
         for (const LandJob &j : g_land_jobs) if (j.ukey == amph_key_of(u)) { msg += std::string(nm) + ": already landing\n"; goto next_unit; }
