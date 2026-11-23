@@ -1646,6 +1646,26 @@ static void amph_order_take(uintptr_t order) {
 }
 MK_ORIG(amph_exec_order, void, (uintptr_t navy, uintptr_t order));
 MK_HOOK(amph_exec_order, void, (uintptr_t navy, uintptr_t order)) { amph_order_take(order); mkhook_orig_amph_exec_order(navy, order); }
+// ---- The task force as the ORIGIN of an invasion plan (docs/amphibious-origin-research.md) ----
+// The planner offers only provinces as origin, through the UI predicate FUN_100904570(province, unused, group, exclude), and starts the route at FUN_100911420(_, province) (the sea zone of a port).
+// The plugin adds the sea province of every task force that carries embarked divisions, but only for the task force's own army, and makes a sea province its own launch province.
+static std::vector<std::pair<int, uintptr_t>> g_origin_set;   // (sea province id, army group of the task force); rebuilt from the poll, read by the two hooks on the main thread
+static void amph_origin_refresh() {
+    static auto t0 = std::chrono::steady_clock::now(); auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - t0).count() < 0.4) return; t0 = now;
+    std::vector<std::pair<int, uintptr_t>> v; std::set<uint64_t> seen;
+    for (int i = 0; i < mk_amph_bound_n && i < 256; i++) { uint64_t fk = mk_amph_bound[i][4]; if (!fk || seen.count(fk)) continue; seen.insert(fk); uintptr_t tf = amph_resolve(fk); auto it = g_tf_army.find(fk); if (!tf || it == g_tf_army.end()) continue;
+        uintptr_t g = amph_group_ptr(it->second); int pid = amph::pid_of(amph::rq(tf + 0x1f0)); if (g && pid > 0) v.push_back({pid, g}); }
+    g_origin_set.swap(v); }
+MK_ORIG(amph_origin_ok, char, (uintptr_t province, uintptr_t unused, uintptr_t group, uintptr_t exclude));
+MK_HOOK(amph_origin_ok, char, (uintptr_t province, uintptr_t unused, uintptr_t group, uintptr_t exclude)) {
+    char r = mkhook_orig_amph_origin_ok(province, unused, group, exclude); if (r || g_origin_set.empty() || !province) return r;
+    int pid = *(volatile int *)(province + 0x9c);   // the engine passes a live province object
+    for (auto &e : g_origin_set) if (e.first == pid && e.second == group) return 1;
+    return r; }
+MK_ORIG(amph_launch_prov, uintptr_t, (uintptr_t order, uintptr_t province));
+MK_HOOK(amph_launch_prov, uintptr_t, (uintptr_t order, uintptr_t province)) {
+    if (!g_origin_set.empty() && province) { int pid = *(volatile int *)(province + 0x9c); for (auto &e : g_origin_set) if (e.first == pid) return province; }   // a sea province with a task force is its own launch province
+    return mkhook_orig_amph_launch_prov(order, province); }
 __attribute__((visibility("default"))) void mk_amph_poll() {
     if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_mis_sig.clear(); g_dim_state.clear(); g_dim_pending.clear(); g_tf_army.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
     { static auto tr0 = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
@@ -1654,7 +1674,7 @@ __attribute__((visibility("default"))) void mk_amph_poll() {
     { PerfScope p(PF_POLL_OTHER); amph::remember_selection(); mode_tick(); }
     { PerfScope p(PF_POLL_CHIP); chip_poll(); }
     { PerfScope p(PF_POLL_DIM); dim_poll(); }
-    { PerfScope p(PF_POLL_ROWS); amph_army_sync(); amph_land_poll(); amph_rows_poll(); amph_process_losses(); amph_toast_poll(); }
+    { PerfScope p(PF_POLL_ROWS); amph_army_sync(); amph_origin_refresh(); amph_land_poll(); amph_rows_poll(); amph_process_losses(); amph_toast_poll(); }
     static auto t_log = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
     if (mk_amph_perf_log && std::chrono::duration<double>(nw - t_log).count() >= 10.0) { double secs = std::chrono::duration<double>(nw - t_log).count(); t_log = nw; std::string l;
         for (int i = 0; i < PF_N; i++) { uint64_t ns = g_pf_ns[i].exchange(0), c = g_pf_calls[i].exchange(0); char b[100]; snprintf(b, sizeof b, " | %s: %llu calls, %.1f ms (%.2f%%)", PF_NAME[i], (unsigned long long)c, ns / 1e6, ns / 1e9 / secs * 100.0); l += b; }
