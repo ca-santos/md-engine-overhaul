@@ -87,6 +87,13 @@ extern "C" void nf_inject_main(const NfEnv *env) {
     if (!strcmp(cmd, "table")) { auto tbl = (uint64_t (*)[8])dlsym(h, "mk_amph_bound"); auto tn = (volatile int *)dlsym(h, "mk_amph_bound_n"); mk_log("INJ FLOW | table: %d bound", *tn);
         for (int i = 0; i < *tn && i < 40; i++) { uint64_t u = tbl[i][1], fl = tbl[i][2]; int64_t org = 0; mag::rd(u + 0x420, &org, 8); mk_log("INJ FLOW |  [%d] unit %llx province %d transfer %llx | tf %llx province %d | org %.2f hold %.2f", i, (unsigned long long)u, pid_of(rdq(u + 0x1f0)), (unsigned long long)rdq(u + 0x2f0), (unsigned long long)fl, pid_of(rdq(fl + 0x1f0)), org / 1e5, (int64_t)tbl[i][3] / 1e5); } return; }
     if (!strcmp(cmd, "war")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_war"); if (fn) fn(); return; }
+    if (!strcmp(cmd, "unitsea")) {   // every player division that is in a naval transfer: province, transfer fields, whether the plugin has it bound
+        auto tbl = (uint64_t (*)[8])dlsym(h, "mk_amph_bound"); auto tn = (volatile int *)dlsym(h, "mk_amph_bound_n"); auto units = scan_word(0x1034ace60ULL + sl, 100000); int n = 0;
+        for (uint64_t u : units) { int type = -1, owner = -1; mag::rd(u + 8, &type, 4); mag::rd(u + 0x1e0, &owner, 4); uint64_t tr = rdq(u + 0x2f0); if (type != 0 || owner != 133 || !tr || (tr >> 40) == 0) continue; bool bound = false; for (int i = 0; tn && i < *tn; i++) if (tbl[i][1] == u) bound = true;
+            int tgt = 0, org = 0, inv = 0, np = 0; mag::rd(tr + 0x50, &tgt, 4); mag::rd(tr + 0x54, &org, 4); mag::rd(tr + 0x5c, &inv, 1); mag::rd(tr + 0x74, &np, 4); uint64_t key = 0; mag::rd(u + 0x18, &key, 8); int pc = 0; mag::rd(u + 0x20c, &pc, 4); n++;
+            { int w[12]; for (int k = 0; k < 12; k++) { w[k] = 0; mag::rd(tr + 0x80 + 4 * k, &w[k], 4); } mk_log("INJ FLOW | unitsea words +0x80: %d %d %d %d %d %d %d %d %d %d %d %d", w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11]); }
+            mk_log("INJ FLOW | unitsea: unit %llx key %llx prov %d bound %d | transfer %llx target %d origin %d inv %d pathn %d unitpath %d", (unsigned long long)u, (unsigned long long)key, pid_of(rdq(u + 0x1f0)), (int)bound, (unsigned long long)tr, tgt, org, inv, np, pc); }
+        mk_log("INJ FLOW | unitsea: %d division(s) in a transfer", n); return; }
     if (!strcmp(cmd, "seaprobe")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_seaprobe"); if (fn) fn(); return; }
     if (!strcmp(cmd, "tfpos")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_tfpos"); if (fn) fn(); return; }
     if (!strcmp(cmd, "force")) { auto v = (volatile int *)dlsym(h, "mk_amph_force_hostile"); if (v) *v = arg; mk_log("INJ FLOW | force hostile = %d", arg); return; }

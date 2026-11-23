@@ -828,8 +828,9 @@ __attribute__((visibility("default"))) volatile int mk_amph_bound_n = 0;
 __attribute__((visibility("default"))) volatile uint64_t mk_amph_stat[8];  // 0 ticks seen, 1 ticks skipped, 2 relocations, 3 relocation failures, 4 organisation restored, 5 rebound from sidecar, 6 landings with penalty
 __attribute__((visibility("default"))) volatile int mk_amph_landing_org_factor = 50;   // percent of the organisation kept when landing on a beach
 namespace amph { static double tf_capacity(uintptr_t tf); static double tf_used(uintptr_t tf); static double unit_weight(uintptr_t unit); static bool is_land(uint64_t prov); static bool is_port(uint64_t prov); static void player_tfs(std::vector<uintptr_t> &out); }
-static void amph_land_units(const std::vector<uintptr_t> &units, int target, char *out, int n);
+static void amph_land_units(const std::vector<uintptr_t> &units, int target, char *out, int n, bool prepared = false);   // prepared: the engine order already waited the preparation time
 static bool amph_hostile_province(uintptr_t unit, uint64_t prov); static uint64_t amph_province(int id); static void amph_prov_adjacent(uint64_t prov, std::vector<int> &out);
+static bool amph_land_job_exists(uint64_t ukey);   // a landing job of this division is running
 static void amph_land_poll();   // beach landing jobs (defined with mk_amph_do_land)
 static bool amph_player_selected_bound();   // true when the player has an embarked division selected (the engine also issues some of these command tokens by itself, e.g. after a load: those must not pop a message)
 static void amph_notify_text(const std::string &body);   // one-line toast for the player (defined further down)
@@ -845,6 +846,7 @@ static std::string amph_game_id() {
     std::string out; for (char c : id) if (isalnum((unsigned char)c) || c == '_' || c == '-') out += c; if (out.size() > 40) out.resize(40); return out.empty() ? "default" : out; }
 static std::string amph_sidecar_path() { const char *h = getenv("HOME"); return std::string(h ? h : "/tmp") + "/Documents/Paradox Interactive/Hearts of Iron IV/amph_bound_" + amph_game_id() + ".txt"; }
 struct AmphSnap { long hours; std::vector<std::string> rows; };
+static std::map<uint64_t, uint64_t> g_tf_army;   // task force key -> key of its permanent army (COrdersGroup); persisted in the sidecar as "g <task force key> <group key>" lines
 static std::vector<AmphSnap> amph_snap_read(const std::string &path) {
     std::vector<AmphSnap> out; FILE *f = fopen(path.c_str(), "r"); if (!f) return out; char line[256];
     while (fgets(line, sizeof line, f)) { if (line[0] == '@') { AmphSnap sn; sn.hours = atol(line + 1); out.push_back(sn); } else if (!out.empty() && strlen(line) > 3) { size_t l = strlen(line); while (l && (line[l - 1] == '\n' || line[l - 1] == '\r')) line[--l] = 0; out.back().rows.push_back(line); } }
@@ -852,9 +854,10 @@ static std::vector<AmphSnap> amph_snap_read(const std::string &path) {
 static void amph_sidecar_write() {   // called at every change of the table: the block for the current in-game hour is valid from that hour until the next block
     int n = mk_amph_bound_n; if (n > 256) n = 256; if (n < 0) n = 0; AmphSnap sn; sn.hours = (long)mk::hours();
     for (int i = 0; i < n; i++) { uint64_t uk = mk_amph_bound[i][6], fk = mk_amph_bound[i][4]; if (uk && fk) { char b[96]; snprintf(b, sizeof b, "%llx %llx %lld", (unsigned long long)uk, (unsigned long long)fk, (long long)mk_amph_bound[i][3]); sn.rows.push_back(b); } }
+    for (auto &kv : g_tf_army) { char b[64]; snprintf(b, sizeof b, "g %llx %llx", (unsigned long long)kv.first, (unsigned long long)kv.second); sn.rows.push_back(b); }
     std::string path = amph_sidecar_path(); std::vector<AmphSnap> all = amph_snap_read(path); std::vector<AmphSnap> keep; for (auto &x : all) if (x.hours != sn.hours) keep.push_back(x);
     const AmphSnap *prev = nullptr; for (auto &x : keep) if (x.hours < sn.hours && (!prev || x.hours > prev->hours)) prev = &x;
-    auto same = [](const std::vector<std::string> &a, const std::vector<std::string> &b) { if (a.size() != b.size()) return false; for (size_t i = 0; i < a.size(); i++) { unsigned long long u1, f1, u2, f2; long long h1, h2; if (sscanf(a[i].c_str(), "%llx %llx %lld", &u1, &f1, &h1) < 2 || sscanf(b[i].c_str(), "%llx %llx %lld", &u2, &f2, &h2) < 2 || u1 != u2 || f1 != f2) return false; } return true; };
+    auto same = [](const std::vector<std::string> &a, const std::vector<std::string> &b) { if (a.size() != b.size()) return false; for (size_t i = 0; i < a.size(); i++) { if (a[i][0] == 'g' || b[i][0] == 'g') { if (a[i] != b[i]) return false; continue; } unsigned long long u1, f1, u2, f2; long long h1, h2; if (sscanf(a[i].c_str(), "%llx %llx %lld", &u1, &f1, &h1) < 2 || sscanf(b[i].c_str(), "%llx %llx %lld", &u2, &f2, &h2) < 2 || u1 != u2 || f1 != f2) return false; } return true; };
     if (!(prev && same(prev->rows, sn.rows))) keep.push_back(sn);   // nothing new since the previous block: no new block
     if (keep.size() > 200) keep.erase(keep.begin(), keep.begin() + (keep.size() - 200));
     FILE *f = fopen(path.c_str(), "w"); if (!f) return; for (auto &x : keep) { fprintf(f, "@ %ld\n", x.hours); for (auto &r : x.rows) fprintf(f, "%s\n", r.c_str()); } fclose(f);
@@ -883,7 +886,8 @@ static bool g_amph_rebound = false; static bool g_amph_pending_loaded = false; s
 static void amph_rebind_from_sidecar() {
     if (!g_amph_pending_loaded) { g_amph_pending_loaded = true; g_amph_rebound_ok = g_amph_rebound_bad = 0; std::string path = amph_sidecar_path(); std::vector<AmphSnap> all = amph_snap_read(path); long h = (long)mk::hours(); const AmphSnap *sn = nullptr; for (auto &x : all) if (x.hours <= h && (!sn || x.hours > sn->hours)) sn = &x;   // the latest block not after the loaded hour
         if (!sn) { mk_log("[amph] sidecar rebind: no snapshot at or before hour %ld in %s (nothing bound)", h, path.c_str()); g_amph_rebound = true; return; }
-        g_amph_pending = sn->rows; mk_log("[amph] sidecar rebind: snapshot of hour %ld has %zu row(s) (loaded hour %ld)", sn->hours, g_amph_pending.size(), h); }
+        g_amph_pending.clear(); for (const std::string &r : sn->rows) { unsigned long long tk = 0, gk = 0; if (r[0] == 'g') { if (sscanf(r.c_str() + 1, "%llx %llx", &tk, &gk) == 2 && tk && gk) g_tf_army[tk] = gk; } else g_amph_pending.push_back(r); }
+        mk_log("[amph] sidecar rebind: %zu task force army link(s) read", g_tf_army.size()); mk_log("[amph] sidecar rebind: snapshot of hour %ld has %zu row(s) (loaded hour %ld)", sn->hours, g_amph_pending.size(), h); }
     std::vector<std::string> still; for (const std::string &row : g_amph_pending) { unsigned long long uk = 0, fk = 0; long long hold = -1; if (sscanf(row.c_str(), "%llx %llx %lld", &uk, &fk, &hold) < 2) continue;
         uintptr_t u = amph_resolve(uk), fl = amph_resolve(fk); uint64_t tr = 0, up = 0, fp = 0;
         bool vu = amph::ptr_like(u), vf = amph::ptr_like(fl), vt = vu && amph::rd(u + 0x2f0, &tr, 8) && amph::ptr_like(tr), vp = vu && vf && amph::rd(u + 0x1f0, &up, 8) && amph::rd(fl + 0x1f0, &fp, 8) && up == fp;
@@ -906,7 +910,7 @@ MK_HOOK(amph_load, uintptr_t, (uintptr_t gs, uintptr_t archive, uintptr_t params
 
 // ---- command funnel (FUN_10284d480(commandInterface, command, flag): every command, UI and AI, passes here; the engine's own drop path frees the command with vfn+8 and returns 0) ----
 __attribute__((visibility("default"))) volatile int mk_amph_block_mode = 1;          // 1 = drop commands that reference a bound unit (except tokens in mk_amph_allow)
-__attribute__((visibility("default"))) uint32_t mk_amph_allow[16] = {0x304d /*order_unassign_command*/, 0x4ce9 /*set_supply_truck_buffer_ratio_command*/, 0x282d /*selection_group_command (ctrl+N groups)*/, 0x33b3 /*set_unit_name*/, 0x3909 /*set_division_name*/, 0x3051 /*set_army_leader*/, 0x33fa /*promote_unit_leader*/, 0x4dc7 /*set_preferred_tactic*/, 0x3887 /*remove_from_army_group*/, 0, 0, 0, 0, 0, 0, 0};
+__attribute__((visibility("default"))) uint32_t mk_amph_allow[16] = {0x304d /*order_unassign_command*/, 0x4ce9 /*set_supply_truck_buffer_ratio_command*/, 0x282d /*selection_group_command (ctrl+N groups)*/, 0x33b3 /*set_unit_name*/, 0x3909 /*set_division_name*/, 0x3051 /*set_army_leader*/, 0x33fa /*promote_unit_leader*/, 0x4dc7 /*set_preferred_tactic*/, 0x3887 /*remove_from_army_group*/, 0x303e /*order_assign: moves the unit into the army of the order; amph_army_sync puts it back into the task force army if that was another army*/, 0, 0, 0, 0, 0, 0};
 // Commands on the CARRIER that would strip or scatter its lift while divisions are embarked: merge (0x3378), move ships (0x3324), reorganize (0x3b46), detach and merge / refit (0x3b4b, 0x3b7e), set fleet (0x3b3d), delete ship (0x335e). Only seen when the command carries a bound task force key.
 __attribute__((visibility("default"))) uint32_t mk_amph_tf_block[8] = {0x3378, 0x3324, 0x3b46, 0x3b4b, 0x3b7e, 0x3b3d, 0, 0};
 __attribute__((visibility("default"))) uint32_t mk_amph_cmdlog[256][3];              // {command token (vfn+0x60), low 32 bits of vtable, flags: 1 refs bound unit, 2 dropped, 4 refs bound task force}
@@ -1593,15 +1597,58 @@ __attribute__((visibility("default"))) void mk_amph_test_orphan() {   // lab: fo
 __attribute__((visibility("default"))) void mk_amph_test_notify() { amph_notify_text("Test message from the amphibious plugin."); }
 __attribute__((visibility("default"))) void mk_amph_test_snapshot() { amph_sidecar_write(); mk_log("[amph] snapshot written for hour %ld: %s", (long)mk::hours(), amph_sidecar_path().c_str()); }
 __attribute__((visibility("default"))) void mk_amph_rows_dump() { for (int i = 0; i < mk_amph_bound_n; i++) mk_log("[amph] row %d: unit %llx (key %llx) fleet %llx (key %llx) cap %.2f hold %.1f", i, (unsigned long long)mk_amph_bound[i][1], (unsigned long long)mk_amph_bound[i][6], (unsigned long long)mk_amph_bound[i][2], (unsigned long long)mk_amph_bound[i][4], (double)mk_amph_bound[i][5] / 100000.0, (double)(int64_t)mk_amph_bound[i][3] / 100000.0); mk_log("[amph] game id '%s', hour %ld", amph_game_id().c_str(), (long)mk::hours()); }
+// ---- Permanent army of a task force (docs/amphibious-army-link-research.md) ----
+// Every task force that carries embarked divisions owns ONE plain COrdersGroup (the player's "army"), named after it. Embarked divisions are moved into it (out of their old army, which is deleted when it
+// becomes empty) and stay in it after landing. The engine primitives are the ones its own code uses outside commands (FUN_100ffbd40): create FUN_100af7110, add FUN_100958e30, delete-if-empty FUN_100af2e70.
+static uintptr_t amph_group_ptr(uint64_t gk) {   // a group key resolves to an interior pointer; accept the candidate whose vtable is the plain COrdersGroup one (the army group class is not accepted)
+    if (!gk) return 0; uintptr_t r = amph_resolve(gk); if (!r) return 0; uintptr_t cand[2] = {r + 0x10, r}; uint64_t want = 0x1035174a0ULL + mk_slide();
+    for (uintptr_t g : cand) { uint64_t vt = 0; uint8_t ag = 0; if (amph::ptr_like(g) && amph::rd(g, &vt, 8) && vt == want && amph::rd(g + 0x39, &ag, 1) && ag == 0) return g; } return 0; }
+static void amph_army_sync() {
+    static auto t0 = std::chrono::steady_clock::now(); auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - t0).count() < 2.0) return; t0 = now;
+    if (mk_amph_bound_n < 1 || !g_amph_rebound) return; uintptr_t sl = mk_slide(); std::map<uint64_t, std::vector<uintptr_t>> by_tf;
+    for (int i = 0; i < mk_amph_bound_n && i < 256; i++) { uint64_t fk = mk_amph_bound[i][4]; uintptr_t u = amph_resolve(mk_amph_bound[i][6]); if (fk && amph::ptr_like(u)) by_tf[fk].push_back(u); }
+    bool changed = false;
+    for (auto &kv : by_tf) { uint64_t fk = kv.first; uintptr_t tf = amph_resolve(fk); if (!tf) continue; std::vector<uintptr_t> &us = kv.second; uintptr_t g = 0; auto it = g_tf_army.find(fk); if (it != g_tf_army.end()) g = amph_group_ptr(it->second);
+        std::vector<uintptr_t> movers; for (uintptr_t u : us) { uint64_t cur = amph::rq(u + 0xc0); if (g && cur == g) continue; movers.push_back(u); }
+        if (movers.empty()) continue; std::vector<uintptr_t> old_groups;
+        for (uintptr_t u : movers) {
+            char can = ((char (*)(uintptr_t, int, int))(0x101928060ULL + sl))(u, 0, 1); if (!can) { static int w = 0; if (w++ < 6) mk_log("[amph] army: division %llx cannot be regrouped (group leader or in an executing naval order), left where it is", (unsigned long long)u); continue; }
+            int owner = 0, gtag = 0; amph::rd(u + 0x1e0, &owner, 4);
+            if (!g) { uint64_t theatre = amph::rq(u + 0x298); if (!amph::ptr_like(theatre)) continue; std::string name = amph::resolve_fleet_name(tf); if (name.empty()) name = "Amphibious task force";
+                g = ((uintptr_t (*)(uint64_t, uint64_t, std::string *, uint64_t, uint64_t))(0x100af7110ULL + sl))(theatre, 0, &name, 0, 0); if (!amph::ptr_like(g)) { g = 0; continue; }
+                uint64_t gkey = amph::rq(g + 8); g_tf_army[fk] = gkey; changed = true; mk_log("[amph] army: created army '%s' (group %llx, key %llx) for task force %llx", name.c_str(), (unsigned long long)g, (unsigned long long)gkey, (unsigned long long)tf); }
+            amph::rd(g + 0x3c, &gtag, 4); if (gtag != owner) continue;
+            uint64_t old = amph::rq(u + 0xc0); ((void (*)(uint64_t, uint64_t, int, int))(0x100958e30ULL + sl))(g, u, 1, 1); changed = true;
+            if (old && old != g && std::find(old_groups.begin(), old_groups.end(), (uintptr_t)old) == old_groups.end()) old_groups.push_back((uintptr_t)old);
+            static int lg = 0; if (lg++ < 30) mk_log("[amph] army: division %llx moved into the army of task force %llx (old group %llx)", (unsigned long long)u, (unsigned long long)tf, (unsigned long long)old); }
+        for (uintptr_t og : old_groups) ((void (*)(uint64_t))(0x100af2e70ULL + sl))(og);   // deletes the old army when it is empty
+        if (g && amph::rq(g + 0x5c) == 0) { /* never leave an empty army we created */ uint64_t theatre = amph::rq(g + 0x40); int cnt = 0; amph::rd(g + 0x5c, &cnt, 4); if (cnt == 0 && amph::ptr_like(theatre)) { ((void (*)(uint64_t, uint64_t, int))(0x100af2ea0ULL + sl))(theatre, g, 1); g_tf_army.erase(fk); changed = true; mk_log("[amph] army: the new army stayed empty and was deleted"); } } }
+    if (changed) amph_sidecar_write();
+}
+// Naval invasion order of an army made of embarked divisions: the engine executor FUN_100b45e00 never launches units that are in a transfer, so when the order is executing and ready (preparation done,
+// source/route valid) the plugin lands the bound divisions of the order itself. Called before the original, which ignores the bound units anyway (mixed armies keep working).
+static void amph_order_take(uintptr_t order) {
+    if (mk_amph_bound_n < 1 || !amph::ptr_like(order)) return; uintptr_t sl = mk_slide(); int type = 0; uint8_t exec = 0; amph::rd(order + 0x30, &type, 4); amph::rd(order + 0x218, &exec, 1); if (type != 3 || !exec) return;
+    int n = 0; amph::rd(order + 0x1ec, &n, 4); uint64_t arr = amph::rq(order + 0x1e0); if (n < 1 || n > 512 || !amph::ptr_like(arr)) return; std::vector<uintptr_t> bound;
+    for (int i = 0; i < n; i++) { uint64_t m = amph::rq(arr + 8ULL * i); if (!amph::ptr_like(m)) continue; uint64_t vt = amph::rq(m), fn = amph::ptr_like(vt) ? amph::rq(vt + 0x28) : 0; if (!amph::ptr_like(fn)) continue; uint64_t u = ((uint64_t (*)(uint64_t))fn)(m); if (amph::ptr_like(u) && amph::bound_index_of_unit(u) >= 0) bound.push_back((uintptr_t)u); }
+    if (bound.empty()) return;
+    if (!((char (*)(uint64_t, int))(0x1008fbb60ULL + sl))(order, 0)) return;   // not ready: preparation, route, units
+    int tn = 0; amph::rd(order + 0x7c, &tn, 4); uint64_t ta = amph::rq(order + 0x70); int target = 0; if (tn > 0 && amph::ptr_like(ta)) amph::rd(ta, &target, 4); if (target <= 0) return;
+    static std::map<uintptr_t, long> last_note; long hr = (long)mk::hours(); char b[1024]; std::vector<uintptr_t> todo; for (uintptr_t u : bound) { if (!amph_land_job_exists(amph_key_of(u))) todo.push_back(u); }
+    if (todo.empty()) return; amph_land_units(todo, target, b, sizeof b, true); mk_log("[amph] army order: %s", b);
+    if (hr - last_note[order] >= 48 && strstr(b, "not next to")) { last_note[order] = hr; amph_notify_text("The invasion order is ready but the task force is not next to the target: move it to a sea province adjacent to the target."); }
+}
+MK_ORIG(amph_exec_order, void, (uintptr_t navy, uintptr_t order));
+MK_HOOK(amph_exec_order, void, (uintptr_t navy, uintptr_t order)) { amph_order_take(order); mkhook_orig_amph_exec_order(navy, order); }
 __attribute__((visibility("default"))) void mk_amph_poll() {
-    if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_mis_sig.clear(); g_dim_state.clear(); g_dim_pending.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
+    if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_mis_sig.clear(); g_dim_state.clear(); g_dim_pending.clear(); g_tf_army.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
     { static auto tr0 = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
       if (!g_amph_rebound && !g_amph_load_flag && g_amph_load_finished && std::chrono::duration<double>(nw - g_amph_load_done).count() > 1.5 && std::chrono::duration<double>(nw - tr0).count() > 0.5 && mk::hours() > 0) { tr0 = nw; amph_rebind_from_sidecar(); } }   // right after a load, from the poll: a paused game has no transfer ticks to do it
     PerfScope _all(PF_POLL_ALL);
     { PerfScope p(PF_POLL_OTHER); amph::remember_selection(); mode_tick(); }
     { PerfScope p(PF_POLL_CHIP); chip_poll(); }
     { PerfScope p(PF_POLL_DIM); dim_poll(); }
-    { PerfScope p(PF_POLL_ROWS); amph_land_poll(); amph_rows_poll(); amph_process_losses(); amph_toast_poll(); }
+    { PerfScope p(PF_POLL_ROWS); amph_army_sync(); amph_land_poll(); amph_rows_poll(); amph_process_losses(); amph_toast_poll(); }
     static auto t_log = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
     if (mk_amph_perf_log && std::chrono::duration<double>(nw - t_log).count() >= 10.0) { double secs = std::chrono::duration<double>(nw - t_log).count(); t_log = nw; std::string l;
         for (int i = 0; i < PF_N; i++) { uint64_t ns = g_pf_ns[i].exchange(0), c = g_pf_calls[i].exchange(0); char b[100]; snprintf(b, sizeof b, " | %s: %llu calls, %.1f ms (%.2f%%)", PF_NAME[i], (unsigned long long)c, ns / 1e6, ns / 1e9 / secs * 100.0); l += b; }
@@ -1658,6 +1705,7 @@ static bool amph_land_convert(LandJob &j, uintptr_t unit, std::string &why) {
     struct { int *data; int cap; int count; uint64_t pad; } vec; int ids[2] = {j.L, 0}; vec.data = ids; vec.cap = 2; vec.count = 1; vec.pad = 0;
     ((void (*)(uintptr_t, void *, char, int))(0x101929b40ULL + mk_slide()))(unit, &vec, 1, 1);
     j.conv = true; j.conv_hour = mk::hours(); j.last_log = 0; amph_land_log_unit("converted", unit, tr); return true; }
+static bool amph_land_job_exists(uint64_t ukey) { for (const LandJob &j : g_land_jobs) if (j.ukey == ukey) return true; return false; }
 static void amph_land_poll() {
     if (g_land_jobs.empty()) return; static auto t0 = std::chrono::steady_clock::now(); auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - t0).count() < 0.5) return; t0 = now;
     long hr = (long)mk::hours();
@@ -1683,13 +1731,13 @@ __attribute__((visibility("default"))) void mk_amph_do_land(int target, char *ou
     for (uintptr_t u : sel) { int t = amph::unit_type(u); if (t == 0 && amph::bound_index_of_unit(u) >= 0) units.push_back(u); else if (t == 1) for (int i = 0; i < mk_amph_bound_n; i++) if (mk_amph_bound[i][2] == u) units.push_back((uintptr_t)mk_amph_bound[i][1]); }
     amph_land_units(units, target, out, n);
 }
-static void amph_land_units(const std::vector<uintptr_t> &units, int target, char *out, int n) {
+static void amph_land_units(const std::vector<uintptr_t> &units, int target, char *out, int n, bool prepared) {
     std::string msg;
     if (units.empty()) { snprintf(out, n, "Select embarked divisions or their task force first."); return; }
     uint64_t tprov = amph_province(target);
     if (target > 0 && amph::pid_of(tprov) == target && !amph::is_land(tprov)) { snprintf(out, n, "Province %d is a sea province.", target); return; }
     if (target <= 0 || amph::pid_of(tprov) != target) { snprintf(out, n, "Province %d does not exist (type province_ids in the console to show the ids on the map).", target); return; }
-    int done = 0, queued = 0; double prep = mk_amph_land_prep ? amph_prep_hours() : 0.0; long ready = (long)mk::hours() + (long)(prep + 0.999);
+    int done = 0, queued = 0; double prep = (mk_amph_land_prep && !prepared) ? amph_prep_hours() : 0.0; long ready = (long)mk::hours() + (long)(prep + 0.999);
     for (uintptr_t u : units) { char nm[64]; snprintf(nm, sizeof nm, "division %llx", (unsigned long long)u); int bi = amph::bound_index_of_unit(u); if (bi < 0) continue;
         for (const LandJob &j : g_land_jobs) if (j.ukey == amph_key_of(u)) { msg += std::string(nm) + ": already landing\n"; goto next_unit; }
         { uintptr_t fl = amph_resolve(mk_amph_bound[bi][4]); uint64_t fprov = fl ? amph::rq(fl + 0x1f0) : 0; int P = amph::pid_of(fprov);

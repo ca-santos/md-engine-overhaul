@@ -2,9 +2,9 @@
 # Chip lab: embark in port with the flow injector (no UI clicks) and photograph the game window itself. Shots in build/shots34
 NF="$(cd "$(dirname "$0")/.." && pwd)"; cd "$NF" || exit 1
 LOG=build/game/modkit/modkit.log; REP=build/lab_report34.txt; : > "$REP"; D="$HOME/Documents/Paradox Interactive/Hearts of Iron IV"; RESTORE_SRC="$HOME/Documents/hoi4-save-backups/amph-20261121-1552/continue_game.json"
-restore_save() { [ -f "$RESTORE_SRC" ] && cp -c "$RESTORE_SRC" "$D/continue_game.json"; }
+restore_save() { [ -f "$RESTORE_SRC" ] && cp -c "$RESTORE_SRC" "$D/continue_game.json"; for f in "$HOME/Documents/hoi4-save-backups/sidecars"/amph_bound*.txt; do [ -f "$f" ] && cp "$f" "$D/"; done; }
 say() { echo "$*" | tee -a "$REP"; }
-export MK_UI_CMDS="$NF/build/cmds34.txt" MK_UI_OUT="$NF/build/out34.txt" MK_UI_SHOTS="$NF/build/shots34"; mkdir -p build/shots34; rm -f build/shots34/*; : > build/cmds34.txt; : > build/out34.txt; rm -f "$D/amph_bound.txt" "$D"/amph_bound_*.txt 2>/dev/null
+export MK_UI_CMDS="$NF/build/cmds34.txt" MK_UI_OUT="$NF/build/out34.txt" MK_UI_SHOTS="$NF/build/shots34"; mkdir -p build/shots34; rm -f build/shots34/*; : > build/cmds34.txt; : > build/out34.txt; SCB="$HOME/Documents/hoi4-save-backups/sidecars"; mkdir -p "$SCB"; cp -n "$D"/amph_bound*.txt "$SCB"/ 2>/dev/null; rm -f "$D/amph_bound.txt" "$D"/amph_bound_*.txt 2>/dev/null   # the owner's sidecars are kept in $SCB and put back by restore_save
 pgrep -x hoi4 >/dev/null && { say "game already running"; exit 1; }
 restore_save; nohup ./hoi4nf run --yes -- -continuelastsave > build/run.out 2>&1 &
 for i in $(seq 1 80); do grep -q "P25 idle hook tick 1" "$LOG" 2>/dev/null && [ "$(find "$LOG" -mmin -4 | wc -l)" = 1 ] && break; sleep 3; done
