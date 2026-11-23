@@ -1006,6 +1006,12 @@ static void amph_wings_sync() {
         for (uintptr_t w : cur) { if (ws.count(w) || !g_wing_claimed.count(amph_key_of(w))) continue; to_detach++; if (mk_amph_wings_mode >= 2) { ((void (*)(uint64_t))(0x10004a310ULL + sl))(w); g_wing_claimed.erase(amph_key_of(w)); detached++; } }
         char b[160]; snprintf(b, sizeof b, "wanted %zu attached %zu to_attach %d to_detach %d ineligible %d did +%d -%d mode %d", wanted.size(), cur.size(), to_attach, to_detach, ineligible, attached, detached, (int)mk_amph_wings_mode);
         if (last_sig[kv.first] != b) { last_sig[kv.first] = b; mk_log("[amph] wings: task force %llx army %llx: %s", (unsigned long long)tf, (unsigned long long)g, b); } } }
+// Ship row tooltip (called through dlsym by the missile plugin's ship row tooltip hook): the amphibious lift of the ship in the current model (weight of the embarked divisions it can carry, from its real modules).
+// The colours come from localisation keys (raw section signs are not interpreted in a tooltip string).
+extern "C" __attribute__((visibility("default"))) bool mk_amph_append_ship_tooltip(uintptr_t ship, void *tooltip_str) {
+    if (!amph::ptr_like(ship) || !tooltip_str) return false; uintptr_t D = amph::design_of_ship(ship); if (!D) return false; double lift = amph::design_lift(D); if (lift <= 0) return false;
+    std::string Y = chip_loc("MK_AMPH_Y"), E = chip_loc("MK_AMPH_E"), G = chip_loc("MK_AMPH_G"); char b[200]; snprintf(b, sizeof b, "\n%sAmphibious lift:%s %s+%.2f%s (transport weight of embarked divisions)", Y.c_str(), E.c_str(), G.c_str(), lift, E.c_str());
+    std::string *t = (std::string *)((uint8_t *)tooltip_str + 0x18); t->append(b); return true; }   // the caller passes the tooltip object: its text is a std::string at +0x18 (the caller itself writes its own texts there)
 __attribute__((visibility("default"))) void mk_amph_poll() {
     if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_mis_sig.clear(); g_dim_state.clear(); g_dim_pending.clear(); g_tf_army.clear(); g_wing_claimed.clear(); amph_land_reset(); amph::g_remembered_keys.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
     { static auto tr0 = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
