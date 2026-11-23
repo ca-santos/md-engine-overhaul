@@ -1,0 +1,89 @@
+{
+  "id": "editbox",
+  "label": "Edit box",
+  "category": "inputs",
+  "guiType": "editBoxType",
+  "sizeMode": "required",
+  "defaults": {
+    "name": "editbox",
+    "cols": 16,
+    "rows": 3,
+    "props": {
+      "font": "hoi_18mbs"
+    }
+  },
+  "preview": {
+    "renderer": "text"
+  },
+  "props": [
+    {
+      "key": "text",
+      "kind": "text",
+      "group": "text"
+    },
+    {
+      "key": "font",
+      "kind": "font",
+      "group": "text"
+    },
+    {
+      "key": "only_numbers",
+      "kind": "bool",
+      "group": "behavior"
+    },
+    {
+      "key": "is_multiline",
+      "kind": "bool",
+      "group": "behavior"
+    },
+    {
+      "key": "Orientation",
+      "kind": "enum",
+      "options": [
+        "UPPER_LEFT",
+        "UPPER_RIGHT",
+        "LOWER_LEFT",
+        "LOWER_RIGHT",
+        "CENTER",
+        "CENTER_UP",
+        "CENTER_DOWN"
+      ],
+      "group": "layout"
+    },
+    {
+      "key": "texturefile",
+      "label": "Background texture",
+      "kind": "string",
+      "group": "sprite"
+    },
+    {
+      "key": "format",
+      "label": "Text alignment",
+      "kind": "enum",
+      "options": [
+        "left",
+        "center",
+        "right"
+      ],
+      "group": "text"
+    }
+  ],
+  "previewSize": {
+    "cols": 16,
+    "rows": 3
+  },
+  "presets": [
+    {
+      "label": "Edit box (dialog)",
+      "hint": "small_tiles_dialog background, as in the game's dialogs",
+      "category": "inputs",
+      "name": "input",
+      "props": {
+        "font": "hoi_18mbs",
+        "texturefile": "gfx/interface/small_tiles_dialog.dds"
+      },
+      "cols": 16,
+      "rows": 3
+    }
+  ]
+}

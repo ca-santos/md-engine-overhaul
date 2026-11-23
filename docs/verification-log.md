@@ -36,3 +36,77 @@ See `docs/missile-system.md` section 11.
 | Ship reaches a friendly port and reloads | Porter province 8266 (owner 0) -> 12140 (owner 133), missiles 0 -> 4 | same |
 | Deadlock fix | `sample` of the frozen process showed `std::mutex::lock` inside `mkhook_fleet_update`; after the fix the run completed | `troubleshooting.md` |
 | Not tested | refund on cancel, ship destroyed before launch, the 17 new raids, submarines, allied port | `missile-raids.md` section 5 |
+
+## GUI layout editor (2026-11-22, `gui-editor.md`)
+
+| Claim | Evidence | Where |
+|---|---|---|
+| Parser reads and re-serialises every interface script of the game | 616 `.gui`/`.gfx` files identical after parse -> serialize -> parse; 5 vanilla files miss a closing `}` and are closed with a warning | `tools/gui-editor/tests/clausewitz.test.ts` and survey |
+| JSON round trip is lossless | 454 game `.gui` (23 432 elements) and the submod `.gui` files: import -> JSON -> generate equals the original after normalisation | `tests/roundtrip.test.ts` |
+| 84 % of vanilla elements are off the 8 px grid and are kept verbatim | 19 666 of 23 432 elements | same test output |
+| FA icon -> PNG -> DDS keeps colour and alpha | DDS 64x64, 32 bit, no FourCC (vanilla layout); first opaque pixel `[255,204,0]` for `#ffcc00`. A bug was found and fixed: FA 7 paths use `fill="currentColor"` and came out black | `tests/assets.test.ts` |
+| Export blocks on errors, refuses to overwrite hand-written submod files, rejects unsafe paths and foreign hosts | HTTP 422 / 409 / 400 / 403 in the server tests; the submod raid file was left byte-identical | `tests/server.test.ts` |
+| User component packs, custom emitters, broken packs skipped | tests with temp pack folders | `tests/packs.test.ts` |
+| Browser behaviour | Chrome on localhost: palette click and drag, collision-free placement, drag moves exactly +5 columns/+2 rows, sprite change that overflows moves the element, FA icons applied, sheet upload -> 22 of 32 tiles detected, leftover reported, tiles named and saved, raid window of the submod rendered with its game textures, "Snap everything inside" moved 63 elements, preview and export dialogs | session log |
+| Not verified | the exported files in the running game (DDS acceptance, one-frame button sprites), preview fidelity against captures, fonts | `gui-editor.md` known limits |
+
+## GUI editor preview fidelity (2026-11-22)
+
+| Claim | Evidence | Where |
+|---|---|---|
+| Preview of the missile salvo panel matches the game's look | side by side with `build/shots/raid0.png` (older layout): same fonts, pill buttons, title, rows | `docs/img/gui-editor-raid-panel-vs-game.png` |
+| Bug: `size = { x y }` was ignored, buttons drew at sprite size | 65 vanilla `.gui` files and the raid panel use it; fixed and tested | `tests/layout.test.ts` |
+| Bug: `.gfx` naming a missing `.tga`/page file left sprites and fonts unloaded | the game falls back to the `.dds`; index now does the same (512 -> 390 sprites without size, the rest have no file) | `tests/layout.test.ts`, `tests/textres.test.ts` |
+| Found: the submod sprite `GFX_mk_active_tile` points to `gfx/interface/button_121x38_green.dds`, which is not in this install | shown as a hatched marker; the older game capture shows green bars, so check this texture | `submod-missile-vls/interface/mk_picker.gfx` |
+
+## GUI editor: selection, locking, overlaps, fix screen (2026-11-22)
+
+| Claim | Evidence | Where |
+|---|---|---|
+| Overlaps allowed by default, refused only with *block overlaps* | unit test | `tests/editor.test.ts` |
+| Group move, delete, duplicate, copy/paste, align; locked and plugin-owned elements protected | unit tests; in the browser: rectangle selection of 23 then 12 elements, group drag, Delete kept 12 plugin-owned elements and said so | same, session log |
+| Lock: unselectable, click passes through, container covers children | unit test and browser (clicking the locked close button selected the window behind it) | same |
+| Fix screen: snap, sizes, inside (<= 4 cells), names, overlaps, locked untouched; dialog shows the counts | unit tests and browser | same |
+| Bug found and fixed: moving or snapping an element that came from a game file dropped its exact `size` (a 224x392 panel became 80x80) | the position now goes on the grid and `raw.size` stays; the share of off-grid elements fell from 84 % to 53.5 % | `tests/editor.test.ts`, `tests/roundtrip.test.ts` |
+| Bug found and fixed: rubber-band selection ignored the release point (fast drags selected nothing) | browser | `web/src/Stage.tsx` |
+
+## GUI editor: drag landing in the wrong place (2026-11-22)
+
+| Claim | Evidence | Where |
+|---|---|---|
+| Bug: a dragged element landed at a multiple of the distance | pointer events bubble from the element to its containers and each had the handlers; the group move adds a delta, so it ran once per ancestor. Reproduced in the browser: 82 px drag -> column 26 (expected 13) | `web/src/Stage.tsx` |
+| Fixed: release is processed once (drag kept in a ref, `stopPropagation`) | same drag -> column 13. Elements still at their exact game pixels also show where they will land (nearest cell) during the drag instead of jumping on release | same, browser |
+
+## GUI editor: presets, comments, lock fix, shared editing (2026-11-22)
+
+| Claim | Evidence | Where |
+|---|---|---|
+| 35 ready-made presets (panels, buttons, text, inputs); every sprite they name exists in the game | unit test against the sprite index; palette cards show real previews | `tests/editor.test.ts` |
+| Locking an element no longer locks its children | unit test; browser: window locked, the title inside it still selectable with handles | same |
+| Comment per element, written as `# ...` above it in the generated `.gui` | unit test; browser preview of the generated text | same |
+| Multi-selection: three-state flags, shared comment, shared properties with `(mixed)`, one undo step | unit test and browser | same |
+
+## GUI editor: Millennium Dawn interface (2026-11-22)
+
+| Claim | Evidence | Where |
+|---|---|---|
+| Millennium Dawn (Workshop 2777392649, v2.0.3) is detected and its interface is available | `/api/info` lists the sources Game, Millennium Dawn, Submod; 78 479 sprites (56 447 from MD), 596 screens (285 from MD); mod sprites and screens shown in the browser with their own textures | `server/config.ts` |
+| All 288 MD `.gui` files survive import -> JSON -> generate | test over the installed mod; 8 empty files needed a fix (an imported file with no `guiTypes` stays without one) | `tests/roundtrip.test.ts` |
+| The sprite list (13 MB) is gzip-compressed on the wire | 975 KB measured | `server/server.ts` |
+
+## GUI editor: nesting, layer order, paste layout, text alignment (2026-11-22)
+
+| Claim | Evidence | Where |
+|---|---|---|
+| Adding panels in a row no longer nests them; nesting is an explicit choice | unit test; browser: Framed window then Plain panel are siblings in the layers list | `tests/editor.test.ts` |
+| Layer order (forward/backward/front/back), out of / into a container and ungroup keep elements where they are on screen | unit tests (positions 6,7 after leaving a box at 4,4; no drift after in/out; ungroup is one undo step); browser: order buttons change the list | same |
+| Duplicate and paste keep the arrangement of a group, exact game pixels included; a group moves rigidly | unit tests (gaps of 3 px and 19 px preserved) and browser (two panels duplicated together) | same |
+| Alignment: text boxes already worked; buttons, checkboxes and edit boxes had no alignment, vertical alignment was ignored | browser: button text moves right with *Text alignment: right* | `web/src/render.tsx`, packs |
+
+## Salvo panel redesign installed in the submod (2026-11-23)
+
+| Claim | Evidence | Where |
+|---|---|---|
+| The written `country_raids_view.gui` parses strictly, its other 13 windows equal the old file's, and all 59 names the plugin looks up exist exactly once | script over the file in the submod (not the JSON); names taken from `mk_raidui.h` | `docs/missile-raids.md` Layout v2 |
+| All 48 sprites it names are known; one has no texture file in this install | `GFX_mk_active_tile` -> `button_121x38_green.dds` (also in the old file) | same |
+| Not verified | behaviour in the running game (visibility per raid type, clicks on the new buttons, tooltips, the taller window for the other raid types) | owner's test |

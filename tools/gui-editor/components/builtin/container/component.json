@@ -1,0 +1,145 @@
+{
+  "id": "container",
+  "label": "Container",
+  "category": "layout",
+  "guiType": "containerWindowType",
+  "container": true,
+  "sizeMode": "required",
+  "defaults": {
+    "name": "container",
+    "cols": 16,
+    "rows": 12
+  },
+  "preview": {
+    "renderer": "box"
+  },
+  "props": [
+    {
+      "key": "Orientation",
+      "kind": "enum",
+      "options": [
+        "UPPER_LEFT",
+        "UPPER_RIGHT",
+        "LOWER_LEFT",
+        "LOWER_RIGHT",
+        "CENTER",
+        "CENTER_UP",
+        "CENTER_DOWN",
+        "CENTER_LEFT",
+        "CENTER_RIGHT"
+      ],
+      "group": "layout"
+    },
+    {
+      "key": "origo",
+      "kind": "enum",
+      "options": [
+        "UPPER_LEFT",
+        "UPPER_RIGHT",
+        "LOWER_LEFT",
+        "LOWER_RIGHT",
+        "CENTER",
+        "CENTER_UP",
+        "CENTER_DOWN"
+      ],
+      "group": "layout"
+    },
+    {
+      "key": "clipping",
+      "kind": "bool",
+      "group": "layout"
+    },
+    {
+      "key": "moveable",
+      "kind": "bool",
+      "group": "behavior"
+    },
+    {
+      "key": "alwaystransparent",
+      "kind": "bool",
+      "group": "behavior"
+    }
+  ],
+  "presets": [
+    {
+      "label": "Framed window",
+      "hint": "the game's window frame (GFX_tiled_bg)",
+      "category": "panels",
+      "name": "window",
+      "props": {},
+      "cols": 30,
+      "rows": 24,
+      "extra": "background = { name = \"Background\" spriteType = \"GFX_tiled_bg\" }"
+    },
+    {
+      "label": "Plain panel",
+      "hint": "flat dark panel (GFX_tiled_plain_bg)",
+      "category": "panels",
+      "name": "panel",
+      "props": {},
+      "cols": 24,
+      "rows": 16,
+      "extra": "background = { name = \"Background\" spriteType = \"GFX_tiled_plain_bg\" }"
+    },
+    {
+      "label": "Dark panel",
+      "hint": "dark inset panel (GFX_tiled_window_small)",
+      "category": "panels",
+      "name": "dark_panel",
+      "props": {},
+      "cols": 20,
+      "rows": 14,
+      "extra": "background = { name = \"Background\" spriteType = \"GFX_tiled_window_small\" }"
+    },
+    {
+      "label": "Thin border panel",
+      "hint": "GFX_tiled_window_thin_border",
+      "category": "panels",
+      "name": "thin_panel",
+      "props": {},
+      "cols": 20,
+      "rows": 14,
+      "extra": "background = { name = \"Background\" spriteType = \"GFX_tiled_window_thin_border\" }"
+    },
+    {
+      "label": "Paper panel",
+      "hint": "GFX_tiled_paper_flat_bg",
+      "category": "panels",
+      "name": "paper_panel",
+      "props": {},
+      "cols": 20,
+      "rows": 14,
+      "extra": "background = { name = \"Background\" spriteType = \"GFX_tiled_paper_flat_bg\" }"
+    },
+    {
+      "label": "Small box",
+      "hint": "rounded box (GFX_mini_tooltip)",
+      "category": "panels",
+      "name": "box",
+      "props": {},
+      "cols": 10,
+      "rows": 5,
+      "extra": "background = { name = \"Background\" spriteType = \"GFX_mini_tooltip\" }"
+    },
+    {
+      "label": "Header bar",
+      "hint": "GFX_tiled_header_1",
+      "category": "panels",
+      "name": "header",
+      "props": {},
+      "cols": 24,
+      "rows": 5,
+      "extra": "background = { name = \"Background\" spriteType = \"GFX_tiled_header_1\" }"
+    },
+    {
+      "label": "Highlight frame",
+      "hint": "selection frame (GFX_tiled_frame_selected)",
+      "category": "panels",
+      "name": "frame",
+      "props": {},
+      "cols": 12,
+      "rows": 8,
+      "extra": "background = { name = \"Background\" spriteType = \"GFX_tiled_frame_selected\" }"
+    }
+  ]
+}

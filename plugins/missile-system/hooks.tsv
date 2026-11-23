@@ -59,3 +59,5 @@ fleet_update	0x100ac78e0
 repair_detach	0x100ad14d0
 repair_tick	0x100ad1ca0
 loc_lookup	0x10281c840
+ui_unit_list	0x1015089a0
+tip_format	0x101039a90

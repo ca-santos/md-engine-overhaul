@@ -1,0 +1,60 @@
+{
+  "id": "gridbox",
+  "label": "Grid box",
+  "category": "layout",
+  "guiType": "gridBoxType",
+  "sizeMode": "required",
+  "defaults": {
+    "name": "gridbox",
+    "cols": 16,
+    "rows": 8,
+    "props": {
+      "format": "UPPER_LEFT"
+    }
+  },
+  "preview": {
+    "renderer": "grid"
+  },
+  "props": [
+    {
+      "key": "format",
+      "kind": "enum",
+      "options": [
+        "UPPER_LEFT",
+        "UPPER_RIGHT",
+        "LOWER_LEFT",
+        "LOWER_RIGHT",
+        "CENTER"
+      ],
+      "group": "layout"
+    },
+    {
+      "key": "max_slots_horizontal",
+      "kind": "number",
+      "group": "slots"
+    },
+    {
+      "key": "max_slots_vertical",
+      "kind": "number",
+      "group": "slots"
+    },
+    {
+      "key": "Orientation",
+      "kind": "enum",
+      "options": [
+        "UPPER_LEFT",
+        "UPPER_RIGHT",
+        "LOWER_LEFT",
+        "LOWER_RIGHT",
+        "CENTER",
+        "CENTER_UP",
+        "CENTER_DOWN"
+      ],
+      "group": "layout"
+    }
+  ],
+  "previewSize": {
+    "cols": 16,
+    "rows": 8
+  }
+}

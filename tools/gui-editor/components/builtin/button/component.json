@@ -1,0 +1,256 @@
+{
+  "id": "button",
+  "label": "Button",
+  "category": "basic",
+  "guiType": "buttonType",
+  "sizeMode": "optional",
+  "defaults": {
+    "name": "button",
+    "props": {
+      "spriteType": "GFX_button_148x34",
+      "buttonText": "Button",
+      "buttonFont": "hoi_18mbs",
+      "clicksound": "click"
+    }
+  },
+  "preview": {
+    "renderer": "button"
+  },
+  "props": [
+    {
+      "key": "spriteType",
+      "label": "Sprite",
+      "kind": "sprite",
+      "group": "sprite"
+    },
+    {
+      "key": "quadTextureSprite",
+      "label": "Quad sprite",
+      "kind": "sprite",
+      "group": "sprite"
+    },
+    {
+      "key": "frame",
+      "kind": "number",
+      "group": "sprite"
+    },
+    {
+      "key": "scale",
+      "kind": "number",
+      "group": "sprite"
+    },
+    {
+      "key": "buttonText",
+      "label": "Text",
+      "kind": "text",
+      "group": "text"
+    },
+    {
+      "key": "text",
+      "label": "Text (alt)",
+      "kind": "text",
+      "group": "text"
+    },
+    {
+      "key": "buttonFont",
+      "label": "Font",
+      "kind": "font",
+      "group": "text"
+    },
+    {
+      "key": "font",
+      "label": "Font (alt)",
+      "kind": "font",
+      "group": "text"
+    },
+    {
+      "key": "shortcut",
+      "kind": "string",
+      "group": "behavior"
+    },
+    {
+      "key": "clicksound",
+      "kind": "string",
+      "group": "behavior"
+    },
+    {
+      "key": "oversound",
+      "kind": "string",
+      "group": "behavior"
+    },
+    {
+      "key": "Orientation",
+      "kind": "enum",
+      "options": [
+        "UPPER_LEFT",
+        "UPPER_RIGHT",
+        "LOWER_LEFT",
+        "LOWER_RIGHT",
+        "CENTER",
+        "CENTER_UP",
+        "CENTER_DOWN",
+        "CENTER_LEFT",
+        "CENTER_RIGHT"
+      ],
+      "group": "layout"
+    },
+    {
+      "key": "centerPosition",
+      "kind": "bool",
+      "group": "layout"
+    },
+    {
+      "key": "alwaystransparent",
+      "kind": "bool",
+      "group": "behavior"
+    },
+    {
+      "key": "pdx_tooltip",
+      "kind": "string",
+      "group": "tooltip"
+    },
+    {
+      "key": "tooltip",
+      "kind": "string",
+      "group": "tooltip"
+    },
+    {
+      "key": "format",
+      "label": "Text alignment",
+      "kind": "enum",
+      "options": [
+        "left",
+        "center",
+        "right"
+      ],
+      "group": "text"
+    },
+    {
+      "key": "vertical_alignment",
+      "label": "Vertical alignment",
+      "kind": "enum",
+      "options": [
+        "top",
+        "center",
+        "bottom"
+      ],
+      "group": "text"
+    }
+  ],
+  "previewSize": {
+    "cols": 8,
+    "rows": 3
+  },
+  "presets": [
+    {
+      "label": "Button 148",
+      "category": "buttons",
+      "name": "button",
+      "props": {
+        "spriteType": "GFX_button_148x34",
+        "clicksound": "click",
+        "buttonText": "Button",
+        "buttonFont": "hoi_18mbs"
+      },
+      "hint": "GFX_button_148x34, the standard button"
+    },
+    {
+      "label": "Button 123",
+      "category": "buttons",
+      "name": "button",
+      "props": {
+        "spriteType": "GFX_button_123x34",
+        "clicksound": "click",
+        "buttonText": "Button",
+        "buttonFont": "hoi_18mbs"
+      }
+    },
+    {
+      "label": "Button 94",
+      "category": "buttons",
+      "name": "button",
+      "props": {
+        "spriteType": "GFX_button_94x31",
+        "clicksound": "click",
+        "buttonText": "Button",
+        "buttonFont": "hoi_18mbs"
+      }
+    },
+    {
+      "label": "Button 221",
+      "category": "buttons",
+      "name": "button",
+      "props": {
+        "spriteType": "GFX_button_221x34",
+        "clicksound": "click",
+        "buttonText": "Button",
+        "buttonFont": "hoi_18mbs"
+      }
+    },
+    {
+      "label": "Button 261",
+      "category": "buttons",
+      "name": "button",
+      "props": {
+        "spriteType": "GFX_button_261x34",
+        "clicksound": "click",
+        "buttonText": "Button",
+        "buttonFont": "hoi_18mbs"
+      }
+    },
+    {
+      "label": "Small button",
+      "category": "buttons",
+      "name": "small_button",
+      "props": {
+        "quadTextureSprite": "GFX_mini_tooltip",
+        "clicksound": "click",
+        "buttonText": "OK",
+        "buttonFont": "hoi_16mbs"
+      },
+      "cols": 6,
+      "rows": 3,
+      "hint": "stretched to its size (GFX_mini_tooltip)"
+    },
+    {
+      "label": "Wide small button",
+      "category": "buttons",
+      "name": "bar_button",
+      "props": {
+        "quadTextureSprite": "GFX_mini_tooltip",
+        "clicksound": "click",
+        "buttonText": "Button",
+        "buttonFont": "hoi_16mbs"
+      },
+      "cols": 24,
+      "rows": 3
+    },
+    {
+      "label": "Close button",
+      "category": "buttons",
+      "name": "close_button",
+      "props": {
+        "quadTextureSprite": "GFX_closebutton_small",
+        "clicksound": "click"
+      }
+    },
+    {
+      "label": "Arrow up",
+      "category": "buttons",
+      "name": "arrow_up",
+      "props": {
+        "spriteType": "GFX_arrow_up_small",
+        "clicksound": "click"
+      }
+    },
+    {
+      "label": "Arrow down",
+      "category": "buttons",
+      "name": "arrow_down",
+      "props": {
+        "spriteType": "GFX_arrow_down_small",
+        "clicksound": "click"
+      }
+    }
+  ]
+}

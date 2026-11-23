@@ -1,0 +1,224 @@
+{
+  "id": "text",
+  "label": "Text box",
+  "category": "basic",
+  "guiType": "instantTextBoxType",
+  "sizeMode": "maxwh",
+  "defaults": {
+    "name": "text",
+    "cols": 12,
+    "rows": 3,
+    "props": {
+      "font": "hoi_18mbs",
+      "text": "Text",
+      "format": "left"
+    }
+  },
+  "preview": {
+    "renderer": "text"
+  },
+  "props": [
+    {
+      "key": "text",
+      "kind": "text",
+      "group": "text"
+    },
+    {
+      "key": "font",
+      "kind": "font",
+      "group": "text"
+    },
+    {
+      "key": "format",
+      "kind": "enum",
+      "options": [
+        "left",
+        "right",
+        "center",
+        "centre"
+      ],
+      "group": "text"
+    },
+    {
+      "key": "fixedsize",
+      "kind": "bool",
+      "group": "text"
+    },
+    {
+      "key": "multiline",
+      "kind": "bool",
+      "group": "text"
+    },
+    {
+      "key": "vertical_alignment",
+      "kind": "enum",
+      "options": [
+        "top",
+        "center",
+        "bottom"
+      ],
+      "group": "text"
+    },
+    {
+      "key": "maxWidth",
+      "kind": "number",
+      "group": "size"
+    },
+    {
+      "key": "maxHeight",
+      "kind": "number",
+      "group": "size"
+    },
+    {
+      "key": "borderSize",
+      "kind": "string",
+      "group": "text"
+    },
+    {
+      "key": "Orientation",
+      "kind": "enum",
+      "options": [
+        "UPPER_LEFT",
+        "UPPER_RIGHT",
+        "LOWER_LEFT",
+        "LOWER_RIGHT",
+        "CENTER",
+        "CENTER_UP",
+        "CENTER_DOWN",
+        "CENTER_LEFT",
+        "CENTER_RIGHT"
+      ],
+      "group": "layout"
+    },
+    {
+      "key": "alwaystransparent",
+      "kind": "bool",
+      "group": "behavior"
+    },
+    {
+      "key": "pdx_tooltip",
+      "kind": "string",
+      "group": "tooltip"
+    }
+  ],
+  "presets": [
+    {
+      "label": "Title",
+      "category": "text",
+      "name": "title",
+      "props": {
+        "font": "hoi_24header",
+        "text": "Title",
+        "format": "center",
+        "fixedsize": "yes"
+      },
+      "cols": 20,
+      "rows": 4
+    },
+    {
+      "label": "Big title",
+      "category": "text",
+      "name": "big_title",
+      "props": {
+        "font": "hoi_36header",
+        "text": "Title",
+        "format": "center",
+        "fixedsize": "yes"
+      },
+      "cols": 24,
+      "rows": 6
+    },
+    {
+      "label": "Heading",
+      "category": "text",
+      "name": "heading",
+      "props": {
+        "font": "hoi_20b",
+        "text": "Heading",
+        "format": "left",
+        "fixedsize": "yes"
+      },
+      "cols": 20,
+      "rows": 3
+    },
+    {
+      "label": "Label",
+      "category": "text",
+      "name": "label",
+      "props": {
+        "font": "hoi_18mbs",
+        "text": "Label",
+        "format": "left",
+        "fixedsize": "yes"
+      },
+      "cols": 16,
+      "rows": 3
+    },
+    {
+      "label": "Small text",
+      "category": "text",
+      "name": "small_text",
+      "props": {
+        "font": "hoi_16mbs",
+        "text": "Text",
+        "format": "left",
+        "fixedsize": "yes"
+      },
+      "cols": 16,
+      "rows": 2
+    },
+    {
+      "label": "Centered text",
+      "category": "text",
+      "name": "centered_text",
+      "props": {
+        "font": "hoi_18mbs",
+        "text": "Text",
+        "format": "center",
+        "fixedsize": "yes"
+      },
+      "cols": 16,
+      "rows": 3
+    },
+    {
+      "label": "Value (right)",
+      "category": "text",
+      "name": "value",
+      "props": {
+        "font": "hoi_16mbs",
+        "text": "0",
+        "format": "right",
+        "fixedsize": "yes"
+      },
+      "cols": 8,
+      "rows": 2
+    },
+    {
+      "label": "Paragraph",
+      "category": "text",
+      "name": "paragraph",
+      "props": {
+        "font": "hoi_16mbs",
+        "text": "Write a longer text here.",
+        "format": "left",
+        "fixedsize": "yes",
+        "multiline": "yes"
+      },
+      "cols": 24,
+      "rows": 8
+    },
+    {
+      "label": "Big number",
+      "category": "text",
+      "name": "big_number",
+      "props": {
+        "font": "hoi_30header",
+        "text": "0",
+        "format": "center",
+        "fixedsize": "yes"
+      },
+      "cols": 8,
+      "rows": 5
+    }
+  ]
+}

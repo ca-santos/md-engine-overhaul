@@ -1,0 +1,27 @@
+{
+  "name": "hoi4nf-gui-editor",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Browser grid editor for HOI4 .gui screens (JSON -> .gui/.gfx)",
+  "scripts": {
+    "test": "node --test tests/*.test.ts",
+    "build:web": "vite build web",
+    "dev:web": "vite web",
+    "serve": "node server/server.ts"
+  },
+  "dependencies": {
+    "@fortawesome/fontawesome-free": "^7.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  }
+}

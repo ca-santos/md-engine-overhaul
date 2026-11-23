@@ -16,6 +16,7 @@
 | `platform-notes.md` | you want to port to Windows or Linux, or survive game updates |
 | `cross-platform/README.md` | you execute the cross-platform work: specs, tasks M0 to M9, tests, risks, resume instructions |
 | `cross-platform-plan.md` | you plan macOS, Windows (and Linux) support with one plugin code base (option C) |
+| `gui-editor.md` | you work on the browser GUI layout editor (grid, component packs, icons, JSON to `.gui`) |
 | `roadmap.md` | you plan the next steps |
 | `migration-from-relab.md` | you come from `re-lab/modkit` and want to know what moved |
 | `submod.md` | you install, update or test the submod in `submod-missile-vls/` |
