@@ -20,3 +20,4 @@ amph_sink	0x100acb650
 amph_exec_order	0x100b45e00
 amph_origin_ok	0x100904570
 amph_launch_prov	0x100911420
+amph_target_valid	0x100903980

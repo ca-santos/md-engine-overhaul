@@ -831,6 +831,7 @@ namespace amph { static double tf_capacity(uintptr_t tf); static double tf_used(
 static void amph_land_units(const std::vector<uintptr_t> &units, int target, char *out, int n, bool prepared = false);   // prepared: the engine order already waited the preparation time
 static bool amph_hostile_province(uintptr_t unit, uint64_t prov); static uint64_t amph_province(int id); static void amph_prov_adjacent(uint64_t prov, std::vector<int> &out);
 static bool amph_land_job_exists(uint64_t ukey);   // a landing job of this division is running
+static bool amph_pick_start(uintptr_t tf, std::string &msg);   // the Land button at sea: engine planner tool as the province picker
 static void amph_land_poll();   // beach landing jobs (defined with mk_amph_do_land)
 static bool amph_player_selected_bound();   // true when the player has an embarked division selected (the engine also issues some of these command tokens by itself, e.g. after a load: those must not pop a message)
 static void amph_notify_text(const std::string &body);   // one-line toast for the player (defined further down)
@@ -1364,6 +1365,7 @@ static void disembark_units(const std::vector<uintptr_t> &units, char *out, int 
         char nm[64]; snprintf(nm, sizeof nm, "division %llx", (unsigned long long)u);
         if (!amph::is_land(prov) && amph::ptr_like(prov)) {   // at sea: a beach landing next to the task force. Exactly one hostile coastal land province = land there, otherwise list the candidates
             std::vector<int> adj, hostile, other; amph_prov_adjacent(prov, adj); for (int id : adj) { uint64_t pp = amph_province(id); if (!amph::ptr_like(pp) || !amph::is_land(pp)) continue; (amph_hostile_province(u, pp) ? hostile : other).push_back(id); }
+            { uint64_t fk = 0; for (int bi = 0; bi < mk_amph_bound_n && bi < 256; bi++) if (mk_amph_bound[bi][1] == u) fk = mk_amph_bound[bi][4]; uintptr_t tfp = fk ? amph_resolve(fk) : 0; std::string pm; if (tfp && !(adj.empty())) { if (amph_pick_start(tfp, pm)) { snprintf(out, n, "%s", pm.c_str()); return; } if (pm.find("already") != std::string::npos) { snprintf(out, n, "%s", pm.c_str()); return; } } }
             if (hostile.size() == 1) { sea_target = hostile[0]; sea_units.push_back(u); continue; }
             std::string l; for (int id : hostile) l += " " + std::to_string(id) + "(enemy)"; for (int id : other) l += " " + std::to_string(id); msg += std::string(nm) + ": at sea. Beach landing: type mk_land <province id> with one of the coastal provinces next to the task force:" + (l.empty() ? " none" : l) + "\n"; continue; }
         if (!amph::is_land(prov) || !amph::is_port(prov) || owner != player) { msg += std::string(nm) + ": province " + std::to_string(pid) + (amph::is_land(prov) ? " is not one of your ports" : " is at sea") + " (use mk_land <province id> for a beach landing)\n"; continue; }
@@ -1649,6 +1651,8 @@ MK_HOOK(amph_exec_order, void, (uintptr_t navy, uintptr_t order)) { amph_order_t
 // ---- The task force as the ORIGIN of an invasion plan (docs/amphibious-origin-research.md) ----
 // The planner offers only provinces as origin, through the UI predicate FUN_100904570(province, unused, group, exclude), and starts the route at FUN_100911420(_, province) (the sea zone of a port).
 // The plugin adds the sea province of every task force that carries embarked divisions, but only for the task force's own army, and makes a sea province its own launch province.
+// Landing picker state (the Land button at sea drives the engine's own invasion planner tool, see docs/amphibious-landing-ui-research.md): while active, the two planner predicates are narrowed to "land provinces next to the task force".
+static bool g_pick_active = false; static uintptr_t g_pick_group = 0; static int g_pick_sea = 0; static std::set<int> g_pick_adj;
 static std::vector<std::pair<int, uintptr_t>> g_origin_set;   // (sea province id, army group of the task force); rebuilt from the poll, read by the two hooks on the main thread
 static void amph_origin_refresh() {
     static auto t0 = std::chrono::steady_clock::now(); auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - t0).count() < 0.4) return; t0 = now;
@@ -1658,7 +1662,8 @@ static void amph_origin_refresh() {
     g_origin_set.swap(v); }
 MK_ORIG(amph_origin_ok, char, (uintptr_t province, uintptr_t unused, uintptr_t group, uintptr_t exclude));
 MK_HOOK(amph_origin_ok, char, (uintptr_t province, uintptr_t unused, uintptr_t group, uintptr_t exclude)) {
-    char r = mkhook_orig_amph_origin_ok(province, unused, group, exclude); if (r || g_origin_set.empty() || !province) return r;
+    char r = mkhook_orig_amph_origin_ok(province, unused, group, exclude); if (g_pick_active && group == g_pick_group) return 0;   // no cyan ports, no source change while the landing picker runs
+    if (r || g_origin_set.empty() || !province) return r;
     int pid = *(volatile int *)(province + 0x9c);   // the engine passes a live province object
     for (auto &e : g_origin_set) if (e.first == pid && e.second == group) return 1;
     return r; }
@@ -1666,6 +1671,56 @@ MK_ORIG(amph_launch_prov, uintptr_t, (uintptr_t order, uintptr_t province));
 MK_HOOK(amph_launch_prov, uintptr_t, (uintptr_t order, uintptr_t province)) {
     if (!g_origin_set.empty() && province) { int pid = *(volatile int *)(province + 0x9c); for (auto &e : g_origin_set) if (e.first == pid) return province; }   // a sea province with a task force is its own launch province
     return mkhook_orig_amph_launch_prov(order, province); }
+MK_ORIG(amph_target_valid, char, (uintptr_t order, int province_id));
+MK_HOOK(amph_target_valid, char, (uintptr_t order, int province_id)) {
+    char r = mkhook_orig_amph_target_valid(order, province_id);
+    if (g_pick_active && order && *(volatile int *)(order + 0xb8) == g_pick_sea) return (r && g_pick_adj.count(province_id)) ? 1 : 0;   // only our picker order (its source is the task force sea province)
+    return r; }
+// State machine (from the idle poll): 1 = view switched, replay the army-header click; 2 = wait for the tool to follow the selection, set mode 3 and create the order; 3 = wait for the destination.
+struct PickCtx { int st = 0; uint64_t tfkey = 0; int prev_view = 2; std::chrono::steady_clock::time_point t0, step; uintptr_t order = 0; std::vector<uint64_t> units; };
+static PickCtx g_pick;
+static uintptr_t amph_tool() { uintptr_t sl = mk_slide(); uint64_t ctrl = amph::rq(0x10372be88ULL + sl); if (!amph::ptr_like(ctrl)) return 0; uint64_t vt = amph::rq(ctrl), fn = amph::ptr_like(vt) ? amph::rq(vt + 0xe8) : 0; if (!amph::ptr_like(fn)) return 0; uint64_t t = ((uint64_t (*)(uint64_t))fn)(ctrl); return amph::ptr_like(t) ? (uintptr_t)t : 0; }
+static void amph_pick_finish(const char *why, bool restore_view) {
+    uintptr_t sl = mk_slide(); uintptr_t T = amph_tool(); uint64_t ctrl = amph::rq(0x10372be88ULL + sl); uintptr_t tf = amph_resolve(g_pick.tfkey);
+    if (T && g_pick.order && amph::rq(T + 0x218) == g_pick.order && g_pick_group) {   // our temporary order is still the edited one: delete it through the command funnel (delete order command, size 0x30)
+        int oid = 0; amph::rd(g_pick.order + 0x214, &oid, 4); alignas(16) uint8_t c[0x80]; memset(c, 0, sizeof c); uint64_t gkey = amph::rq(g_pick_group + 8); (void)gkey;
+        uint64_t gp = amph::rq(0x10372be80ULL + sl), vt = amph::ptr_like(gp) ? amph::rq(gp) : 0, fn = amph::ptr_like(vt) ? amph::rq(vt + 0x90) : 0;
+        if (amph::ptr_like(fn)) { uint64_t funnel = ((uint64_t (*)(uint64_t))fn)(gp); ((void (*)(void *, uint64_t, int))(0x10092dfd0ULL + sl))(c, g_pick_group, oid); ((uint64_t (*)(uint64_t, void *, int))(0x10284d480ULL + sl))(funnel, c, 0); } }
+    g_pick_active = false; g_pick_group = 0; g_pick_sea = 0; g_pick_adj.clear();
+    if (T && amph::rq(T + 0x90) == 3) ((void (*)(uint64_t, int))(0x1025b25e0ULL + sl))(T, 0);
+    if (amph::ptr_like(ctrl) && tf) { ((void (*)(uint64_t))(0x1006bd0e0ULL + sl))(ctrl); ((void (*)(uint64_t, uint64_t, int, char))(0x1006bce50ULL + sl))(ctrl, tf, 0, 0); }
+    if (restore_view) mk_amph_set_mapmode(g_pick.prev_view);
+    mk_log("[amph] landing picker ended: %s", why); g_pick = PickCtx(); }
+static bool amph_pick_start(uintptr_t tf, std::string &msg) {
+    if (g_pick.st) { msg = "A landing is already being picked (press Esc to cancel)."; return false; }
+    uint64_t fk = amph_key_of(tf); auto it = g_tf_army.find(fk); uintptr_t g = it == g_tf_army.end() ? 0 : amph_group_ptr(it->second); if (!g) { msg = "This task force has no army yet (embark a division first)."; return false; }
+    uint64_t sp = amph::rq(tf + 0x1f0); if (!amph::ptr_like(sp) || amph::is_land(sp)) { msg = "The task force must be at sea to land on a beach."; return false; }
+    std::vector<int> adj; amph_prov_adjacent(sp, adj); std::set<int> land; for (int id : adj) { uint64_t pp = amph_province(id); if (amph::ptr_like(pp) && amph::is_land(pp)) land.insert(id); }
+    if (land.empty()) { msg = "There is no coast next to the task force's sea province."; return false; }
+    g_pick = PickCtx(); g_pick.st = 1; g_pick.tfkey = fk; g_pick.t0 = g_pick.step = std::chrono::steady_clock::now(); g_pick.prev_view = mk_amph_get_mapmode(); if (g_pick.prev_view < 0 || g_pick.prev_view > 3) g_pick.prev_view = 2;
+    g_pick_group = g; g_pick_sea = amph::pid_of(sp); g_pick_adj = land;
+    for (int i = 0; i < mk_amph_bound_n && i < 256; i++) if (mk_amph_bound[i][4] == fk) g_pick.units.push_back(mk_amph_bound[i][6]);
+    mk_amph_set_mapmode(0); msg = "Right-click one of the marked coastal provinces to land there (Esc cancels)."; mk_log("[amph] landing picker: started for task force %llx, sea province %d, %zu candidate coast(s)", (unsigned long long)tf, g_pick_sea, land.size()); return true; }
+static void amph_pick_tick() {
+    if (!g_pick.st) return; auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - g_pick.step).count() < 0.15) return; g_pick.step = now; uintptr_t sl = mk_slide();
+    uintptr_t tf = amph_resolve(g_pick.tfkey); auto it = g_tf_army.find(g_pick.tfkey); uintptr_t g = it == g_tf_army.end() ? 0 : amph_group_ptr(it->second); uintptr_t T = amph_tool(); uint64_t ctrl = amph::rq(0x10372be88ULL + sl);
+    if (!tf || !g || !T || !amph::ptr_like(ctrl)) { amph_pick_finish("task force, army or tool lost", true); return; }
+    g_pick_group = g; double age = std::chrono::duration<double>(now - g_pick.t0).count();
+    if (g_pick.st == 1) {   // the view switch cleared the selection; replay the army header click: clear, select the army's divisions, tell the tool
+        ((void (*)(uint64_t))(0x1006bd0e0ULL + sl))(ctrl); ((void (*)(uint64_t, uint64_t, int, char, uint64_t))(0x1025bd090ULL + sl))(T, g, 0, 0, 0); ((void (*)(uint64_t, uint64_t))(0x1025b9920ULL + sl))(T, g); g_pick.st = 2; return; }
+    if (g_pick.st == 2) {
+        if (amph::rq(T + 0x80) != g) { if (age > 3.0) { amph_notify_text("Could not start the landing picker."); amph_pick_finish("the tool did not take the army", true); } return; }
+        ((void (*)(uint64_t, int))(0x1025b25e0ULL + sl))(T, 3); *(volatile uint8_t *)(T + 0x212) = 0;
+        alignas(16) uint8_t c[0x80]; memset(c, 0, sizeof c); uint64_t emptyvec[4] = {0, 0, 0, 0}; ((void (*)(void *, uint64_t, int, uint8_t, void *, int, int))(0x100947b50ULL + sl))(c, g, g_pick_sea, 0, emptyvec, 0, 0);
+        char ok = ((char (*)(void *, int))(0x1009480c0ULL + sl))(c, 0); mk_log("[amph] landing picker: create order IsValid = %d", (int)ok); if (!ok) { amph_notify_text("The invasion plan limit is reached: delete a plan first."); amph_pick_finish("order creation refused", true); return; }
+        ((void (*)(void *))(0x100947e30ULL + sl))(c); uintptr_t order = (uintptr_t)amph::rq(T + 0x218); if (!amph::ptr_like(order)) { amph_pick_finish("the order was not created", true); return; }
+        g_pick.order = order; g_pick_active = true; g_pick.st = 3; mk_log("[amph] landing picker: order %llx created (source %d), tool mode %llu", (unsigned long long)order, g_pick_sea, (unsigned long long)amph::rq(T + 0x90)); return; }
+    if (g_pick.st == 3) {
+        if (amph::rq(T + 0x90) != 3 || amph::rq(T + 0x218) != g_pick.order) { amph_pick_finish("cancelled (tool left planning mode)", true); return; }
+        int nt = 0; amph::rd(g_pick.order + 0x7c, &nt, 4); if (nt < 1) return; uint64_t ta = amph::rq(g_pick.order + 0x70); int target = 0; if (amph::ptr_like(ta)) amph::rd(ta, &target, 4); if (target <= 0) return;
+        std::vector<uintptr_t> units; for (uint64_t uk : g_pick.units) { uintptr_t u = amph_resolve(uk); if (amph::ptr_like(u) && amph::bound_index_of_unit(u) >= 0) units.push_back(u); }
+        char b[2048]; amph_land_units(units, target, b, sizeof b); mk_log("[amph] landing picker: target %d chosen: %s", target, b); amph_notify_text(std::string(b).substr(0, std::string(b).find('\n')));
+        amph_pick_finish("destination chosen", true); } }
 __attribute__((visibility("default"))) void mk_amph_poll() {
     if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_mis_sig.clear(); g_dim_state.clear(); g_dim_pending.clear(); g_tf_army.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
     { static auto tr0 = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
@@ -1674,7 +1729,7 @@ __attribute__((visibility("default"))) void mk_amph_poll() {
     { PerfScope p(PF_POLL_OTHER); amph::remember_selection(); mode_tick(); }
     { PerfScope p(PF_POLL_CHIP); chip_poll(); }
     { PerfScope p(PF_POLL_DIM); dim_poll(); }
-    { PerfScope p(PF_POLL_ROWS); amph_army_sync(); amph_origin_refresh(); amph_land_poll(); amph_rows_poll(); amph_process_losses(); amph_toast_poll(); }
+    { PerfScope p(PF_POLL_ROWS); amph_army_sync(); amph_origin_refresh(); amph_pick_tick(); amph_land_poll(); amph_rows_poll(); amph_process_losses(); amph_toast_poll(); }
     static auto t_log = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
     if (mk_amph_perf_log && std::chrono::duration<double>(nw - t_log).count() >= 10.0) { double secs = std::chrono::duration<double>(nw - t_log).count(); t_log = nw; std::string l;
         for (int i = 0; i < PF_N; i++) { uint64_t ns = g_pf_ns[i].exchange(0), c = g_pf_calls[i].exchange(0); char b[100]; snprintf(b, sizeof b, " | %s: %llu calls, %.1f ms (%.2f%%)", PF_NAME[i], (unsigned long long)c, ns / 1e6, ns / 1e9 / secs * 100.0); l += b; }
