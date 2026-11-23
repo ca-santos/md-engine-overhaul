@@ -1660,7 +1660,10 @@ __attribute__((visibility("default"))) void mk_amph_poll() {
         for (int i = 0; i < PF_N; i++) { uint64_t ns = g_pf_ns[i].exchange(0), c = g_pf_calls[i].exchange(0); char b[100]; snprintf(b, sizeof b, " | %s: %llu calls, %.1f ms (%.2f%%)", PF_NAME[i], (unsigned long long)c, ns / 1e6, ns / 1e9 / secs * 100.0); l += b; }
         mk_log("[amph] perf per %.0f s%s | counters known %zu, chip items %zu, table rows %d", secs, l.c_str(), g_all_items.size(), g_chip_items.size(), mk_amph_bound_n); } }
 // state of a task force for the UI: lift capacity, embarked weight, embarked divisions
-__attribute__((visibility("default"))) void mk_amph_tf_state(uintptr_t tf, double *cap, double *used, int *count) { *cap = amph::tf_capacity(tf); *used = amph::tf_used(tf); *count = amph::tf_bound_count(tf); }
+__attribute__((visibility("default"))) void mk_amph_tf_state(uintptr_t tf, double *cap, double *used, int *count) {   // called by the task force list refresh of the missile UI for every entry: cached for a moment (module scans are not cheap)
+    struct E { double cap, used; int count; std::chrono::steady_clock::time_point t; }; static std::map<uintptr_t, E> cache; auto now = std::chrono::steady_clock::now(); auto it = cache.find(tf);
+    if (it != cache.end() && std::chrono::duration<double>(now - it->second.t).count() < 1.5 && it->second.count == amph::tf_bound_count(tf)) { *cap = it->second.cap; *used = it->second.used; *count = it->second.count; return; }
+    *cap = amph::tf_capacity(tf); *used = amph::tf_used(tf); *count = amph::tf_bound_count(tf); if (cache.size() > 512) cache.clear(); cache[tf] = E{*cap, *used, *count, now}; }
 // ---- Beach landing through the engine's own mover (docs/amphibious-landing-research.md, option A) ----
 // A landing job waits the preparation time (plugin timer: the engine formula of 1008fafe0 without an order), then converts the bound transfer of each unit in place into an invasion transfer
 // (+0x5c = 1, target +0x50 = beach, path [sea, beach]) and gives the unit the one-hop path [beach]. The engine mover 1019231c0 then runs the landing hop (AMPHIBIOUS_INVADE_MOVEMENT_COST, speed
