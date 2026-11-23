@@ -9,6 +9,7 @@
 #include "mk_magazine.h"
 #include "mk_strike.h"
 #include <mutex>
+#include <unordered_map>
 #include <algorithm>
 #include <set>
 #include <atomic>
@@ -22,7 +23,9 @@ static uintptr_t g_reload_fleet = 0;   // the fleet the game is updating right n
 namespace raids {
 struct Snap { std::vector<mag::Ship> ships; std::vector<uintptr_t> region; std::map<uintptr_t, int> wing_ship; long stamp = 0; };
 static std::atomic<long> g_version{0};   // bumped when the set of launcher ships or their missiles changed
-static std::mutex g_rmx; static Snap g_snap; static bool g_snap_ok = false; static long g_tick = 0; static int g_budget = 300, g_lbudget = 200;
+static std::mutex g_rmx; static std::atomic<uint32_t> g_epoch{0};   // bumped at the end of every section of g_rmx that writes the snapshots, the reservations or g_committed (WLock): invalidates the raid_amt pool cache
+struct WLock { std::lock_guard<std::mutex> l; WLock() : l(g_rmx) {} ~WLock() { g_epoch.fetch_add(1, std::memory_order_relaxed); } };
+static Snap g_snap; static bool g_snap_ok = false; static long g_tick = 0; static int g_budget = 300, g_lbudget = 200;
 struct Pending { uintptr_t type = 0; uint64_t target[5] = {0, 0, 0, 0, 0}; std::map<uintptr_t, int> qty; std::set<uintptr_t> ships_on; long need = 0; bool valid = false; };
 static Pending g_pending;
 // Missiles taken from the ships when a raid planned from the panel is CREATED (so combat or reloads cannot drain them during the preparation); refunded if the raid is canceled before launch.
@@ -84,7 +87,7 @@ static inline void world_step() {   // call every idle tick that is not throttle
     auto t0 = std::chrono::steady_clock::now();   // time budget: a slice ends after about 6 ms so the idle tick never hitches
     for (int k = 0; k < 25; k++, cursor++) { if (k > 0 && std::chrono::steady_clock::now() - t0 > std::chrono::milliseconds(6)) break; if (cursor >= 400) cursor = 1; int tag = cursor; if (tag == pc) continue; std::vector<mag::Ship> ships; strike::missile_ships_of(tag, ships);
         Snap sn; if (!ships.empty()) sn = make_snap(ships);
-        std::lock_guard<std::mutex> l(g_rmx); auto old = g_world.by.find(tag); if (old != g_world.by.end()) { for (auto &kv : old->second.wing_ship) g_world.wing_tag.erase(kv.first); for (auto &sh : old->second.ships) g_world.ship_tag.erase(sh.ship); g_world.by.erase(old); }
+        raids::WLock l; auto old = g_world.by.find(tag); if (old != g_world.by.end()) { for (auto &kv : old->second.wing_ship) g_world.wing_tag.erase(kv.first); for (auto &sh : old->second.ships) g_world.ship_tag.erase(sh.ship); g_world.by.erase(old); }
         if (!ships.empty()) { for (auto &kv : sn.wing_ship) { g_world.wing_tag[kv.first] = tag; g_committed.erase(kv.first); } for (auto &sh : sn.ships) g_world.ship_tag[sh.ship] = tag; if (lg-- > 0) mk_log("P59 country %d has %zu launcher ship(s) with %zu missile wing record(s)", tag, sn.ships.size(), sn.wing_ship.size()); g_world.by[tag] = std::move(sn); } }
 }
 // Snapshot and ship index of a wing of another country (caller holds g_rmx); detached wings (raid units) are found through g_committed.
@@ -125,7 +128,7 @@ static inline void refresh() {
     for (size_t i = 0; i < s.ships.size(); i++) { s.region.push_back(s.ships[i].land ? strike::base_region(s.ships[i].base) : region_of(s.ships[i].fleet)); for (auto &w : s.ships[i].wings) s.wing_ship[w.wp] = (int)i; }
     static int lg = 8; if (lg > 0 && !s.ships.empty()) { lg--; mk_log("P50 snapshot: %zu ships, %zu wings, regions %p %p %p", s.ships.size(), s.wing_ship.size(), s.region.size() > 0 ? (void *)s.region[0] : nullptr, s.region.size() > 1 ? (void *)s.region[1] : nullptr, s.region.size() > 2 ? (void *)s.region[2] : nullptr); }
     { uint64_t h = 1469598103934665603ULL; for (auto &sh : s.ships) { h = (h ^ (uint64_t)sh.ship) * 1099511628211ULL; h = (h ^ (uint64_t)sh.total) * 1099511628211ULL; } static uint64_t last = 0; if (h != last) { last = h; g_version++; } }
-    std::lock_guard<std::mutex> l(g_rmx); for (auto it = g_committed.begin(); it != g_committed.end();) { if (s.wing_ship.count(it->first)) it = g_committed.erase(it); else ++it; } if (g_committed.size() > 200) g_committed.clear(); g_snap = std::move(s); g_snap_ok = true;
+    raids::WLock l; for (auto it = g_committed.begin(); it != g_committed.end();) { if (s.wing_ship.count(it->first)) it = g_committed.erase(it); else ++it; } if (g_committed.size() > 200) g_committed.clear(); g_snap = std::move(s); g_snap_ok = true;
 }
 // Developer check (once): are the wings of the launcher ships part of the list the raid unit enumeration walks (country container +0x58 pools -> +0x28 wings)?
 static inline void check_enumeration() {
@@ -172,10 +175,18 @@ extern "C" {
 MK_ORIG(raid_amt, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
 MK_HOOK(raid_amt, uintptr_t, (uintptr_t req, uintptr_t comp, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
     if (comp > 0x1c8) {
-        { static int dbg = 3; if (dbg > 0) { std::lock_guard<std::mutex> l(raids::g_rmx); auto &m = raids::g_snap.wing_ship; if (!m.empty()) { auto it = m.upper_bound(comp); if (it != m.begin()) { --it; long df = (long)comp - (long)it->first; if (df >= 0 && df < 0x1000) { dbg--; int mv = 0; uint8_t mf = 0; mag::rd(req + 0xe0, &mv, 4); mag::rd(req + 0xe4, &mf, 1); mk_log("P50 raid_amt composition inside a launcher-ship wing: comp=%p wing=%p offset=0x%lx req min=%d(%d)", (void *)comp, (void *)it->first, df, mv, (int)mf); } } } } }
-        uintptr_t wp = comp - 0x1c8; raids::Fake fk; bool use = false; std::map<uintptr_t, long> pool; int minv = 0; uint8_t minf = 0;
-        { std::lock_guard<std::mutex> l(raids::g_rmx); int si = raids::ship_index_for_wing(raids::g_snap, wp); if (si >= 0) { pool = raids::pooled(raids::g_snap, raids::pool_of(raids::g_snap, si, true)); use = true; } else { int wi = -1; const raids::Snap *ws = raids::world_snap_for(wp, &wi); if (ws) { pool = raids::pooled(*ws, raids::pool_of(*ws, wi)); use = true; } } }
-        bool reserved = false; { std::lock_guard<std::mutex> l(raids::g_rmx); for (auto &kv : raids::g_resv) if (kv.second.wing == wp) { reserved = true; break; } }
+        { static int dbg = 3, tries = 300; if (dbg > 0 && tries-- > 0) { std::lock_guard<std::mutex> l(raids::g_rmx); auto &m = raids::g_snap.wing_ship; if (!m.empty()) { auto it = m.upper_bound(comp); if (it != m.begin()) { --it; long df = (long)comp - (long)it->first; if (df >= 0 && df < 0x1000) { dbg--; int mv = 0; uint8_t mf = 0; mag::rd(req + 0xe0, &mv, 4); mag::rd(req + 0xe4, &mf, 1); mk_log("P50 raid_amt composition inside a launcher-ship wing: comp=%p wing=%p offset=0x%lx req min=%d(%d)", (void *)comp, (void *)it->first, df, mv, (int)mf); } } } } }
+        uintptr_t wp = comp - 0x1c8; raids::Fake fk; bool use = false; std::map<uintptr_t, long> pool; int minv = 0; uint8_t minf = 0; bool reserved = false;
+        // The engine asks this for every raid unit from several worker threads; building the pool under g_rmx for each call made them queue on the mutex (sample: lock/unlock were most of the hook's time).
+        // The (use, reserved, pool) answer of a wing is kept for 1 s and dropped at once when anything it depends on is written (raids::WLock bumps g_epoch).
+        typedef std::chrono::steady_clock clk; struct PC { uint32_t ep; clk::time_point t; bool use, reserved; std::map<uintptr_t, long> pool; };
+        static std::mutex pcmx; static std::unordered_map<uintptr_t, PC> pcache; clk::time_point now = clk::now(); uint32_t ep = raids::g_epoch.load(std::memory_order_relaxed); bool hit = false;
+        { std::lock_guard<std::mutex> l(pcmx); auto it = pcache.find(wp); if (it != pcache.end() && it->second.ep == ep && now - it->second.t < std::chrono::seconds(1)) { use = it->second.use; reserved = it->second.reserved; pool = it->second.pool; hit = true; } }
+        if (!hit) {
+            { std::lock_guard<std::mutex> l(raids::g_rmx); ep = raids::g_epoch.load(std::memory_order_relaxed); int si = raids::ship_index_for_wing(raids::g_snap, wp); if (si >= 0) { pool = raids::pooled(raids::g_snap, raids::pool_of(raids::g_snap, si, true)); use = true; } else { int wi = -1; const raids::Snap *ws = raids::world_snap_for(wp, &wi); if (ws) { pool = raids::pooled(*ws, raids::pool_of(*ws, wi)); use = true; } }
+              for (auto &kv : raids::g_resv) if (kv.second.wing == wp) { reserved = true; break; } }
+            { std::lock_guard<std::mutex> l(pcmx); if (pcache.size() > 256) pcache.clear(); pcache[wp] = PC{ep, now, use, reserved, pool}; }
+        }
         if (reserved) {   // missiles were already taken at creation: the requirement is met by definition (a fake composition with exactly the minimum)
             mag::rd(req + 0xe0, &minv, 4); mag::rd(req + 0xe4, &minf, 1); long mn = (long)(minf ? minv : 1) * 100000L; raids::Fake fk2; std::map<uintptr_t, long> none; raids::build_fake(fk2, none, mn);
             if (fk2.l2[0]) { fk2.l2[1] = (uint64_t)mn; fk2.l1[2] = (uint64_t)mn; }
@@ -185,8 +196,8 @@ MK_HOOK(raid_amt, uintptr_t, (uintptr_t req, uintptr_t comp, uintptr_t c, uintpt
             mag::rd(req + 0xe0, &minv, 4); mag::rd(req + 0xe4, &minf, 1);
             raids::build_fake(fk, pool, (long)(minf ? minv : 1) * 100000L);
             uintptr_t r = mkhook_orig_raid_amt(req, (uintptr_t)fk.comp, c, d, e, f);
-            { static int rl = 40; uint32_t rk = 0; mag::rd(wp + 0x9c4, &rk, 4); if (rk && rl-- > 0) { long tot = 0; for (auto &kv : pool) tot += kv.second; mk_log("P53 requirement check of an ASSIGNED wing %p (raid key %08x): min %d(%d), pool %zu variants / %ld missiles, fake lists %d/%d -> %d", (void *)wp, rk, minv, (int)minf, pool.size(), tot, *(int *)(fk.comp + 0x14), *(int *)(fk.comp + 0x2c), (int)(r & 0xff)); } }
-            { static int cl = 40; bool com = false; { std::lock_guard<std::mutex> l(raids::g_rmx); com = raids::g_committed.count(wp) > 0 && !raids::g_snap.wing_ship.count(wp); } if (com && cl-- > 0) mk_log("P53 requirement check of a COMMITTED wing %p: min %d, pool variants %zu -> %d", (void *)wp, minv, pool.size(), (int)(r & 0xff)); }
+            { static int rl = 40; uint32_t rk = 0; if (rl > 0) mag::rd(wp + 0x9c4, &rk, 4); if (rk && rl-- > 0) { long tot = 0; for (auto &kv : pool) tot += kv.second; mk_log("P53 requirement check of an ASSIGNED wing %p (raid key %08x): min %d(%d), pool %zu variants / %ld missiles, fake lists %d/%d -> %d", (void *)wp, rk, minv, (int)minf, pool.size(), tot, *(int *)(fk.comp + 0x14), *(int *)(fk.comp + 0x2c), (int)(r & 0xff)); } }
+            { static int cl = 40; bool com = false; if (cl > 0) { std::lock_guard<std::mutex> l(raids::g_rmx); com = raids::g_committed.count(wp) > 0 && !raids::g_snap.wing_ship.count(wp); } if (com && cl-- > 0) mk_log("P53 requirement check of a COMMITTED wing %p: min %d, pool variants %zu -> %d", (void *)wp, minv, pool.size(), (int)(r & 0xff)); }
             { static int dbg2 = 20; if (dbg2-- > 0) mk_log("P50 pooled call: variants=%zu min=%d -> %d", pool.size(), minv, (int)(r & 0xff)); }
             if (raids::g_budget > 0 && (r & 0xff) != 0) { raids::g_budget--; mk_log("P50 raid requirement met by the pool of a launcher ship (min %d, variants %zu)", minv, pool.size()); }
             return r;
@@ -292,7 +303,7 @@ MK_HOOK(raid_end, uintptr_t, (uintptr_t raid, uintptr_t outcome, uintptr_t c, ui
     static int el = 30; if (el-- > 0) { void *fr[9]; int n = backtrace(fr, 9); char bt[260] = ""; for (int i = 1; i < n; i++) { char t[24]; snprintf(t, sizeof t, " %llx", (unsigned long long)((uintptr_t)fr[i] - mk_slide())); strncat(bt, t, sizeof bt - strlen(bt) - 1); }
         int st = 0, risk = 0; mag::rd(raid + 0x38, &st, 4); mag::rd(raid + 0x40, &risk, 4); mk_log("P53 raid end: raid %p outcome %d state %d | bt%s", (void *)raid, (int)(outcome & 0xffffffff), st, bt); }
     { { std::vector<raids::EndTake> et; { std::lock_guard<std::mutex> l(raids::g_rmx); auto ie = raids::g_endtake.find(raid); if (ie != raids::g_endtake.end()) { et = ie->second; raids::g_endtake.erase(ie); } } if (!et.empty()) { int st0 = 0; mag::rd(raid + 0x38, &st0, 4); if (!((outcome & 0xffffffff) == 5 && st0 < 4)) { long tk = 0; for (auto &x : et) tk += mag::wing_take(x.wing, x.n, x.equip); mk_log("P57 raid %p ended: %ld missile(s) used up from the raid unit wing", (void *)raid, tk); } } }
-      std::vector<raids::Take> back, done_def; uintptr_t rwing = 0; bool had = false; { std::lock_guard<std::mutex> l(raids::g_rmx); auto it = raids::g_resv.find(raid); if (it != raids::g_resv.end()) { had = true; int st = 0; mag::rd(raid + 0x38, &st, 4); if ((outcome & 0xffffffff) == 5 && st < 4) { back = it->second.takes; raids::strip_deferred(back, it->second.deferred); } else { done_def = it->second.deferred; rwing = it->second.wing; } raids::g_committed.erase(it->second.wing); raids::g_resv.erase(it); } } if (!done_def.empty()) { long tk = 0; for (auto &dd : done_def) tk += mag::wing_take(rwing, dd.n, dd.equip); mk_log("P57 raid %p ended: %ld missile(s) that stayed in the raid unit wing during the flight were taken", (void *)raid, tk); }
+      std::vector<raids::Take> back, done_def; uintptr_t rwing = 0; bool had = false; { raids::WLock l; auto it = raids::g_resv.find(raid); if (it != raids::g_resv.end()) { had = true; int st = 0; mag::rd(raid + 0x38, &st, 4); if ((outcome & 0xffffffff) == 5 && st < 4) { back = it->second.takes; raids::strip_deferred(back, it->second.deferred); } else { done_def = it->second.deferred; rwing = it->second.wing; } raids::g_committed.erase(it->second.wing); raids::g_resv.erase(it); } } if (!done_def.empty()) { long tk = 0; for (auto &dd : done_def) tk += mag::wing_take(rwing, dd.n, dd.equip); mk_log("P57 raid %p ended: %ld missile(s) that stayed in the raid unit wing during the flight were taken", (void *)raid, tk); }
       if (had && !back.empty()) raids::refund(back); }
     raids::set_damage_flags(raid);   // the damage flags are global: write the ones of THIS raid right before the game applies its outcome (several raids can be in flight)
     return mkhook_orig_raid_end(raid, outcome, c, d, e, f);
@@ -319,7 +330,14 @@ extern "C" {
 MK_ORIG(cache_update, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t));
 MK_HOOK(cache_update, uintptr_t, (uintptr_t cache, uintptr_t flag, uintptr_t c, uintptr_t d)) {
     static long forced = -1; long v = raids::g_version.load();
-    if (v != forced && cache > 0x10000) { forced = v; uint8_t one = 1; *(uint8_t *)(cache + 0x132) = one; static int cl = 10; if (cl-- > 0) mk_log("P53 raid status cache invalidated (inventory version %ld)", v); }
+    bool forced_now = false;
+    if (v != forced && cache > 0x10000) { forced = v; forced_now = true; uint8_t one = 1; *(uint8_t *)(cache + 0x132) = one; static int cl = 10; if (cl-- > 0) mk_log("P53 raid status cache invalidated (inventory version %ld)", v); }
+    // The idle function calls this EVERY frame with flag 1 (full re-evaluation: a PdxParallelFor over ~12.7k units, each one asking the raid requirement hook): about 5% of the main thread plus the
+    // requirement hook's mutex queue (sample, speed 5). At game speed 4/5 it runs at most every 250 ms (an inventory change still runs it at once). It only feeds the raid planner lists.
+    { typedef std::chrono::steady_clock clk; static clk::time_point last = clk::now() - std::chrono::seconds(1); static std::atomic<long> skipped{0};
+      uintptr_t gs = mk::game_state(); int sp = 0;
+      if (!forced_now && flag && gs && mag::rd(gs + 0x47c, &sp, 4) && sp >= 3 && access("/private/tmp/nf_no_cache_throttle", F_OK) != 0) { clk::time_point now = clk::now(); if (now - last < std::chrono::milliseconds(250)) { long k = skipped.fetch_add(1) + 1; if (k == 1 || k % 5000 == 0) mk_log("P53 raid status cache update throttled at speed >= 4 (%ld skipped so far)", k); return 0; } last = now; }
+      else last = clk::now(); }
     return mkhook_orig_cache_update(cache, flag, c, d);
 } }
 
@@ -349,11 +367,11 @@ MK_HOOK(raid_create, uintptr_t, (uintptr_t data, uintptr_t type, uintptr_t targe
         Reservation rv; rv.wing = wp; rv.need = g_pending.need; rv.key.type = type; for (int i = 0; i < 5; i++) rv.key.t[i] = tgt[i]; long total = 0;
         uintptr_t own_ship = 0; for (auto &sh : ships) for (auto &w : sh.wings) if (w.wp == wp) own_ship = sh.ship;
         for (auto &kv : g_pending.qty) { std::vector<std::pair<uintptr_t, int>> per; long def = 0; long got = mag::take_variant(ships, kv.first, kv.second, 0, &per, wp, &def); total += got + def; for (auto &pr : per) rv.takes.push_back({pr.first, kv.first, pr.second}); if (def > 0 && own_ship) { rv.takes.push_back({own_ship, kv.first, (int)def}); rv.deferred.push_back({own_ship, kv.first, (int)def}); } }
-        rv.reserved = total; { std::lock_guard<std::mutex> l(g_rmx); g_resv[raid] = rv; g_committed[wp] = rv.takes.empty() ? 0 : rv.takes[0].ship; }
+        rv.reserved = total; { raids::WLock l; g_resv[raid] = rv; g_committed[wp] = rv.takes.empty() ? 0 : rv.takes[0].ship; }
         mk_log("P51 raid %p created from the panel: %ld missiles reserved from %zu ship(s)", (void *)raid, total, ships.size()); g_pending = Pending(); refresh();
     } else if (mag::ptr_like(raid)) {   // any other raid whose unit is a wing on a launcher ship (pooled raids of the player, raids of the AI): the engine detaches the wing from its base, remember its ship so the pooled requirement keeps passing
         uint32_t uk[4] = {0, 0, 0, 0}; if (mag::rd(unit, uk, 16)) { uintptr_t wp = (uintptr_t)((mag::lookup_fn)(uintptr_t)(0x10280ef30 + mk_slide()))(uk + 2); if (wp > 0x10) wp -= 0x10;
-            std::lock_guard<std::mutex> l(g_rmx); uintptr_t ship = 0; int si = ship_index_for_wing(g_snap, wp); if (si >= 0) ship = g_snap.ships[si].ship; else { int wi = -1; const Snap *ws = world_snap_for(wp, &wi); if (ws) ship = ws->ships[wi].ship; }
+            raids::WLock l; uintptr_t ship = 0; int si = ship_index_for_wing(g_snap, wp); if (si >= 0) ship = g_snap.ships[si].ship; else { int wi = -1; const Snap *ws = world_snap_for(wp, &wi); if (ws) ship = ws->ships[wi].ship; }
             if (ship && !g_committed.count(wp)) { g_committed[wp] = ship; static int cl2 = 12; if (cl2-- > 0) mk_log("P59 raid %p: unit wing %p of ship %p remembered (raid of another country or pooled raid)", (void *)raid, (void *)wp, (void *)ship); } } }
     return raid;
 } }
@@ -403,7 +421,7 @@ static void guard_tick() {
         std::set<uintptr_t> keep_next; { std::lock_guard<std::mutex> l(g_rmx); for (auto it = g_trip.begin(); it != g_trip.end();) { bool alive = false, full = false; for (auto &sh : ships) if (sh.ship == it->first) { alive = true; double fl = (double)sh.nwings * cap; full = fl > 0 && (double)sh.total / fl >= 0.9; } if (!alive || full || h - it->second > 480) { if (alive && full) { static int tl = 15; if (tl-- > 0) mk_log("P55 ship %p is full again: reload trip finished", (void *)it->first); } it = g_trip.erase(it); } else { keep_next.insert(it->first); ++it; } } }
         { std::lock_guard<std::mutex> l(g_rmx); g_needy = needy_next; g_keep = keep_next; } } }
     // ships destroyed before a raid launched: their reserved missiles are lost, the salvo is weaker, no ship left = canceled
-    std::vector<uintptr_t> to_cancel; { std::lock_guard<std::mutex> l(g_rmx);
+    std::vector<uintptr_t> to_cancel; { raids::WLock l;
         for (auto &kv : g_resv) { auto &rv = kv.second; long lost = 0; std::vector<Take> keep; for (auto &t : rv.takes) { if (alive_ships.count(t.ship)) keep.push_back(t); else lost += t.n; }
             if (lost > 0) { rv.takes = keep; long left = 0; for (auto &t : keep) left += t.n; std::vector<std::pair<uintptr_t, long>> ms; for (auto &t : keep) ms.push_back({t.equip, t.n}); set_salvo(rv.key, rv.key.type, ms, rv.need); double ratio = g_salvo[rv.key]; mk_log("P54 raid %p: %ld reserved missile(s) lost with destroyed ship(s); %ld left (%.0f%% of the requirement)", (void *)kv.first, lost, left, ratio * 100.0); if (keep.empty()) to_cancel.push_back(kv.first); } } }
     { std::lock_guard<std::mutex> l(g_rmx); for (uintptr_t r : g_cancel_later) to_cancel.push_back(r); g_cancel_later.clear(); }
@@ -418,7 +436,8 @@ MK_ORIG(wing_cap, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t));
 MK_HOOK(wing_cap, uintptr_t, (uintptr_t wing, uintptr_t b, uintptr_t c, uintptr_t d)) {
     uintptr_t r = mkhook_orig_wing_cap(wing, b, c, d); int cap = (int)(r & 0xffffffff), cnt = 0;
     { uintptr_t ra = (uintptr_t)__builtin_return_address(0) - mk_slide(); if (ra >= 0x101000000ULL) return r; }   // interface code (ship and base screens, picker) always sees the real capacity; only the game's own supply code is told "full"
-    { static struct stat stl; if (stat("/private/tmp/nf_cap_log", &stl) == 0 && cap > 0 && raids::wing_frozen(wing)) { static std::set<uintptr_t> seen; static std::mutex mx; uintptr_t ra = (uintptr_t)__builtin_return_address(0) - mk_slide(); int c0 = -1; mag::rd(wing + 0x74, &c0, 4);
+    { static std::atomic<long> nxt{0}; static std::atomic<bool> on{false}; long nowt = (long)time(nullptr); if (nowt >= nxt.load(std::memory_order_relaxed)) { struct stat stl; on.store(stat("/private/tmp/nf_cap_log", &stl) == 0); nxt.store(nowt + 2); }   /* one stat() every 2 s instead of one per call */
+      if (on.load() && cap > 0 && raids::wing_frozen(wing)) { static std::set<uintptr_t> seen; static std::mutex mx; uintptr_t ra = (uintptr_t)__builtin_return_address(0) - mk_slide(); int c0 = -1; mag::rd(wing + 0x74, &c0, 4);
           std::lock_guard<std::mutex> l(mx); uintptr_t key = ra * 8 + (c0 == 0 ? 1 : 0); if (seen.size() < 200 && seen.insert(key).second) mk_log("P56 wing_cap of a frozen wing called from %llx (count %d, cap %d)", (unsigned long long)ra, c0, cap); } }
     // Only the game's supply code (priority of the request, "can receive", the two receive routines) is told "full"; the hourly update that drops a wing without capacity keeps seeing the real value, so an empty slot stays 0/4.
     { static const struct { uintptr_t lo, n; } demand[] = {{0x100054ad0, 71}, {0x100054b20, 430}, {0x100055640, 435}, {0x100055810, 365}}; uintptr_t ra = (uintptr_t)__builtin_return_address(0) - mk_slide(); bool dem = false; for (auto &x : demand) if (ra >= x.lo && ra < x.lo + x.n) { dem = true; break; }

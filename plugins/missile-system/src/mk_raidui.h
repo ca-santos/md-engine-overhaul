@@ -255,7 +255,7 @@ static void act(int k) {
                 uintptr_t wp = (uintptr_t)((mag::lookup_fn)(uintptr_t)(0x10280ef30 + mk_slide()))(u + 2); if (wp > 0x10) wp -= 0x10; auto it = wing_owner.find(wp); if (it != wing_owner.end()) { own = it->second; nominal_wp = wp; memcpy(unit, u, 16); break; } } }
         if (!own) { if (g_log-- > 0) mk_log("P52 confirm: none of the %zu eligible units is a wing of a switched-on ship", (size_t)un); return; }
         { raids::SalvoKey k; k.type = p.type; for (int i = 0; i < 5; i++) k.t[i] = p.target[i]; std::vector<std::pair<uintptr_t, long>> ms; for (auto &r : m.rows) if (g_qty[r.equip] > 0) ms.push_back({r.equip, g_qty[r.equip]}); strike::Duel dd = strike::duel(ms, g_defs); raids::set_salvo(k, p.type, ms, m.need, &dd); }
-        raids::g_pending = p; { std::lock_guard<std::mutex> l(raids::g_rmx); raids::g_committed[nominal_wp] = own->ship; } uintptr_t sl = mk_slide();
+        raids::g_pending = p; { raids::WLock l; raids::g_committed[nominal_wp] = own->ship; } uintptr_t sl = mk_slide();
         // Not FUN_1014e7740: it also auto-selects the first origin and resets the manager (clearing unit and target), after which a second origin call would build the raid with a null unit (crash 13:28).
         // So do what it does by hand (store the unit, step 2) and call the origin function once, with the nominal ship.
         memcpy((void *)(g_mgr + 0x80), unit, 16); *(int *)(g_mgr + 0x48) = 2;
