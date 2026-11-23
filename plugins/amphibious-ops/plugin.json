@@ -1,8 +1,8 @@
 {
   "id": "amphibious-ops",
   "name": "Amphibious Operations & Lift System",
-  "version": "0.1.0",
-  "description": "Native amphibious lift model for helicopter operators (LHA/LHD/LPD), invasion cap enforcement, and task-force UI telemetry.",
+  "version": "0.2.0",
+  "description": "Physical embarkation of land divisions on amphibious task forces (helicopter operators: LHA/LHD/LPD): chips on the naval counter, embark mode, beach landing through the engine mover, landing picker, a permanent army per task force, task force as invasion origin, air wing link, per-save sidecar.",
   "activation": "manual",
   "requires_mods": [],
   "sources": [

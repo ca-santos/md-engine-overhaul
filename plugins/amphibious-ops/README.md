@@ -1,21 +1,25 @@
 # amphibious-ops: physical embarkation of divisions on amphibious task forces
 
-Single player, macOS build only. Needs the plugin `missile-system` loaded too (it carries the UI hooks) and the submod `md-expansion` (it adds the two buttons to `interface/naviesview.gui` and the texts).
-Activation is `manual`; for development `local/local.json` forces it. Facts and evidence: `docs/amphibious-engine-notes.md`, plan: `docs/amphibious-embarkation-plan.md`.
+Single player, macOS build only. Needs the plugin `missile-system` loaded too (it carries the UI hooks and calls `mk_amph_tf_state`) and the submod `md-expansion` (buttons in `interface/naviesview.gui`, chips in `interface/mapicons.gui`, texts, landing rules). Activation is `manual`; for development `local/local.json` forces it. Facts and evidence: `docs/amphibious-engine-notes.md`; what is not tested yet: `docs/amphibious-open-tests.md`; diagnostics and labs: `dev/README.md`.
 
-## What the player does (UI)
-1. Open the Navy panel and select the amphibious task force docked in a port (its header shows an **Embark** button; task forces without an amphibious deck do not show it).
-2. Click **Embark**. The map centres on the port and the button becomes **Pick troops** (click it again to cancel).
-3. Pick the divisions on the map (click, or drag a box): the ones that stand in that port are embarked on that task force (limited by its lift capacity), the mode ends. Picking anything else cancels the mode. They become locked (no orders, no reinforcement/template change; commands that touch them are dropped) and travel with the task force: move the task force normally and the divisions follow, standing in the same province.
-4. In one of your own ports select the task force and click **Land** (visible while it carries divisions) to disembark them there. At sea the button refuses.
-5. Beach landing (experimental): select the embarked divisions (or their task force) and type `mk_land <province id>` in the console (`province_ids` shows the ids on the map). The divisions are placed in that province and lose half of their banked organisation.
+## What the player does
+1. Select an amphibious task force docked in a port and click **Embark** (button next to the composition editor button). The map switches to the army view: select the divisions standing in that port (click or drag a box). The selection must stay still for a moment; capacity limits are explained in a message. Picking anything else cancels.
+2. Embarked divisions show as one chip on the naval counter (count, strength and organisation bars, group tooltip, click selects them). They cannot receive orders. Each task force owns one permanent army (named after it); embarked divisions are moved into it and stay in it after landing.
+3. **Land in a port of yours:** select the task force and click **Land**; the divisions disembark at once.
+4. **Land on a beach:** with the task force at sea click **Land**. The map switches to the army view and the coastal provinces next to the task force that you can land on (your own, or a country you are at war with) are marked. Right-click one (Esc cancels). After the preparation time (a fraction of the engine one, `mk_amph_land_prep_pct`) the divisions land through the engine mover (amphibious speed, landing penalty, `on_naval_invasion`).
+5. **Planned invasion:** the sea province of a task force with embarked divisions is a valid origin in the army's normal naval invasion planner; when the order is executing and ready the plugin lands the divisions (`FUN_100b45e00` hook).
+6. Air wings of the task force's ships can be linked to its army (`mk_wings 2`; default is a log-only dry run).
 
-Console commands: `mk_embark`, `mk_disembark`, `mk_land <id>`, `mk_amph` (report: task forces, lift capacity from the ship modules, embarked weight). Results of the button clicks are written to `modkit.log` (lines `P40`), the console commands print them.
+Console: `mk_embark`, `mk_disembark`, `mk_land <province id>` (own or at-war territory only), `mk_amph` (report), `mk_adopt` (repair: bind selected divisions that are in a naval transfer to the task force in their province), `mk_wings <0|1|2>`.
 
-## Rules implemented
-- Lift of a ship = amphibious deck (`module_light_flight_deck_1` 1.00, `_2` 1.20, `_3` 2.00, `_future_1` 1.50, `_future_2` 2.50) + 0.25 per hull generation (only for ships that have such a deck); read from the real modules of the design. Optional override file: `~/Documents/Paradox Interactive/Hearts of Iron IV/amph_lift.tsv` (`deck|hull|extra<TAB>id<TAB>value`). Demand = the division weight of the unit panel.
-- Organisation: the engine lowers the organisation of units in a transfer every hour and stops its regeneration; the plugin banks the value at embark time. Port disembark restores it, a beach landing gives 50 % of it (`mk_amph_landing_org_factor`).
-- Embarked units do not use the convoy pool. Save/load: the engine keeps the transfers; the link division <-> task force is kept in `~/Documents/Paradox Interactive/Hearts of Iron IV/amph_bound.txt` and re-applied after a load.
+## Rules
+- Lift of a ship = amphibious deck (`module_light_flight_deck_1` 1.00, `_2` 1.20, `_3` 2.00, `_future_1` 1.50, `_future_2` 2.50) + 0.25 per hull generation (only on ships with such a deck), read from the real modules of the design.
+- Organisation is held while embarked; the engine takes most of it when the unit comes ashore on a beach.
+- Embarked units do not use the convoy pool. Save/load: the engine keeps the transfers and the armies; the division <-> task force link and the task force <-> army link are kept in `~/Documents/Paradox Interactive/Hearts of Iron IV/amph_bound_<campaign id>.txt` and re-applied after a load (rows without a transfer after 20 s and 3 game hours are dropped).
+- Landing rules without an amphibious ship (penalties, AI bonus) are script-only, in the submod.
+
+## Layout
+`src/amphibious_ops.cc` (plugin), `hooks.tsv` (hooks: transfer tick, command guard, convoy checks, organisation, counters and chips, load, ship sink, order executor, planner origin and launch province, planner destination validity), `dev/` (diagnostics, injector snippets, lab scripts; kept on purpose).
 
 ## Known limits
-No on-screen message for refusals (capacity, wrong port, not selected): see the log or use the console commands. Beach landing is an instant placement, not the engine invasion pipeline (no landing penalty modifiers, no `on_naval_invasion`). Combat/air attacks on embarked divisions are not modelled yet. Not for multiplayer.
+Not multiplayer safe (direct engine calls). Combat on landing, floating harbor and several paths are untested (see the open tests document).

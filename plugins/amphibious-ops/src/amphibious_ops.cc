@@ -1,8 +1,8 @@
-// amphibious_ops.cc: Native Amphibious Operations & Lift System Plugin for Millennium Dawn.
-// Implements operational amphibious lift modeling across 4 physical categories:
-// (1) Troops (infantry/marines), (2) Vehicles (AAV/ACV/armor/artillery),
-// (3) Aircraft Spots (rotary-wing/tiltrotor/STOVL), (4) Connectors (LCAC/LCU/LCM well-deck).
-// All engine memory reads are strictly guarded via mach_vm_read (zero-crash constraint).
+// amphibious_ops.cc: native amphibious layer for Millennium Dawn (macOS x86_64 build of Hearts of Iron IV).
+// Physical embarkation of land divisions on naval task forces (transfers bound to a task force, position mirrored with SetLocation), chips on the naval counter, embark mode, beach landing through the
+// engine mover, landing picker (the engine's invasion planner tool), a permanent army per task force, the task force as origin of invasion plans, air wings of the ships linked to that army, sidecar
+// persistence. Facts and evidence: docs/amphibious-engine-notes.md. Diagnostics and lab entry points: dev/amph_dev.inc (kept on purpose, see dev/README.md).
+// All engine memory reads go through amph::rd/rq (mach_vm_read_overwrite): a bad pointer returns false instead of crashing.
 
 #include <cstdint>
 #include <cstdio>
@@ -27,16 +27,6 @@
 #include "mk_sdk.h"
 
 namespace amph {
-
-// ---- Engine VTable Constants ------------------------------------------------
-static const uint64_t VT_FLEET = 0x1034fc698ULL; // CFleet vtable #0 (16 slots)
-static const uint64_t VT_SHIP  = 0x10351a380ULL; // CShip vtable #0
-
-// Feature flag: the gameplay hooks and tooltips are OFF unless MK_AMPH=on (P-1 stabilisation, see docs/amphibious-embarkation-plan.md).
-inline bool enabled() {
-    const char *e = getenv("MK_AMPH");
-    return e && !strcmp(e, "on");
-}
 
 // ---- Safe Memory Utilities --------------------------------------------------
 inline bool rd(uintptr_t addr, void *buf, size_t size) {
@@ -74,118 +64,6 @@ inline std::string read_std_string(uintptr_t str_addr) {
         }
     }
     return "";
-}
-
-static bool str_contains_icase(const std::string &haystack, const std::string &needle) {
-    if (needle.empty() || haystack.empty()) return false;
-    auto it = std::search(
-        haystack.begin(), haystack.end(),
-        needle.begin(), needle.end(),
-        [](char a, char b) { return std::tolower((unsigned char)a) == std::tolower((unsigned char)b); }
-    );
-    return it != haystack.end();
-}
-
-// ---- Data Structures & Configuration ----------------------------------------
-struct CategoryLift {
-    int troops = 0;             // Troop lift points (1 pt ≈ 1 infantry/marine battalion)
-    int vehicles = 0;           // Heavy vehicle/armor points (1 pt ≈ 1 AAV/mechanized/armor battalion)
-    int aircraft_spots = 0;     // Aviation capacity (rotary-wing, tiltrotor, STOVL)
-    int connectors = 0;         // Well-deck connector slots (LCAC, LCU, LCM)
-    bool beach_assault = false; // Capable of raw beachhead assault without port
-
-    CategoryLift& operator+=(const CategoryLift &o) {
-        troops += o.troops;
-        vehicles += o.vehicles;
-        aircraft_spots += o.aircraft_spots;
-        connectors += o.connectors;
-        beach_assault = beach_assault || o.beach_assault;
-        return *this;
-    }
-
-    int composite_lift() const {
-        return troops + vehicles + connectors * 2;
-    }
-};
-
-struct ShipLiftData {
-    bool is_amphibious = false;
-    std::string name;
-    std::string role;
-    CategoryLift cap;
-    int lift_points = 0;
-};
-
-struct FleetLiftData {
-    uintptr_t fleet_ptr = 0;
-    std::string fleet_name;
-    CategoryLift total_cap;
-    int total_lift = 0;
-    int ship_count = 0;
-    std::vector<ShipLiftData> ships;
-};
-
-// TSV Configuration Tables
-static std::unordered_map<std::string, CategoryLift> g_hull_caps;
-static std::unordered_map<std::string, CategoryLift> g_module_caps;
-static bool g_config_loaded = false;
-
-static void load_config() {
-    if (g_config_loaded) return;
-    g_config_loaded = true;
-
-    // Hardcoded fallback baseline values (matching MD helicopter operator specs)
-    g_hull_caps["helicopter_operator_hull_1"] = {2, 2, 2, 1, true};
-    g_hull_caps["helicopter_operator_hull_2"] = {3, 2, 2, 1, true};
-    g_hull_caps["helicopter_operator_hull_3"] = {3, 3, 4, 1, true};
-    g_hull_caps["helicopter_operator_hull_4"] = {4, 3, 6, 2, true};
-    g_hull_caps["helicopter_operator_hull_5"] = {5, 4, 8, 2, true};
-    g_hull_caps["helicopter_operator_hull_6"] = {6, 5, 10, 3, true};
-
-    // Specialized Modules
-    // module_light_flight_deck_1: LPD / LSD (Amphibious Transport Dock) - High vehicle & well-deck
-    g_module_caps["module_light_flight_deck_1"] = {4, 6, 4, 4, true};
-
-    // module_light_flight_deck_2: LPH (Multipurpose Helicopter Assault) - Balanced aviation assault
-    g_module_caps["module_light_flight_deck_2"] = {5, 3, 16, 1, true};
-
-    // module_light_flight_deck_3: LHA / LHD (Landing Helicopter Assault) - Flagship air & troop lift
-    g_module_caps["module_light_flight_deck_3"] = {8, 4, 28, 2, true};
-
-    // Advanced & Future
-    g_module_caps["module_light_flight_deck_future_1"] = {6, 9, 6, 5, true};
-    g_module_caps["module_light_flight_deck_future_2"] = {10, 6, 36, 3, true};
-
-    // Commercial Ro-Ro / Sealift auxiliary (No well deck, cannot assault raw beaches)
-    g_module_caps["module_sealift_ro_ro"] = {4, 12, 0, 0, false};
-
-    // Attempt to load from data/amph_lift.tsv if present
-    const char *data_paths[] = {
-        "modkit/plugins/amphibious-ops/data/amph_lift.tsv",
-        "plugins/amphibious-ops/data/amph_lift.tsv",
-        "data/amph_lift.tsv"
-    };
-
-    for (const char *path : data_paths) {
-        std::ifstream file(path);
-        if (file.is_open()) {
-            std::string line;
-            while (std::getline(file, line)) {
-                if (line.empty() || line[0] == '#') continue;
-                std::istringstream iss(line);
-                std::string type, id;
-                int tr = 0, veh = 0, air = 0, conn = 0, b_assault = 0;
-                if (iss >> type >> id >> tr >> veh >> air >> conn >> b_assault) {
-                    CategoryLift cap = {tr, veh, air, conn, b_assault != 0};
-                    if (type == "hull") g_hull_caps[id] = cap;
-                    else if (type == "module") g_module_caps[id] = cap;
-                }
-            }
-            mk_log("[amph] Loaded multi-category lift configuration from '%s'", path);
-            return;
-        }
-    }
-    mk_log("[amph] Using embedded default multi-category lift table");
 }
 
 // ---- Memory Scanner for VTables ---------------------------------------------
@@ -244,574 +122,7 @@ static std::string resolve_fleet_name(uintptr_t fleet) {
     return "";
 }
 
-// ---- Fleet Ownership Check --------------------------------------------------
-static bool is_player_fleet(uintptr_t fleet) {
-    int player_id = mk::player_country();
-    if (player_id <= 0 || !ptr_like(fleet)) return false;
-
-    // Check 1: Primary engine fleet owner country tag (+0x1dc if > 0, else +0x1d8)
-    int c_dc = 0, c_d8 = 0;
-    rd(fleet + 0x1dc, &c_dc, 4);
-    rd(fleet + 0x1d8, &c_d8, 4);
-    int owner = (c_dc > 0) ? c_dc : c_d8;
-    if (owner == player_id) return true;
-
-    // Check 2: Inspect ships in the fleet for airbase containers or nation naming prefixes
-    int ship_count = 0;
-    uintptr_t ship_arr = 0;
-    if (rd(fleet + 0x34c, &ship_count, 4) && rd(fleet + 0x340, &ship_arr, 8) &&
-        ship_count > 0 && ship_count <= 512 && ptr_like(ship_arr)) {
-        for (int i = 0; i < std::min(ship_count, 4); i++) {
-            uintptr_t ship = 0;
-            if (!rd(ship_arr + 8 * i, &ship, 8) || !ptr_like(ship)) continue;
-
-            // Airbase ownership slot check
-            uintptr_t air_base = 0;
-            if (rd(ship + 0x6f8, &air_base, 8) && ptr_like(air_base)) {
-                uintptr_t slots_arr = 0;
-                int slots_count = 0;
-                if (rd(air_base + 0x30, &slots_arr, 8) && rd(air_base + 0x3c, &slots_count, 4) &&
-                    ptr_like(slots_arr) && player_id < slots_count) {
-                    uintptr_t country_container = 0;
-                    if (rd(slots_arr + 8 * (uintptr_t)player_id, &country_container, 8) && ptr_like(country_container)) {
-                        return true;
-                    }
-                }
-            }
-
-            // Ship name prefix match for USA (Tag 133)
-            if (player_id == 133) {
-                uintptr_t name_obj = 0;
-                if (rd(ship + 0x7c8, &name_obj, 8) && ptr_like(name_obj)) {
-                    std::string sname = read_std_string(name_obj + 0x58);
-                    if (sname.rfind("USS ", 0) == 0) return true;
-                }
-            }
-        }
-    }
-
-    return false;
-}
-
-// ---- Ship Analysis ----------------------------------------------------------
-static ShipLiftData analyze_ship(uintptr_t ship) {
-    ShipLiftData data;
-    if (!ptr_like(ship)) return data;
-
-    // 1. Must not be a submarine (ship + 0x5f0 & 0x80)
-    uint8_t f5f0 = 0;
-    if (rd(ship + 0x5f0, &f5f0, 1) && (f5f0 & 0x80)) return data;
-
-    // 2. Read carrier_size stat at ship + 0x348
-    int carrier_size = 0;
-    rd(ship + 0x348, &carrier_size, 4);
-
-    // 3. Read variant definition at ship + 0x88
-    uintptr_t variant = 0;
-    rd(ship + 0x88, &variant, 8);
-
-    // Read light attack stat at variant + 0x1d0 (index 25, fixed point x100000)
-    double lg_attack = 0.0;
-    if (ptr_like(variant)) {
-        int64_t lg_fixed = 0;
-        if (rd(variant + 0x1d0, &lg_fixed, 8)) {
-            lg_attack = (double)lg_fixed / 100000.0;
-        }
-    }
-
-    // 4. Read ship name at ship + 0x7c8 -> +0x58
-    uintptr_t name_obj = 0;
-    if (rd(ship + 0x7c8, &name_obj, 8) && ptr_like(name_obj)) {
-        data.name = read_std_string(name_obj + 0x58);
-    }
-
-    // 5. Read variant class name at variant + 0x28
-    std::string variant_name;
-    if (ptr_like(variant)) {
-        variant_name = read_std_string(variant + 0x28);
-    }
-
-    if (data.name.empty()) {
-        data.name = !variant_name.empty() ? variant_name : "Amphibious Ship";
-    }
-
-    // Warship exclusion: destroyers, cruisers, frigates, corvettes, full carriers, submarines
-    bool is_combatant = str_contains_icase(variant_name, "Destroyer") || str_contains_icase(data.name, "DDG") ||
-                        str_contains_icase(variant_name, "Cruiser") || str_contains_icase(data.name, "CG-") ||
-                        str_contains_icase(variant_name, "Frigate") || str_contains_icase(data.name, "FFG") ||
-                        str_contains_icase(variant_name, "Corvette") || str_contains_icase(data.name, "FS-") ||
-                        str_contains_icase(variant_name, "Supercarrier") || str_contains_icase(variant_name, "Aircraft Carrier") ||
-                        str_contains_icase(data.name, "CVN");
-    if (is_combatant) return data;
-
-    // Keyword detection
-    bool kw_lpd = str_contains_icase(variant_name, "San Antonio") || str_contains_icase(data.name, "San Antonio") ||
-                  str_contains_icase(variant_name, "Austin Class") || (str_contains_icase(data.name, "Austin") && str_contains_icase(data.name, "LPD")) ||
-                  str_contains_icase(variant_name, "Whidbey") || str_contains_icase(data.name, "Whidbey") ||
-                  str_contains_icase(variant_name, "Harpers Ferry") || str_contains_icase(data.name, "Harpers Ferry") ||
-                  str_contains_icase(variant_name, "LPD") || str_contains_icase(data.name, "LPD") ||
-                  str_contains_icase(variant_name, "LSD") || str_contains_icase(data.name, "LSD") ||
-                  str_contains_icase(variant_name, "Transport Dock");
-
-    bool kw_lph = str_contains_icase(variant_name, "LPH") || str_contains_icase(data.name, "LPH") ||
-                  str_contains_icase(variant_name, "Iwo Jima") || str_contains_icase(data.name, "Iwo Jima") ||
-                  str_contains_icase(variant_name, "Helicopter Assault");
-
-    bool kw_lha = str_contains_icase(variant_name, "Wasp") || str_contains_icase(data.name, "Wasp") ||
-                  str_contains_icase(variant_name, "America") || str_contains_icase(data.name, "America") ||
-                  str_contains_icase(variant_name, "Tarawa") || str_contains_icase(data.name, "Tarawa") ||
-                  str_contains_icase(variant_name, "LHA") || str_contains_icase(data.name, "LHA") ||
-                  str_contains_icase(variant_name, "LHD") || str_contains_icase(data.name, "LHD") ||
-                  str_contains_icase(variant_name, "Dokdo") || str_contains_icase(variant_name, "Mistral") ||
-                  str_contains_icase(data.name, "Dokdo") || str_contains_icase(data.name, "Mistral");
-
-    bool kw_roro = str_contains_icase(variant_name, "Ro-Ro") || str_contains_icase(data.name, "Ro-Ro") ||
-                   str_contains_icase(variant_name, "Sealift") || str_contains_icase(data.name, "Sealift") ||
-                   str_contains_icase(variant_name, "LST") || str_contains_icase(data.name, "LST");
-
-    // Hull base identification (defaults to Hull IV if unknown)
-    CategoryLift hull_base = {3, 2, 4, 1, true};
-    for (int h = 6; h >= 1; h--) {
-        std::string hkey = "helicopter_operator_hull_" + std::to_string(h);
-        if (str_contains_icase(variant_name, hkey)) {
-            hull_base = g_hull_caps[hkey];
-            break;
-        }
-    }
-
-    // 6. Map to Physical Categories (Phase 1 Model)
-    // Profile 1: Amphibious Transport Dock (LPD/LSD) - Heavy vehicle & well-deck connectors
-    if ((lg_attack >= 280.0 && lg_attack <= 360.0) || kw_lpd) {
-        data.is_amphibious = true;
-        data.role = "LPD / LSD (Amphibious Transport Dock)";
-        data.cap = g_module_caps["module_light_flight_deck_1"];
-        data.cap += hull_base;
-        data.lift_points = data.cap.composite_lift();
-    }
-    // Profile 2: Advanced LPD - 460.0 cannon attack in MD
-    else if (lg_attack >= 420.0 && lg_attack <= 500.0) {
-        data.is_amphibious = true;
-        data.role = "Advanced LPD";
-        data.cap = g_module_caps["module_light_flight_deck_future_1"];
-        data.cap += hull_base;
-        data.lift_points = data.cap.composite_lift();
-    }
-    // Profile 3: Multipurpose Helicopter Assault (LPH) - 180.0 cannon attack, carrier_size 1 in MD
-    else if (kw_lph || (carrier_size == 1 && lg_attack >= 140.0 && lg_attack <= 220.0)) {
-        data.is_amphibious = true;
-        data.role = "LPH (Multipurpose Helicopter Assault)";
-        data.cap = g_module_caps["module_light_flight_deck_2"];
-        data.cap += hull_base;
-        data.lift_points = data.cap.composite_lift();
-    }
-    // Profile 4: Hyper Advanced LHA - 240.0 cannon attack, carrier_size 2 in MD
-    else if (carrier_size >= 2 && lg_attack >= 210.0 && lg_attack <= 270.0) {
-        data.is_amphibious = true;
-        data.role = "Hyper Advanced LHA";
-        data.cap = g_module_caps["module_light_flight_deck_future_2"];
-        data.cap += hull_base;
-        data.lift_points = data.cap.composite_lift();
-    }
-    // Profile 5: Landing Helicopter Assault (LHA/LHD) - 40.0 cannon attack, carrier_size 2 in MD
-    else if (kw_lha || (carrier_size >= 2 && lg_attack >= 20.0 && lg_attack <= 80.0)) {
-        data.is_amphibious = true;
-        data.role = "LHA / LHD (Landing Helicopter Assault)";
-        data.cap = g_module_caps["module_light_flight_deck_3"];
-        data.cap += hull_base;
-        data.lift_points = data.cap.composite_lift();
-    }
-    // Profile 6: Commercial Ro-Ro / Heavy Sealift (Administrative: requires port or secured beachhead)
-    else if (kw_roro) {
-        data.is_amphibious = true;
-        data.role = "Ro-Ro Vehicle Sealift (Administrative Only)";
-        data.cap = g_module_caps["module_sealift_ro_ro"];
-        data.lift_points = data.cap.composite_lift();
-    }
-
-    return data;
-}
-
-// ---- Fleet Analysis ---------------------------------------------------------
-static FleetLiftData analyze_fleet(uintptr_t fleet) {
-    FleetLiftData data;
-    data.fleet_ptr = fleet;
-    if (!ptr_like(fleet)) return data;
-
-    data.fleet_name = resolve_fleet_name(fleet);
-
-    int ship_count = 0;
-    uintptr_t ship_arr = 0;
-    if (!rd(fleet + 0x34c, &ship_count, 4) || !rd(fleet + 0x340, &ship_arr, 8)) return data;
-    if (ship_count <= 0 || ship_count > 512 || !ptr_like(ship_arr)) return data;
-
-    for (int i = 0; i < ship_count; i++) {
-        uintptr_t ship = 0;
-        if (!rd(ship_arr + 8 * i, &ship, 8) || !ptr_like(ship)) continue;
-
-        ShipLiftData s_data = analyze_ship(ship);
-        if (s_data.is_amphibious) {
-            data.ships.push_back(s_data);
-            data.total_cap += s_data.cap;
-            data.total_lift += s_data.lift_points;
-            data.ship_count++;
-        }
-    }
-
-    return data;
-}
-
-// Global scan across all live fleets in memory (with caching)
-static int g_cached_total_lift = 0;
-static CategoryLift g_cached_national_cap;
-static std::vector<FleetLiftData> g_cached_fleets;
-static std::chrono::steady_clock::time_point g_last_scan_time;
-static std::unordered_set<uintptr_t> g_ui_observed_fleets;
-
-static int get_player_national_lift(std::vector<FleetLiftData> *out_fleets = nullptr, CategoryLift *out_cap = nullptr) {
-    load_config();
-
-    auto now = std::chrono::steady_clock::now();
-    auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - g_last_scan_time).count();
-
-    // Use cached data for fast hook execution (TTL = 2500ms) unless a full report is requested
-    if (out_fleets == nullptr && elapsed_ms < 2500 && g_last_scan_time.time_since_epoch().count() > 0) {
-        if (out_cap) *out_cap = g_cached_national_cap;
-        return g_cached_total_lift;
-    }
-
-    uintptr_t slide = mk_slide();
-    std::vector<uint64_t> fleets_found, ships_found;
-    scan_vtables(VT_FLEET + slide, VT_SHIP + slide, fleets_found, ships_found, 10000);
-
-    int player_id = mk::player_country();
-    std::unordered_map<uintptr_t, std::vector<ShipLiftData>> fleet_groups;
-    std::unordered_set<uintptr_t> processed_ships;
-    size_t amph_count = 0;
-
-    // Primary Discovery: Iterate over all live ships directly from memory
-    for (uint64_t s_addr : ships_found) {
-        uintptr_t ship = (uintptr_t)s_addr;
-        ShipLiftData s_data = analyze_ship(ship);
-        if (!s_data.is_amphibious) continue;
-
-        uintptr_t fleet = 0;
-        rd(ship + 0x6f0, &fleet, 8);
-
-        bool is_player = false;
-        if (fleet && is_player_fleet(fleet)) {
-            is_player = true;
-        } else if (player_id == 133 && s_data.name.rfind("USS ", 0) == 0) {
-            is_player = true;
-        } else if (!fleet) {
-            is_player = true; // In reserve/port
-        }
-
-        if (is_player) {
-            fleet_groups[fleet].push_back(s_data);
-            processed_ships.insert(ship);
-            amph_count++;
-        }
-    }
-
-    // Secondary Discovery: Also check any fleets found via VT_FLEET or UI hooks
-    std::vector<uintptr_t> all_candidate_fleets;
-    for (uint64_t fa : fleets_found) all_candidate_fleets.push_back((uintptr_t)fa);
-    for (uintptr_t uf : g_ui_observed_fleets) {
-        if (std::find(all_candidate_fleets.begin(), all_candidate_fleets.end(), uf) == all_candidate_fleets.end()) {
-            all_candidate_fleets.push_back(uf);
-        }
-    }
-
-    for (uintptr_t fleet : all_candidate_fleets) {
-        if (!is_player_fleet(fleet)) continue;
-        int ship_count = 0;
-        uintptr_t ship_arr = 0;
-        if (!rd(fleet + 0x34c, &ship_count, 4) || !rd(fleet + 0x340, &ship_arr, 8)) continue;
-        if (ship_count <= 0 || ship_count > 512 || !ptr_like(ship_arr)) continue;
-
-        for (int i = 0; i < ship_count; i++) {
-            uintptr_t ship = 0;
-            if (!rd(ship_arr + 8 * i, &ship, 8) || !ptr_like(ship)) continue;
-            if (processed_ships.count(ship)) continue; // already processed
-
-            ShipLiftData s_data = analyze_ship(ship);
-            if (s_data.is_amphibious) {
-                fleet_groups[fleet].push_back(s_data);
-                processed_ships.insert(ship);
-                amph_count++;
-            }
-        }
-    }
-
-    int total_lift = 0;
-    CategoryLift national_cap;
-    std::vector<FleetLiftData> active_amph_fleets;
-
-    for (auto &pair : fleet_groups) {
-        uintptr_t fleet = pair.first;
-        auto &ships = pair.second;
-        if (ships.empty()) continue;
-
-        FleetLiftData f_data;
-        f_data.fleet_ptr = fleet;
-        f_data.ships = ships;
-        f_data.ship_count = (int)ships.size();
-        for (const auto &s : ships) {
-            f_data.total_cap += s.cap;
-            f_data.total_lift += s.lift_points;
-        }
-
-        if (fleet) {
-            f_data.fleet_name = resolve_fleet_name(fleet);
-            if (f_data.fleet_name.empty()) {
-                f_data.fleet_name = "Task Force (" + std::to_string(f_data.ship_count) + " assault vessels)";
-            }
-        } else {
-            f_data.fleet_name = "Naval Reserve / Docked in Port";
-        }
-
-        total_lift += f_data.total_lift;
-        national_cap += f_data.total_cap;
-        active_amph_fleets.push_back(f_data);
-    }
-
-    mk_log("[amph] Memory scan: %zu ships scanned -> %zu amph ships across %zu task forces (Troops: %d, Veh: %d, Air: %d, Conn: %d)",
-           ships_found.size(), amph_count, active_amph_fleets.size(),
-           national_cap.troops, national_cap.vehicles, national_cap.aircraft_spots, national_cap.connectors);
-
-    // Update cache
-    g_cached_total_lift = total_lift;
-    g_cached_national_cap = national_cap;
-    g_cached_fleets = active_amph_fleets;
-    g_last_scan_time = now;
-
-    if (out_fleets) {
-        *out_fleets = active_amph_fleets;
-    }
-    if (out_cap) {
-        *out_cap = national_cap;
-    }
-
-    return total_lift;
-}
-
 } // namespace amph
-
-// =============================================================================
-// Hooks Implementation
-// =============================================================================
-extern "C" {
-
-// ---- Hook 1: CCountry::GetNavalInvasionDivisionCap (0x101236bc0) --------------
-MK_ORIG(country_invasion_cap, int, (uintptr_t country));
-MK_HOOK(country_invasion_cap, int, (uintptr_t country)) {
-    int engine_cap = mkhook_orig_country_invasion_cap(country);
-
-    if (!amph::enabled()) return engine_cap;
-
-    int player_id = mk::player_country();
-    if (player_id <= 0) return engine_cap;
-
-    // Check if this country is the player
-    typedef void *(*country_by_id_fn)(const int *id);
-    void *player_country_ptr = ((country_by_id_fn)(mk::addr::COUNTRY_BY_ID + mk_slide()))(&player_id);
-    if ((uintptr_t)player_country_ptr != country) {
-        return engine_cap;
-    }
-
-    amph::CategoryLift national_cap;
-    int lift = amph::get_player_national_lift(nullptr, &national_cap);
-
-    // Each balanced division requires ~4 composite lift points or 3 troop points
-    int allowed_divs = std::min(national_cap.troops / 3, lift / 12);
-
-    // Allow at least 1 division for minor marine raiding / commando infiltration
-    int effective_cap = std::max(1, std::min(engine_cap, allowed_divs));
-
-    static int logged_cap = -1;
-    if (logged_cap != effective_cap) {
-        logged_cap = effective_cap;
-        mk_log("[amph] Player naval invasion division cap evaluated: %d divs (Engine: %d, Troops: %d, Veh: %d, Conn: %d)",
-               effective_cap, engine_cap, national_cap.troops, national_cap.vehicles, national_cap.connectors);
-    }
-
-    return effective_cap;
-}
-
-// ---- Hook 2: COrder::CheckNavalInvasionReady (0x100911a90) -------------------
-MK_ORIG(order_invasion_ready, char, (uintptr_t order, uintptr_t tooltip_str));
-MK_HOOK(order_invasion_ready, char, (uintptr_t order, uintptr_t tooltip_str)) {
-    char ready = mkhook_orig_order_invasion_ready(order, tooltip_str);
-
-    if (!amph::enabled()) return ready;
-
-    if (!amph::ptr_like(order)) return ready;
-
-    int order_type = 0;
-    if (!amph::rd(order + 0x30, &order_type, 4) || order_type != 3) return ready;
-
-    int div_count = 0;
-    amph::rd(order + 0x1ec, &div_count, 4);
-    if (div_count < 0) div_count = 0;
-
-    // Multi-Category Physical Demand for the invasion task:
-    // Standard Marine Division: 3 troop battalions, 2 vehicle/armor battalions (AAVs/tanks), 1 connector slot
-    int calc_divs = std::max(1, div_count);
-    int req_troops = calc_divs * 3;
-    int req_vehicles = calc_divs * 2;
-    int req_connectors = calc_divs * 1;
-    int req_composite_lift = calc_divs * 12;
-
-    amph::CategoryLift national_cap;
-    int national_lift = amph::get_player_national_lift(nullptr, &national_cap);
-
-    bool has_troops = national_cap.troops >= req_troops;
-    bool has_vehicles = national_cap.vehicles >= req_vehicles;
-    bool has_connectors = national_cap.connectors >= req_connectors;
-    bool has_beach_assault = national_cap.beach_assault;
-    bool physically_ready = (div_count == 0) || (has_troops && has_vehicles && has_connectors && has_beach_assault);
-
-    if (tooltip_str && amph::ptr_like(tooltip_str)) {
-        char msg[512];
-        snprintf(msg, sizeof(msg),
-                 "\n§YAmphibious Operation Physical Lift Audit:§!\n"
-                 "  Assigned Divisions: §W%d§!%s\n"
-                 "  • Troops Lift: %s%d / %d pts§!\n"
-                 "  • Vehicle Decks: %s%d / %d pts§!\n"
-                 "  • Well-Deck Connectors: %s%d / %d slots§!\n"
-                 "  • Air Wing Spots: §G%d available§!\n"
-                 "  • Beachhead Assault: %s§!\n"
-                 "  • Status: %s",
-                 div_count,
-                 (div_count == 0) ? " §Y(Demand shown for 1 Division)§!" : "",
-                 has_troops ? "§G" : "§R", national_cap.troops, req_troops,
-                 has_vehicles ? "§G" : "§R", national_cap.vehicles, req_vehicles,
-                 has_connectors ? "§G" : "§R", national_cap.connectors, req_connectors,
-                 national_cap.aircraft_spots,
-                 has_beach_assault ? "§GCAPABLE (LPD/LHA)§!" : "§RRESTRICTED (Ro-Ro/Port Only)§!",
-                 (div_count == 0) ? "§YASSIGN DIVISIONS§!" : (physically_ready ? "§GREADY§!" : "§RINSUFFICIENT LIFT CATEGORIES§!"));
-
-        std::string *s = (std::string *)tooltip_str;
-        if (s->empty()) {
-            *s = msg;
-        } else {
-            s->append(msg);
-        }
-    }
-
-    const char *strict_env = getenv("MK_AMPH_STRICT");
-    if (strict_env && !strcmp(strict_env, "1") && (!physically_ready || national_lift < req_composite_lift)) {
-        return 0; // Strictly block launch if physical categories are not satisfied
-    }
-
-    return ready;
-}
-
-// ---- Hook 3: CTaskForceViewEntry::TooltipHandler (0x101e15430) ---------------
-MK_ORIG(ui_tf_tooltip, uintptr_t, (uintptr_t entry, uintptr_t hovered, uintptr_t tooltip_obj));
-MK_HOOK(ui_tf_tooltip, uintptr_t, (uintptr_t entry, uintptr_t hovered, uintptr_t tooltip_obj)) {
-    uintptr_t res = mkhook_orig_ui_tf_tooltip(entry, hovered, tooltip_obj);
-
-    if (!amph::enabled()) return res;
-
-    if (!amph::ptr_like(entry) || !amph::ptr_like(tooltip_obj)) return res;
-
-    typedef void *(*lookup_fn)(const void *key);
-    uint32_t fleet_key[2] = {0, 0};
-    if (!amph::rd(entry + 0x18, fleet_key, 8) || (!fleet_key[0] && !fleet_key[1])) return res;
-
-    void *raw_fleet = ((lookup_fn)(0x10280ef30 + mk_slide()))(fleet_key);
-    if (!raw_fleet) return res;
-
-    uintptr_t fleet = (uintptr_t)raw_fleet;
-    if (amph::ptr_like(fleet)) {
-        amph::g_ui_observed_fleets.insert(fleet);
-    }
-
-    amph::FleetLiftData f_data = amph::analyze_fleet(fleet);
-
-    if (f_data.total_lift > 0) {
-        char badge[512];
-        int divs_supported = std::min(f_data.total_cap.troops / 3, f_data.total_lift / 12);
-        snprintf(badge, sizeof(badge),
-                 "\n--------------------\n"
-                 "§YAmphibious Ready Group (ARG) Profile:§!\n"
-                 "  • Troop Lift: §G%d pts§! (~%d Battalions / ~%d Divs)\n"
-                 "  • Vehicle Decks: §G%d pts§! (AAV & Armor Slots)\n"
-                 "  • Flight Deck Spots: §G%d slots§! (Helo/V-STOL)\n"
-                 "  • Well-Deck Connectors: §G%d slots§! (LCAC/LCU)\n"
-                 "  • Raw Beachhead Assault: %s§!\n"
-                 "§TAssault Vessels:§!",
-                 f_data.total_cap.troops, f_data.total_cap.troops, divs_supported,
-                 f_data.total_cap.vehicles,
-                 f_data.total_cap.aircraft_spots,
-                 f_data.total_cap.connectors,
-                 f_data.total_cap.beach_assault ? "§GCAPABLE§!" : "§RPORT REQUIRED§!");
-
-        std::string extra(badge);
-        for (const auto &s : f_data.ships) {
-            char ship_line[256];
-            snprintf(ship_line, sizeof(ship_line), "\n  • §W%s§! (%s):\n     [Trp: §G+%d§! | Veh: §G+%d§! | Air: §G+%d§! | Conn: §G+%d§!]",
-                     s.name.c_str(), s.role.c_str(),
-                     s.cap.troops, s.cap.vehicles, s.cap.aircraft_spots, s.cap.connectors);
-            extra.append(ship_line);
-        }
-
-        std::string *s = (std::string *)tooltip_obj;
-        if (s) {
-            if (s->empty()) {
-                *s = extra;
-            } else {
-                s->append(extra);
-            }
-            mk_log("[amph] Displayed Task Force category tooltip for '%s': Trp %d, Veh %d, Air %d, Conn %d (%d ships)",
-                   f_data.fleet_name.c_str(),
-                   f_data.total_cap.troops, f_data.total_cap.vehicles,
-                   f_data.total_cap.aircraft_spots, f_data.total_cap.connectors, f_data.ship_count);
-            return 1;
-        }
-    }
-
-    return res;
-}
-
-// ---- Exported Hook Helper: Ship Row Amphibious Telemetry ---------------------
-bool mk_amph_append_ship_tooltip(uintptr_t ship, void *tooltip_str) {
-    if (!amph::enabled()) return false;
-    if (!amph::ptr_like(ship) || !tooltip_str) return false;
-    amph::ShipLiftData s_data = amph::analyze_ship(ship);
-    if (!s_data.is_amphibious || s_data.lift_points <= 0) return false;
-
-    char badge[384];
-    snprintf(badge, sizeof(badge),
-             "\n--------------------\n"
-             "§YAmphibious Assault Vessel§!\n"
-             "  Role: §W%s§!\n"
-             "  • Troop Capacity: §G+%d pts§! (~%d Battalions)\n"
-             "  • Vehicle Decks: §G+%d pts§! (AAV/Armor)\n"
-             "  • Flight Deck Spots: §G+%d slots§! (Helo/STOVL)\n"
-             "  • Well-Deck Connectors: §G+%d slots§! (LCAC/LCU)\n"
-             "  • Beachhead Assault: %s§!",
-             s_data.role.c_str(),
-             s_data.cap.troops, s_data.cap.troops,
-             s_data.cap.vehicles,
-             s_data.cap.aircraft_spots,
-             s_data.cap.connectors,
-             s_data.cap.beach_assault ? "§GCAPABLE§!" : "§RPORT REQUIRED§!");
-
-    std::string *s = (std::string *)tooltip_str;
-    if (s->empty()) {
-        *s = badge;
-    } else {
-        s->append(badge);
-    }
-    mk_log("[amph] Appended ship category tooltip for '%s': Trp %d, Veh %d, Conn %d",
-           s_data.name.c_str(), s_data.cap.troops, s_data.cap.vehicles, s_data.cap.connectors);
-    return true;
-}
-
-} // extern "C"
-
 // =============================================================================
 // Bound transfers (embarkation core, see docs/amphibious-embarkation-plan.md and docs/amphibious-engine-notes.md sections 8-10).
 // A bound transfer is a CNavalUnitTransfer whose per-tick processing (FUN_1008afbe0: arrival test, re-routing, landing) is taken over by this plugin:
@@ -830,6 +141,7 @@ __attribute__((visibility("default"))) volatile int mk_amph_landing_org_factor =
 namespace amph { static double tf_capacity(uintptr_t tf); static double tf_used(uintptr_t tf); static double unit_weight(uintptr_t unit); static bool is_land(uint64_t prov); static bool is_port(uint64_t prov); static void player_tfs(std::vector<uintptr_t> &out); }
 static void amph_land_units(const std::vector<uintptr_t> &units, int target, char *out, int n, bool prepared = false);   // prepared: the engine order already waited the preparation time
 static bool amph_hostile_province(uintptr_t unit, uint64_t prov); static uint64_t amph_province(int id); static void amph_prov_adjacent(uint64_t prov, std::vector<int> &out);
+static void amph_land_reset();   // forget the landing jobs (a game was loaded)
 static bool amph_land_job_exists(uint64_t ukey);   // a landing job of this division is running
 static bool amph_pick_start(uintptr_t tf, std::string &msg);   // the Land button at sea: engine planner tool as the province picker
 static void amph_land_poll();   // beach landing jobs (defined with mk_amph_do_land)
@@ -861,7 +173,7 @@ static void amph_sidecar_write() {   // called at every change of the table: the
     auto same = [](const std::vector<std::string> &a, const std::vector<std::string> &b) { if (a.size() != b.size()) return false; for (size_t i = 0; i < a.size(); i++) { if (a[i][0] == 'g' || b[i][0] == 'g') { if (a[i] != b[i]) return false; continue; } unsigned long long u1, f1, u2, f2; long long h1, h2; if (sscanf(a[i].c_str(), "%llx %llx %lld", &u1, &f1, &h1) < 2 || sscanf(b[i].c_str(), "%llx %llx %lld", &u2, &f2, &h2) < 2 || u1 != u2 || f1 != f2) return false; } return true; };
     if (!(prev && same(prev->rows, sn.rows))) keep.push_back(sn);   // nothing new since the previous block: no new block
     if (keep.size() > 200) keep.erase(keep.begin(), keep.begin() + (keep.size() - 200));
-    FILE *f = fopen(path.c_str(), "w"); if (!f) return; for (auto &x : keep) { fprintf(f, "@ %ld\n", x.hours); for (auto &r : x.rows) fprintf(f, "%s\n", r.c_str()); } fclose(f);
+    std::string tmp = path + ".tmp"; FILE *f = fopen(tmp.c_str(), "w"); if (!f) return; for (auto &x : keep) { fprintf(f, "@ %ld\n", x.hours); for (auto &r : x.rows) fprintf(f, "%s\n", r.c_str()); } fclose(f); rename(tmp.c_str(), path.c_str());   // never leave a half-written file
 }
 static void amph_add(uint64_t transfer, uint64_t unit, uint64_t fleet, int64_t hold = -1) {
     int64_t org = 0; amph::rd(unit + 0x420, &org, 8); if (hold >= 0) org = hold; uint64_t fk = amph_key_of(fleet), uk = amph_key_of(unit); uint64_t cap = (uint64_t)(amph::tf_capacity(fleet) * 100000.0);
@@ -882,11 +194,12 @@ __attribute__((visibility("default"))) int mk_amph_disembark(uint64_t unit, int 
     return 0;
 }
 static std::chrono::steady_clock::time_point g_amph_load_done;   // set when the engine finished loading a game
+static long g_rebind_hours0 = 0;   // game hour at the first rebind attempt after a load
 static bool g_amph_rebound = false; static bool g_amph_pending_loaded = false; static std::vector<std::string> g_amph_pending; static int g_amph_rebound_ok = 0, g_amph_rebound_bad = 0;
 // Rebind from the snapshot (latest block not after the loaded hour). The engine links a unit to its transfer (unit+0x2f0) a little after the load (the log shows it is not there yet while the game is paused), so rows
 // that are valid except for that link stay pending and are retried (from the idle poll and from the first transfer tick) until the engine has linked them.
 static void amph_rebind_from_sidecar() {
-    if (!g_amph_pending_loaded) { g_amph_pending_loaded = true; g_amph_rebound_ok = g_amph_rebound_bad = 0; std::string path = amph_sidecar_path(); std::vector<AmphSnap> all = amph_snap_read(path); long h = (long)mk::hours(); const AmphSnap *sn = nullptr; for (auto &x : all) if (x.hours <= h && (!sn || x.hours > sn->hours)) sn = &x;   // the latest block not after the loaded hour
+    if (!g_amph_pending_loaded) { g_amph_pending_loaded = true; g_rebind_hours0 = (long)mk::hours(); g_amph_rebound_ok = g_amph_rebound_bad = 0; std::string path = amph_sidecar_path(); std::vector<AmphSnap> all = amph_snap_read(path); long h = (long)mk::hours(); const AmphSnap *sn = nullptr; for (auto &x : all) if (x.hours <= h && (!sn || x.hours > sn->hours)) sn = &x;   // the latest block not after the loaded hour
         if (!sn) { mk_log("[amph] sidecar rebind: no snapshot at or before hour %ld in %s (nothing bound)", h, path.c_str()); g_amph_rebound = true; return; }
         g_amph_pending.clear(); for (const std::string &r : sn->rows) { unsigned long long tk = 0, gk = 0; if (r[0] == 'g') { if (sscanf(r.c_str() + 1, "%llx %llx", &tk, &gk) == 2 && tk && gk) g_tf_army[tk] = gk; } else g_amph_pending.push_back(r); }
         mk_log("[amph] sidecar rebind: %zu task force army link(s) read", g_tf_army.size()); mk_log("[amph] sidecar rebind: snapshot of hour %ld has %zu row(s) (loaded hour %ld)", sn->hours, g_amph_pending.size(), h); }
@@ -897,7 +210,7 @@ static void amph_rebind_from_sidecar() {
         else if (vu && vf && !vt) { still.push_back(row); static int dl = 0; if (dl++ < 12) { uint64_t t2 = 0; amph::rd(u + 0x2f0, &t2, 8); mk_log("[amph] sidecar row pending: unit %llx +0x2f0 = %llx, transfer ticks seen %llu, hour %ld", (unsigned long long)u, (unsigned long long)t2, (unsigned long long)mk_amph_stat[0], (long)mk::hours()); } }   // the engine has not linked the transfer yet
         else { g_amph_rebound_bad++; mk_log("[amph] sidecar row not rebound: unit %s, task force %s, in a transfer %s, same province %s", vu ? "found" : "MISSING", vf ? "found" : "MISSING", vt ? "yes" : "NO", vp ? "yes" : "NO"); } }
     g_amph_pending = still;
-    if (!still.empty() && std::chrono::duration<double>(std::chrono::steady_clock::now() - g_amph_load_done).count() > 20.0) {   // rows whose division never got a transfer (landed, lost): give up, or the army sync and the rebind gate would wait forever
+    if (!still.empty() && std::chrono::duration<double>(std::chrono::steady_clock::now() - g_amph_load_done).count() > 20.0 && (long)mk::hours() - g_rebind_hours0 >= 3) {   // wall time AND game time: a paused game has no transfer ticks, the engine links the transfers only when time runs   // rows whose division never got a transfer (landed, lost): give up, or the army sync and the rebind gate would wait forever
         for (const std::string &r : still) { (void)r; g_amph_rebound_bad++; } mk_log("[amph] sidecar rebind: %zu row(s) never got a transfer from the engine and were dropped", still.size()); g_amph_pending.clear(); still.clear(); }
     if (still.empty()) { g_amph_rebound = true; mk_log("[amph] sidecar rebind: %d unit(s) bound again, %d row(s) no longer valid", g_amph_rebound_ok, g_amph_rebound_bad); }
 }
@@ -908,7 +221,8 @@ __attribute__((visibility("default"))) volatile int mk_amph_perf_log = 0;   // 1
 enum { PF_SUBMIT, PF_BUCKET, PF_REFRESH, PF_ITEMADD, PF_POLL_CHIP, PF_POLL_DIM, PF_POLL_ROWS, PF_POLL_OTHER, PF_POLL_ALL, PF_N };
 static const char *PF_NAME[PF_N] = {"command guard", "bucket", "counter refresh", "item add", "poll: chips", "poll: dim", "poll: rows+losses", "poll: other", "poll: all"};
 static std::atomic<uint64_t> g_pf_ns[PF_N], g_pf_calls[PF_N];
-struct PerfScope { int id; std::chrono::steady_clock::time_point t0; PerfScope(int i) : id(i), t0(std::chrono::steady_clock::now()) {} ~PerfScope() { g_pf_ns[id] += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count(); g_pf_calls[id]++; } };
+extern "C" volatile int mk_amph_perf_log;
+struct PerfScope { int id; bool on; std::chrono::steady_clock::time_point t0; PerfScope(int i) : id(i), on(mk_amph_perf_log != 0) { if (on) t0 = std::chrono::steady_clock::now(); } ~PerfScope() { if (!on) return; g_pf_ns[id] += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count(); g_pf_calls[id]++; } };
 static volatile bool g_amph_load_finished = false;
 MK_HOOK(amph_load, uintptr_t, (uintptr_t gs, uintptr_t archive, uintptr_t params)) { mk_amph_bound_n = 0; g_amph_rebound = false; g_amph_load_flag = true; g_amph_load_finished = false; g_amph_pending_loaded = false; g_amph_pending.clear(); uintptr_t r = mkhook_orig_amph_load(gs, archive, params); g_amph_load_done = std::chrono::steady_clock::now(); g_amph_load_finished = true; return r; }
 
@@ -990,13 +304,16 @@ static uintptr_t find_in(uintptr_t cont, int vo, const char *name) { uintptr_t f
 static void show_widget(uintptr_t el, bool show) {   // the game's own pattern (FUN_1019e0d30): hide = vfn 0x80 then flag 0x10 at +0x65; show = clear the flag, then vfn 0x78
     uint8_t fl = 0; if (!rd(el + 0x65, &fl, 1)) return;
     if (show) { *(volatile uint8_t *)(el + 0x65) = fl & 0xef; uintptr_t f = vf(el, 0x78); if (f) ((void (*)(uintptr_t))f)(el); } else { uintptr_t f = vf(el, 0x80); if (f) ((void (*)(uintptr_t))f)(el); *(volatile uint8_t *)(el + 0x65) = fl | 0x10; } }
-static void set_sprite(uintptr_t w, const char *name) { uintptr_t f = vf(w, 0x2e0); if (!f) return; std::string n(name); ((void (*)(uintptr_t, std::string *, int))f)(w, &n, 0); }
 static void set_text(uintptr_t tb, const std::string &t) { std::string c = t; ((void (*)(uintptr_t, std::string *))(0x1029624a0ULL + mk_slide()))(tb, &c); }
 }
 static std::chrono::steady_clock::time_point g_chip_t0;
 static const int CHIPS = 1;   // one chip per counter (mk_amph_b1 / mk_amph_t1)
 static uintptr_t chip_cont(uintptr_t item) { uint64_t c = 0; return (amph::ptr_like(item) && amph::rd(item + 0x28, &c, 8) && amph::ptr_like(c)) ? (uintptr_t)c : 0; }
-static bool chips_real(uintptr_t cont) { uintptr_t b1 = amph::find_in(cont, 0x88, "mk_amph_b1"); return b1 && b1 != amph::find_in(cont, 0x88, "mk_amph_no_such_widget"); }   // a missing name returns one shared dummy widget, so a real chip differs from it
+static bool chips_real_uncached(uintptr_t cont) { uintptr_t b1 = amph::find_in(cont, 0x88, "mk_amph_b1"); return b1 && b1 != amph::find_in(cont, 0x88, "mk_amph_no_such_widget"); }   // a missing name returns one shared dummy widget, so a real chip differs from it
+static bool chips_real(uintptr_t cont) {   // two engine name lookups per call: the verdict of a container (its GUI layout never changes) is kept for 5 s (a freed window address may be reused by another skin)
+    struct V { bool real; std::chrono::steady_clock::time_point t; }; static std::unordered_map<uintptr_t, V> cache; auto now = std::chrono::steady_clock::now(); auto it = cache.find(cont);
+    if (it != cache.end() && std::chrono::duration<double>(now - it->second.t).count() < 5.0) return it->second.real;
+    bool r = chips_real_uncached(cont); if (cache.size() > 4096) cache.clear(); cache[cont] = V{r, now}; return r; }
 static void chip_units_at(uint64_t arr, int n, std::vector<uintptr_t> &units) {   // list entries are task force keys, or ship keys on the port counters
     if (n < 1 || n > 64 || !amph::ptr_like(arr)) return;
     std::set<uintptr_t> tfs;
@@ -1020,8 +337,8 @@ static std::string chip_loc(const char *key) {   // localized string through the
     bool lng = str[0] & 1; const char *d = lng ? (const char *)str[2] : (const char *)str + 1; size_t n = lng ? (size_t)str[1] : (size_t)((str[0] & 0xff) >> 1); std::string r(d ? d : "", d ? n : 0); if (lng && str[2]) ::operator delete((void *)str[2]);
     return r == key ? std::string() : r; }
 static std::string chip_tip(const std::vector<uintptr_t> &u) {   // tooltip of the single chip: the whole group (MK_AMPH_Y = yellow open, MK_AMPH_E = colour end, defined in the submod localisation)
-    std::string Y = chip_loc("MK_AMPH_Y"), E = chip_loc("MK_AMPH_E"), t = Y + "Embarked divisions" + E + " (" + std::to_string(u.size()) + ")"; char b[260]; double w = 0, minorg = 1e18, sumorg = 0; int shown = 0;
-    for (uintptr_t d : u) { double o = chip_org(d); sumorg += o; if (o < minorg) minorg = o; w += amph::unit_weight(d);
+    std::string Y = chip_loc("MK_AMPH_Y"), E = chip_loc("MK_AMPH_E"), t = Y + "Embarked divisions" + E + " (" + std::to_string(u.size()) + ")"; char b[260]; double w = 0, minorg = 1e18; int shown = 0;
+    for (uintptr_t d : u) { double o = chip_org(d); if (o < minorg) minorg = o; w += amph::unit_weight(d);
         if (shown < 12) { snprintf(b, sizeof b, "\n  Division %d:  strength %s%d%%%s  organisation %s%d%%%s  weight %.2f", shown + 1, Y.c_str(), (int)(chip_ratio(d, 0x168) * 100.0 + 0.5), E.c_str(), Y.c_str(), (int)(chip_ratio(d, 0x188) * 100.0 + 0.5), E.c_str(), amph::unit_weight(d)); t += b; shown++; } }
     if ((int)u.size() > shown) { snprintf(b, sizeof b, "\n  ... and %d more", (int)u.size() - shown); t += b; }
     double cap = 0; for (int k = 0; k < mk_amph_bound_n && k < 256 && !u.empty(); k++) if (mk_amph_bound[k][1] == u[0]) { cap = amph::tf_capacity((uintptr_t)mk_amph_bound[k][2]); break; }
@@ -1117,14 +434,6 @@ static void chip_poll_mis() {   // mission counter: task force key list at +0x30
         static int lim = 20; if (!units.empty() && mk_amph_chip_log && lim-- > 0) mk_log("[amph] chips: mission item %llx shows %zu divisions", (unsigned long long)item, units.size());
         chip_fill((uintptr_t)c, units); ++it; }
 }
-// every ~250 ms from the idle poll: a counter is only refreshed by the engine when it changes, so an embark in port would not show; re-apply to the known items
-static void chip_scan() {   // every counter item of the game, found by its vtable: the registry above only knows items that went through a hooked call
-    static auto t0 = std::chrono::steady_clock::now() - std::chrono::seconds(100); auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - t0).count() < 6.0) return; t0 = now;
-    std::vector<uint64_t> a, b; amph::scan_vtables(0x1035e24e0ULL + mk_slide(), 0, a, b, 4096); int real = 0, added = 0;
-    for (uint64_t it : a) { uintptr_t cont = chip_cont((uintptr_t)it); if (!cont || !chips_real(cont)) continue; real++; if (g_chip_items.insert((uintptr_t)it).second) added++; }
-    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - now).count();
-    static int lim = 12; if (mk_amph_chip_log && lim-- > 0) mk_log("[amph] chips: scan found %zu counter items, %d with chips, %d new, registry %zu, %.0f ms", a.size(), real, added, g_chip_items.size(), ms);
-}
 static int g_org_restores = 0;
 __attribute__((visibility("default"))) volatile int mk_amph_orgtrace = 0;   // >0: log the organisation of the first bound divisions at every poll, that many times
 static void chip_poll() {
@@ -1145,7 +454,7 @@ static void chip_poll() {
         for (uintptr_t item : g_chip_items) { int n = 0; uint64_t arr = 0; amph::rd(item + 0x44, &n, 4); amph::rd(item + 0x38, &arr, 8); if (n < 1 || n > 64 || !amph::ptr_like(arr)) continue; char l[400]; int m = snprintf(l, sizeof l, "item %llx n %d keys:", (unsigned long long)item, n);
             for (int i = 0; i < n && i < 8; i++) { uint64_t key = 0; amph::rd(arr + 8 * (uint64_t)i, &key, 8); uintptr_t o = amph_resolve(key); int t = -1; if (amph::ptr_like(o)) amph::rd(o + 8, &t, 4); m += snprintf(l + m, sizeof l - m, " [%llx obj %llx type %d]", (unsigned long long)key, (unsigned long long)o, t); }
             mk_log("[amph] chip diag: %s", l); } } }
-    for (auto it = g_chip_items.begin(); it != g_chip_items.end();) { uintptr_t item = *it; uint64_t v = 0, k = 0, c = 0, cv = 0;
+    for (auto it = g_chip_items.begin(); it != g_chip_items.end();) { uintptr_t item = *it; uint64_t v = 0, c = 0, cv = 0;
         bool ok = amph::rd(item, &v, 8) && v == ivt && amph::rd(item + 0x28, &c, 8) && amph::ptr_like(c) && amph::rd(c, &cv, 8) && cv == cvt;
         if (!ok) { it = g_chip_items.erase(it); continue; } chip_apply(item); ++it; }
 }
@@ -1182,7 +491,7 @@ MK_HOOK(amph_mis_tooltip, uintptr_t, (uintptr_t item, uintptr_t hovered, uintptr
 // non-invasion naval transfer (condition: unit+0x2f0 != 0 and transfer+0x5c == 0), and the organisation tooltip (FUN_100076380(out, unit)) describes that cap. That clamp is what made
 // the green bar jump between the held value and ~19 every hour. For a bound unit the transfer flag is set to 1 (the "invasion transfer" value, which is not capped) only while those two
 // functions run, so regeneration works and the clamp does not.
-static uint64_t amph_bound_transfer_of(uintptr_t unit) { for (int i = 0; i < mk_amph_bound_n && i < 256; i++) if (mk_amph_bound[i][1] == unit) return mk_amph_bound[i][0]; return 0; }
+static uint64_t amph_bound_transfer_of(uintptr_t unit) { for (int i = 0; i < mk_amph_bound_n && i < 256; i++) if (mk_amph_bound[i][1] == unit) { uint64_t live = 0; if (amph::rd(unit + 0x2f0, &live, 8) && live == mk_amph_bound[i][0]) return live; return 0; } return 0; }   // the cached transfer is used only while it is still the unit's live transfer
 MK_ORIG(amph_org_update, uintptr_t, (uintptr_t unit));
 MK_HOOK(amph_org_update, uintptr_t, (uintptr_t unit)) {
     uint64_t tr = amph_bound_transfer_of(unit); uint8_t old = 0; bool patched = false;
@@ -1202,12 +511,13 @@ MK_HOOK(amph_org_tooltip, uintptr_t, (uintptr_t out, uintptr_t unit)) {
 MK_ORIG(amph_transfer_tick, uintptr_t, (uintptr_t transfer));
 MK_HOOK(amph_transfer_tick, uintptr_t, (uintptr_t transfer)) {
     mk_amph_stat[0]++;
-    if (!g_amph_rebound) amph_rebind_from_sidecar();
+    if (!g_amph_rebound && !g_amph_load_flag) amph_rebind_from_sidecar();
     int n = mk_amph_bound_n;
     for (int i = 0; i < n && i < 256; i++) {
         if (mk_amph_bound[i][0] != transfer) continue;
         mk_amph_stat[1]++;
-        uintptr_t unit = (uintptr_t)mk_amph_bound[i][1], fleet = amph_resolve(mk_amph_bound[i][4]);   // by key: a task force that was sunk, merged or deleted does not resolve (the idle poll deals with the row)
+        uintptr_t unit = amph_resolve(mk_amph_bound[i][6]), fleet = amph_resolve(mk_amph_bound[i][4]);   // both re-resolved by key: a division destroyed since the last poll does not resolve
+        if (!unit) return 0;   // by key: a task force that was sunk, merged or deleted does not resolve (the idle poll deals with the row)
         if (!fleet) return 0;
         uint64_t fprov = 0, uprov = 0, vt = 0, setloc = 0;
         if (!amph::ptr_like(unit) || !amph::ptr_like(fleet) || !amph::rd(fleet + 0x1f0, &fprov, 8) || !amph::rd(unit + 0x1f0, &uprov, 8) || !amph::ptr_like(fprov)) return 0;
@@ -1531,7 +841,8 @@ static void amph_rows_poll() {
         uintptr_t u = amph_resolve(mk_amph_bound[i][6]); uint64_t tr = 0;
         if (!u || !amph::rd(u + 0x2f0, &tr, 8) || !amph::ptr_like(tr)) { mk_log("[amph] row %d dropped: the division is gone or no longer in a transfer", i); amph_remove_row(i); amph_sidecar_write(); continue; }
         mk_amph_bound[i][1] = u; mk_amph_bound[i][0] = tr;
-        uintptr_t tf = amph_resolve(mk_amph_bound[i][4]);
+        uintptr_t tf = amph_resolve(mk_amph_bound[i][4]); static std::map<uint64_t, int> tf_miss;
+        if (tf) tf_miss.erase(mk_amph_bound[i][4]); else if (++tf_miss[mk_amph_bound[i][4]] < 8) continue;   // a task force must be missing for 8 polls (2 s) in a row before its divisions are touched
         if (tf) { mk_amph_bound[i][2] = tf; double cap = amph::tf_capacity(tf); if (cap * 100000.0 > (double)mk_amph_bound[i][5]) mk_amph_bound[i][5] = (uint64_t)(cap * 100000.0); continue; }
         uint64_t goneKey = mk_amph_bound[i][4]; uint64_t prov = amph::rq(u + 0x1f0); bool port = amph::is_land(prov) && amph::is_port(prov); std::vector<uintptr_t> units;
         for (int k = 0; k < mk_amph_bound_n; k++) if (mk_amph_bound[k][4] == goneKey) { uintptr_t uu = amph_resolve(mk_amph_bound[k][6]); if (uu) units.push_back(uu); }
@@ -1557,7 +868,7 @@ static void amph_army_sync() {
     if (g_amph_rebound && std::chrono::duration<double>(now - g_amph_load_done).count() > 25.0 && !g_tf_army.empty()) {   // links of task forces that no longer exist, or armies the engine deleted: forget them (an army of a lost task force simply stays as an ordinary army)
         bool gc = false; for (auto it = g_tf_army.begin(); it != g_tf_army.end();) { if (!amph_resolve(it->first) || !amph_group_ptr(it->second)) { mk_log("[amph] army: link of task force key %llx dropped (%s)", (unsigned long long)it->first, amph_resolve(it->first) ? "the army is gone" : "the task force is gone"); it = g_tf_army.erase(it); gc = true; } else ++it; }
         if (gc) amph_sidecar_write(); }
-    if (mk_amph_bound_n < 1 || !g_amph_rebound) return; uintptr_t sl = mk_slide(); std::map<uint64_t, std::vector<uintptr_t>> by_tf;
+    if (mk_amph_bound_n < 1 || (!g_amph_rebound && !g_amph_pending.empty())) return; uintptr_t sl = mk_slide(); std::map<uint64_t, std::vector<uintptr_t>> by_tf;
     for (int i = 0; i < mk_amph_bound_n && i < 256; i++) { uint64_t fk = mk_amph_bound[i][4]; uintptr_t u = amph_resolve(mk_amph_bound[i][6]); if (fk && amph::ptr_like(u)) by_tf[fk].push_back(u); }
     bool changed = false;
     for (auto &kv : by_tf) { uint64_t fk = kv.first; uintptr_t tf = amph_resolve(fk); if (!tf) continue; std::vector<uintptr_t> &us = kv.second; uintptr_t g = 0; auto it = g_tf_army.find(fk); if (it != g_tf_army.end()) g = amph_group_ptr(it->second);
@@ -1696,7 +1007,7 @@ static void amph_wings_sync() {
         char b[160]; snprintf(b, sizeof b, "wanted %zu attached %zu to_attach %d to_detach %d ineligible %d did +%d -%d mode %d", wanted.size(), cur.size(), to_attach, to_detach, ineligible, attached, detached, (int)mk_amph_wings_mode);
         if (last_sig[kv.first] != b) { last_sig[kv.first] = b; mk_log("[amph] wings: task force %llx army %llx: %s", (unsigned long long)tf, (unsigned long long)g, b); } } }
 __attribute__((visibility("default"))) void mk_amph_poll() {
-    if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_mis_sig.clear(); g_dim_state.clear(); g_dim_pending.clear(); g_tf_army.clear(); g_wing_claimed.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
+    if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_mis_sig.clear(); g_dim_state.clear(); g_dim_pending.clear(); g_tf_army.clear(); g_wing_claimed.clear(); amph_land_reset(); amph::g_remembered_keys.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
     { static auto tr0 = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
       if (!g_amph_rebound && !g_amph_load_flag && g_amph_load_finished && std::chrono::duration<double>(nw - g_amph_load_done).count() > 1.5 && std::chrono::duration<double>(nw - tr0).count() > 0.5 && mk::hours() > 0) { tr0 = nw; amph_rebind_from_sidecar(); } }   // right after a load, from the poll: a paused game has no transfer ticks to do it
     PerfScope _all(PF_POLL_ALL);
@@ -1751,6 +1062,7 @@ static bool amph_land_convert(LandJob &j, uintptr_t unit, std::string &why) {
     struct { int *data; int cap; int count; uint64_t pad; } vec; int ids[2] = {j.L, 0}; vec.data = ids; vec.cap = 2; vec.count = 1; vec.pad = 0;
     ((void (*)(uintptr_t, void *, char, int))(0x101929b40ULL + mk_slide()))(unit, &vec, 1, 1);
     j.conv = true; j.conv_hour = mk::hours(); j.last_log = 0; amph_land_log_unit("converted", unit, tr); return true; }
+static void amph_land_reset() { g_land_jobs.clear(); }
 static bool amph_land_job_exists(uint64_t ukey) { for (const LandJob &j : g_land_jobs) if (j.ukey == ukey) return true; return false; }
 static void amph_land_poll() {
     if (g_land_jobs.empty()) return; static auto t0 = std::chrono::steady_clock::now(); auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - t0).count() < 0.5) return; t0 = now;
