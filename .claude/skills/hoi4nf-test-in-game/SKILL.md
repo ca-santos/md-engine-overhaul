@@ -4,7 +4,7 @@ description: How to test the native plugins in the running game without botherin
 ---
 # Test in the game yourself
 
-**Before any run read `hoi4nf-research-before-test`:** search the code exhaustively first, then run ONE test that covers every plausible cause (a run costs 4 to 5 minutes). Never use the UI driver while the owner is using the computer (it takes the mouse); use the injector, the log and `screencapture -l <window id>` (`tools/amph_lab11.sh`).
+**Before any run read `hoi4nf-research-before-test`:** search the code exhaustively first, then run ONE test that covers every plausible cause (a run costs 4 to 5 minutes). Never use the UI driver while the owner is using the computer (it takes the mouse); use the injector, the log and `screencapture -l <window id>` (`plugins/amphibious-ops/dev/labs/amph_lab11.sh`).
 
 Owner preference: do not ask for repeated tests. Reproduce, verify in logs, report per item what was tested.
 
@@ -28,3 +28,6 @@ Raid preparation, trips and reloads need game time: unpause with the space key, 
 
 ## Crash or freeze
 Newest folder in `.../crashes/` has `exception.txt`; a frozen process: `sample <pid> 3 -file /tmp/x.txt` and read the main thread.
+
+## Where the tests live (owner decision 2026-11-23)
+Lab scripts and injector snippets are not temporary: they stay in `plugins/<plugin>/dev/labs` and `dev/inject` and are extended by the next feature (see `plugins/amphibious-ops/dev/README.md`). Add your probe there instead of creating a throw-away file; do not delete old labs.

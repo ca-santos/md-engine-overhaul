@@ -27,7 +27,7 @@ A test is expensive, so a test must answer every open question at once:
 - After the run, read **all** of the output before the next change. Do not start another run for one more field; add it to the next broad run together with whatever else is still unknown.
 
 ## Rule 3: the owner is not a test bench and the mouse is not yours
-- Verify yourself with the log, the injector and a window capture of the game (`screencapture -l <window id>`, see `tools/amph_lab11.sh`). The UI driver (front, scroll, click, shot) takes the owner's mouse: do not use it while the owner works.
+- Verify yourself with the log, the injector and a window capture of the game (`screencapture -l <window id>`, see `plugins/amphibious-ops/dev/labs/amph_lab11.sh`). The UI driver (front, scroll, click, shot) takes the owner's mouse: do not use it while the owner works.
 - Ask the owner for one final confirmation of what only a person can judge, and say exactly what to look at. Never ask for a test of a hypothesis.
 - When the owner reports a problem, first reproduce it in your own run (including the state it needs: sailing, top speed, the right map view) and measure it. A measurement taken at the same point where your own repair runs cannot see what the UI sees.
 
@@ -38,3 +38,6 @@ A test is expensive, so a test must answer every open question at once:
 - [ ] `build` or `install` as the change requires; hook count and plugin load verified in the log.
 - [ ] No leftover game process; saves restored.
 - [ ] I know what each possible output would mean and what I do next for each.
+
+## Keep what you wrote for the test (owner decision 2026-11-23)
+The batched probe, its flow-injector commands and the lab script are kept in `plugins/<plugin>/dev/` after the feature works. Reuse and extend them for the next question before writing new ones.

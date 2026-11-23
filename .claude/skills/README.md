@@ -22,3 +22,4 @@ Each skill points to the documentation in `docs/` instead of repeating it. Keep 
 | `hoi4nf-ship-logistics` | resupply at sea, trips to port, reload, ship and fleet hooks |
 | `hoi4nf-research-before-test` | before ANY in-game run: exhaust the code search first, then one batched test that covers every plausible cause |
 | `hoi4nf-troubleshooting` | a crash, a freeze or a feature that does nothing: index of known errors and checklists |
+| `hoi4nf-add-plugin`, `hoi4nf-test-in-game`, `hoi4nf-research-before-test` | Convention for diagnostics: keep them. A plugin's probes, lab scripts and injector snippets live in `plugins/<plugin>/dev/` (never deleted when a feature is done, reused by the next feature); see `plugins/amphibious-ops/dev/README.md` |

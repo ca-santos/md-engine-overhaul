@@ -80,7 +80,7 @@ Confirmed absence (grep of CShip*, CFleet*, CTaskForce*, CStrategicNavy*): no fi
 9. Save format (text vs binary), parse-error behaviour with an unknown token, dynamic-token interning on read.
 10. Hook relocatability of the writer/reader targets (patcher dry run).
 
-## 7. Run-time results (P0, 2026-11-21, save `AMPH.hoi4`, USA 2000.1.2.8, probe `tools/inject/amph_modules.cc`)
+## 7. Run-time results (P0, 2026-11-21, save `AMPH.hoi4`, USA 2000.1.2.8, probe `plugins/amphibious-ops/dev/inject/amph_modules.cc`)
 
 All **Confirmed at run time on one save** (2082 `CShip` objects found by vtable scan; 63 with the carrier hull flag `ship+0x5f2 & 0x40`):
 
@@ -94,7 +94,7 @@ All **Confirmed at run time on one save** (2082 `CShip` objects found by vtable 
 
 **Still open from section 6:** items 1-10 (transfer behaviour at sea, validity rule, teleport safety, save format, hook relocatability). They need a division (`CArmy`) discovery in the injector first (vtable address not yet recorded).
 
-## 8. Run-time results: transfer lifecycle (P0 part 2, 2026-11-21, same save, probes `tools/inject/amph_units.cc`, `amph_transfer.cc`, `amph_exec.cc`, `amph_watch.cc`, `amph_move.cc`)
+## 8. Run-time results: transfer lifecycle (P0 part 2, 2026-11-21, same save, probes `plugins/amphibious-ops/dev/inject/amph_units.cc`, `amph_transfer.cc`, `amph_exec.cc`, `amph_watch.cc`, `amph_move.cc`)
 
 All **Confirmed at run time** (one save, one division, two trips; game stayed alive; test copy only, save backed up).
 
@@ -112,7 +112,7 @@ All **Confirmed at run time** (one save, one division, two trips; game stayed al
 4. Convoy reservation is made by the command; the plugin must release it (request 0) to avoid consuming the country pool for warship-borne troops.
 5. Still open: the transfer list owner, `+0x1fc` meaning, behaviour of a transfer with target == current province, the save format questions (section 6 items 9 and 10), cargo loss.
 
-## 9. Run-time results: bound-transfer lab (one automated session, 2026-11-21, `tools/amph_lab.sh`, snippet `tools/inject/amph_lab.cc`, plugin code at the end of `plugins/amphibious-ops/src/amphibious_ops.cc`)
+## 9. Run-time results: bound-transfer lab (one automated session, 2026-11-21, `plugins/amphibious-ops/dev/labs/amph_lab.sh`, snippet `plugins/amphibious-ops/dev/inject/amph_lab.cc`, plugin code at the end of `plugins/amphibious-ops/src/amphibious_ops.cc`)
 
 Design under test ("embark = real unit, engine transfer kept, plugin takes over its tick"): hook `FUN_1008afbe0` (per-transfer tick, 2948 bytes) skips the original for transfers in a plugin table and relocates the embarked unit to the province of its task force (`fleet+0x1f0`) with `SetLocation`. Setup: fleet of "USS Bonhomme Richard" (port 1562), 3 divisions embarked with the engine's own transport command (dest. 865), then bound; 1 control division in the same province; time at speed 5 (~8 real minutes, ~17,700 transfer ticks of all countries, 2,061 skipped); the fleet was sent to 865 with the engine's `CNavalMoveCommand`.
 
@@ -131,7 +131,7 @@ Design under test ("embark = real unit, engine transfer kept, plugin takes over 
 ### Next battery (to run in one session)
 Pause before every shot and close popups; identify `+0x450/+0x498` (compare with the unit panel values and with the save writer order); which commands the engine already refuses for a bound unit (IsValid of transport/move/reinforce/template/army-group commands, where the constructors are known); behaviour of the bound unit under naval combat and air attack at sea; supply and organisation of an embarked unit over 30 days against a control; a save and reload with bound units (needs the writer/reader hooks); embark more units into one transfer (`1008b10a0`); launching the engine's invasion pipeline from a bound unit.
 
-## 10. Run-time results: lab 2 (2026-11-21, `tools/amph_lab2.sh`; funnel hook `amph_submit` on `FUN_10284d480`)
+## 10. Run-time results: lab 2 (2026-11-21, `plugins/amphibious-ops/dev/labs/amph_lab2.sh`; funnel hook `amph_submit` on `FUN_10284d480`)
 
 Confirmed at run time (one save). Lesson first: the session loaded the last autosave of the previous lab (fleet already elsewhere) until `continue_game.json` was restored from the backup; both lab scripts now restore it before and after. The `Escape` key opens the in-game menu and pauses the game: the ten sailing samples after the first shot did not advance; do not use it to close popups.
 
@@ -146,7 +146,7 @@ Confirmed at run time (one save). Lesson first: the session loaded the last auto
 ### Next
 Fix the 4-byte scan; allow-list `0x304d`/`0x4ce9`; re-run the movement-block test; decide the organisation rule (find the writer of `+0x420` for units in a transfer, then either keep, or compensate in the plugin tick); screenshots with the game paused and no Escape (close popups by clicking their buttons, or accept them with the keyboard Return); the sidecar/hook persistence test; multi-unit transfer.
 
-## 11. Run-time results: lab 3 and lab 4 (2026-11-21; `tools/amph_lab3.sh` two sessions, `tools/amph_lab4.sh`; plugin `amphibious-ops` bound-transfer block)
+## 11. Run-time results: lab 3 and lab 4 (2026-11-21; `plugins/amphibious-ops/dev/labs/amph_lab3.sh` two sessions, `plugins/amphibious-ops/dev/labs/amph_lab4.sh`; plugin `amphibious-ops` bound-transfer block)
 
 Confirmed at run time (one save, one fleet):
 
@@ -210,7 +210,7 @@ Design in game: the naval counter of a task force shows one "chip" per embarked 
 - Check `modkit.log` for the plugin line (`1 dylib(s)`) before asking anyone to look at the screen; a failed install chain once started the game without the plugin.
 - Scanning the process memory for a vtable takes about 5.5 s; never run it per frame or on a timer (it froze the game). It is only for one-shot diagnostics (`mk_amph_chip_dump`, flow command `chipdump`).
 - Never call a virtual function on guessed offsets of a game object (a crash came from probing `item+0x40..0x80`); use the offsets proven in the constructor binding.
-- Test without touching the owner's mouse: no UI driver, no `front`, no scroll. `tools/amph_lab11.sh` uses only the flow injector (`sel`, `embark`, `seltf`, `cam`, `chipdump`), the log and `screencapture -l <window id>` (window id from a small Swift program using `CGWindowListCopyWindowInfo`; the game window is the largest on-screen window of owner `hoi4`).
+- Test without touching the owner's mouse: no UI driver, no `front`, no scroll. `plugins/amphibious-ops/dev/labs/amph_lab11.sh` uses only the flow injector (`sel`, `embark`, `seltf`, `cam`, `chipdump`), the log and `screencapture -l <window id>` (window id from a small Swift program using `CGWindowListCopyWindowInfo`; the game window is the largest on-screen window of owner `hoi4`).
 - The test save loads paused at 2 Jan 2000 08:00; in the lab the game must stay paused or the task force sails off.
 
 ## 15. Organisation of embarked divisions (2026-11-22)
@@ -243,12 +243,12 @@ Sources: static research of the decompile (three reports) plus runs by log. Conf
 - **Losses (Confirmed in a run with the lab entry points):** `FUN_100acb650(tf, ship, killer, attacker, src, mode)` is the sink resolver (once per sunk ship, task force intact; hook `amph_sink`, fits the 6-byte prologue). The lift before and after gives the lost fraction; each embarked division gets the engine's own convoy-loss damage `FUN_10007fe60(division, fraction x1e5, 1, 0, &no_attacker, 0, 0)` with `division = unit vfn +0x88` (strength 32% -> 16% at 50%, -> 1% at 95%); what no longer fits is destroyed with `FUN_100711490(gs, unit, 0, 1)` (the call behind the script effect `destroy_unit`), weakest first, after the row is removed and while the unit is still in its transfer. Work is queued and done from the idle poll. Note: damage lowers the division's transport weight, so after a heavy loss the survivors may fit again (no destruction): that is the engine's own rule. A task force that is gone (deleted, merged away, sunk): in a port the divisions disembark, at sea they move to another task force of ours in the same province with free lift, otherwise they are destroyed. `FUN_1008b0c70` (convoy loss) does nothing for bound transfers (no convoys allocated).
 - **Command guard:** more allowed tokens (selection groups `0x282d`, rename `0x33b3` / `0x3909`, leader `0x3051` / `0x33fa` / `0x4dc7`, remove from army group `0x3887`); key vectors `{data, cap, count at +0xc}` at `cmd+0x28 / +0x30 / +0x40` are read in full (the old byte scan stopped after 32 keys); commands that carry the key of a bound task force and would strip its lift are dropped: merge `0x3378`, move ships `0x3324`, reorganize `0x3b46`, detach and merge / refit `0x3b4b` / `0x3b7e`, set fleet `0x3b3d`. Known gaps (Confirmed in the research, not handled): commands that carry only a group, order or template key (execute order `0x3040`, update / remove template `0x2fa6` / `0x3506`, order set path `0x3039`) and ship-only commands (delete ship `0x335e`); a division already in an army group or order when it is embarked can still be moved by commands that carry only the group key. The engine itself refuses a right-click move with `TRANSPORT_ACTIVE_CANT_MOVE` (tooltip), only on the UI path. Dropped tokens are logged once each (`command dropped: token 0x...`); automatic systems send commands about the embarked divisions every game hour, so the toast is shown only for player orders (move, attack, transport, redeploy, queue, cancel, order assign, delete unit).
 - **Toast:** `FUN_10225ddd0(hud, &title, &body)` with `hud = controller vfn +0xd8` (controller = `*(0x10372be88)`), title from the localisation key `MK_AMPH_MSG_TITLE`, rate limited to one per 2.5 s, switch `mk_amph_notify_on`. Called in a run without a crash; the look on screen has to be confirmed by the owner.
-- Lab entry points (flow commands): `rows`, `snapshot`, `reload`, `liftloss N`, `gonetest`, `notify`. `tools/amph_lab31.sh` runs the logic checks in one game.
+- Lab entry points (flow commands): `rows`, `snapshot`, `reload`, `liftloss N`, `gonetest`, `notify`. `plugins/amphibious-ops/dev/labs/amph_lab31.sh` runs the logic checks in one game.
 
 ## 19. Cost of the plugin (2026-11-22, night)
 Measured with the plugin's own timers (`mk_amph_perf_log`, log line `[amph] perf per 10 s`, share of wall time): the first version redrew every mission counter (hundreds registered) on every frame (chips 17-48% of the frame time with divisions embarked, dimming another 18-38% in embark mode), because the engine's per-widget calls (find by name, set text, set frame, show/hide) cost far more than the check that nothing changed. Fixes: the chip poll is rate limited to 4 Hz and a chip is touched only when its signature (count, strength step, organisation step) changes (full redraw every 3 s); the dimming applies to a counter only when its state changes or periodically (mission rows 1.5 s, army counters 4 s; the refresh hook covers the rest). Result: chips about 2%, dimming 3.5-7% only while the embark mode is on, command guard under 3% (0.1-0.6% typical), the rest below 0.2%. Diagnostic logs are now off by default (`mk_amph_chip_log`, `mk_amph_perf_log`; flow command `chiplog 1`). Lesson: do not call widget methods per frame for many widgets; keep a signature of what was last drawn and compare.
 
-## 20. Beach landing through the engine mover (2026-11-22, night; lab `tools/amph_lab36.sh`, research `docs/amphibious-landing-research.md`)
+## 20. Beach landing through the engine mover (2026-11-22, night; lab `plugins/amphibious-ops/dev/labs/amph_lab36.sh`, research `docs/amphibious-landing-research.md`)
 
 Implemented as option A of the research: `mk_land <province>` / the Land button at sea create a landing job (plugin timer), then convert the bound transfer in place and let the engine do the hop.
 - **Conversion** (`amph_land_convert`): row removed, `transfer+0x5c = 1`, `+0x5d = +0x5e = 0`, target `+0x50 = beach`, path `[sea, beach]`, count 2; `SetPath` (`101929b40`, vector `{data, cap, count}`) with `[beach]`. Confirmed in game: the unit's own mover ran the landing hop (progress grew about 114000 per hour, 23 hours for the hop), the engine removed the unit from the transfer on arrival (`+0x2f0 = 0`, province = beach). No stranded unit in the run (the fallback `SetLocation` to the beach exists).

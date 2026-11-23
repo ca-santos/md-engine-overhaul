@@ -12,7 +12,11 @@ Rules for work here
 - Do not publish `build/`, `local/`, saves or logs.
 - Test without restarting: `./hoi4nf inject tools/inject/<file>.cc` (skill `hoi4nf-test-in-game`). Do not ask the owner to run repeated tests; reproduce and verify in the log yourself.
 - **Research the code exhaustively BEFORE any in-game run, then run ONE batched test** that covers every plausible cause (skill `hoi4nf-research-before-test`, read it first). A run costs 4 to 5 minutes; the amphibious chips took about 40 runs because each one tested a single guess. Instrument all candidates in the same build, cover port/sea/stationary/sailing in one script, read all the output before the next change.
-- Never use the UI driver (front, scroll, click, shot) while the owner uses the computer: it takes the mouse. Verify with the log, the injector and `screencapture -l <window id>` (`tools/amph_lab11.sh`).
+- Never use the UI driver (front, scroll, click, shot) while the owner uses the computer: it takes the mouse. Verify with the log, the injector and `screencapture -l <window id>` (`plugins/amphibious-ops/dev/labs/amph_lab11.sh`).
 - Before a run check `modkit.log`: plugin loaded (`1 dylib(s)`), every hook line present, expected hook count; `./hoi4nf build` after any `hooks.tsv` change, `install` only for source changes.
 - Hooks: never call an original while holding a lock (skill `hoi4nf-hook-safety`). Errors and fixes: `docs/troubleshooting.md`. Process lessons: `docs/lessons-learned.md`.
 - Follow the owner's corrections literally; say what was not found instead of assuming a game rule exists.
+
+Diagnostics and tests are kept (owner decision 2026-11-23)
+- Do not delete a plugin's diagnostics, lab scripts or injector snippets when a feature is finished: new features reuse them. Put them in `plugins/<plugin>/dev/` (`dev/README.md` describes the layout: `*.inc` diagnostic entry points included by the plugin source, `inject/` snippets, `labs/` scripts). Production code only keeps small switches (`volatile int` exports).
+- New probes and labs go into that folder, not into temporary files. Example: `plugins/amphibious-ops/dev/`.

@@ -22,3 +22,6 @@ Read `docs/plugin-guide.md` and `docs/plugin-manifest.md` first; `docs/architect
 - Hooks run on the game's threads at high frequency; no blocking, no unbounded logging.
 - Real missiles/stockpile changes in tests alter the save: back it up first.
 - Do not hook a function another plugin or the core already hooks; share state through exported helper functions or merge the plugins.
+
+## Diagnostics and tests stay in the plugin (owner decision 2026-11-23)
+Keep a plugin's diagnostics, lab scripts and injector snippets after the feature is finished: new features reuse them. Layout: `plugins/<plugin>/dev/` with a `README.md`, `*.inc` diagnostic entry points included at the end of the plugin source inside `extern "C"`, `inject/` (flow injector and probes) and `labs/` (automated game sessions). Production code keeps only small `volatile int` switches. Example: `plugins/amphibious-ops/dev/`.
