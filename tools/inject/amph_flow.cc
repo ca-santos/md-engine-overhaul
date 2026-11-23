@@ -95,6 +95,8 @@ extern "C" void nf_inject_main(const NfEnv *env) {
             mk_log("INJ FLOW | unitsea: unit %llx key %llx prov %d bound %d | transfer %llx target %d origin %d inv %d pathn %d unitpath %d", (unsigned long long)u, (unsigned long long)key, pid_of(rdq(u + 0x1f0)), (int)bound, (unsigned long long)tr, tgt, org, inv, np, pc); }
         mk_log("INJ FLOW | unitsea: %d division(s) in a transfer", n); return; }
     if (!strcmp(cmd, "perflog")) { auto v = (volatile int *)dlsym(h, "mk_amph_perf_log"); if (v) *v = arg; mk_log("INJ FLOW | perf log %d", arg); return; }
+    if (!strcmp(cmd, "pickclick")) { auto fn = (void (*)(int))dlsym(h, "mk_amph_test_pickclick"); auto vl = (volatile int *)dlsym(h, "mk_amph_lab_L"); if (fn) fn(arg > 0 ? arg : (vl ? *vl : 0)); return; }
+    if (!strcmp(cmd, "pickdump")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_pickdump"); if (fn) fn(); return; }
     if (!strcmp(cmd, "seaprobe")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_seaprobe"); if (fn) fn(); return; }
     if (!strcmp(cmd, "tfpos")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_tfpos"); if (fn) fn(); return; }
     if (!strcmp(cmd, "force")) { auto v = (volatile int *)dlsym(h, "mk_amph_force_hostile"); if (v) *v = arg; mk_log("INJ FLOW | force hostile = %d", arg); return; }

@@ -896,6 +896,8 @@ static void amph_rebind_from_sidecar() {
         else if (vu && vf && !vt) { still.push_back(row); static int dl = 0; if (dl++ < 12) { uint64_t t2 = 0; amph::rd(u + 0x2f0, &t2, 8); mk_log("[amph] sidecar row pending: unit %llx +0x2f0 = %llx, transfer ticks seen %llu, hour %ld", (unsigned long long)u, (unsigned long long)t2, (unsigned long long)mk_amph_stat[0], (long)mk::hours()); } }   // the engine has not linked the transfer yet
         else { g_amph_rebound_bad++; mk_log("[amph] sidecar row not rebound: unit %s, task force %s, in a transfer %s, same province %s", vu ? "found" : "MISSING", vf ? "found" : "MISSING", vt ? "yes" : "NO", vp ? "yes" : "NO"); } }
     g_amph_pending = still;
+    if (!still.empty() && std::chrono::duration<double>(std::chrono::steady_clock::now() - g_amph_load_done).count() > 20.0) {   // rows whose division never got a transfer (landed, lost): give up, or the army sync and the rebind gate would wait forever
+        for (const std::string &r : still) { (void)r; g_amph_rebound_bad++; } mk_log("[amph] sidecar rebind: %zu row(s) never got a transfer from the engine and were dropped", still.size()); g_amph_pending.clear(); still.clear(); }
     if (still.empty()) { g_amph_rebound = true; mk_log("[amph] sidecar rebind: %d unit(s) bound again, %d row(s) no longer valid", g_amph_rebound_ok, g_amph_rebound_bad); }
 }
 // Load hook: the table is cleared BEFORE the engine rebuilds its objects, so no stale pointer survives. (No save hook: the table is written at every change, and the autosaves of this setup do not go through the usual save writers.)
@@ -1701,6 +1703,11 @@ static bool amph_pick_start(uintptr_t tf, std::string &msg) {
     g_pick_group = g; g_pick_sea = amph::pid_of(sp); g_pick_adj = land;
     for (int i = 0; i < mk_amph_bound_n && i < 256; i++) if (mk_amph_bound[i][4] == fk) g_pick.units.push_back(mk_amph_bound[i][6]);
     mk_amph_set_mapmode(0); msg = "Right-click one of the marked coastal provinces to land there (Esc cancels)."; mk_log("[amph] landing picker: started for task force %llx, sea province %d, %zu candidate coast(s)", (unsigned long long)tf, g_pick_sea, land.size()); return true; }
+__attribute__((visibility("default"))) void mk_amph_test_pickclick(int province_id) {   // lab: the right click of the planner on a province (FUN_1025c7ff0 = destination semantics)
+    uintptr_t T = amph_tool(); uint64_t pv = amph_province(province_id); if (!T || !amph::ptr_like(pv)) { mk_log("[amph] pickclick: no tool or province"); return; } ((void (*)(uint64_t, uint64_t))(0x1025c7ff0ULL + mk_slide()))(T, pv); mk_log("[amph] pickclick: right click sent on %d", province_id); }
+__attribute__((visibility("default"))) void mk_amph_test_pickdump() {
+    uintptr_t T = amph_tool(); if (!T) { mk_log("[amph] pickdump: no tool"); return; } uint64_t order = amph::rq(T + 0x218); int nt = 0, src = 0; if (amph::ptr_like(order)) { amph::rd(order + 0x7c, &nt, 4); amph::rd(order + 0xb8, &src, 4); }
+    mk_log("[amph] pickdump: state %d, tool mode %llu, army %llx (picker group %llx), edited order %llx (source %d, targets %d), hover %llx, mapmode %d, active %d", g_pick.st, (unsigned long long)amph::rq(T + 0x90), (unsigned long long)amph::rq(T + 0x80), (unsigned long long)g_pick_group, (unsigned long long)order, src, nt, (unsigned long long)amph::rq(T + 0x258), mk_amph_get_mapmode(), (int)g_pick_active); }
 static void amph_pick_tick() {
     if (!g_pick.st) return; auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - g_pick.step).count() < 0.15) return; g_pick.step = now; uintptr_t sl = mk_slide();
     uintptr_t tf = amph_resolve(g_pick.tfkey); auto it = g_tf_army.find(g_pick.tfkey); uintptr_t g = it == g_tf_army.end() ? 0 : amph_group_ptr(it->second); uintptr_t T = amph_tool(); uint64_t ctrl = amph::rq(0x10372be88ULL + sl);
