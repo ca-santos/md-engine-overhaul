@@ -881,6 +881,7 @@ __attribute__((visibility("default"))) int mk_amph_disembark(uint64_t unit, int 
         amph_remove_row(i); amph_sidecar_write(); return 1; }
     return 0;
 }
+static std::chrono::steady_clock::time_point g_amph_load_done;   // set when the engine finished loading a game
 static bool g_amph_rebound = false; static bool g_amph_pending_loaded = false; static std::vector<std::string> g_amph_pending; static int g_amph_rebound_ok = 0, g_amph_rebound_bad = 0;
 // Rebind from the snapshot (latest block not after the loaded hour). The engine links a unit to its transfer (unit+0x2f0) a little after the load (the log shows it is not there yet while the game is paused), so rows
 // that are valid except for that link stay pending and are retried (from the idle poll and from the first transfer tick) until the engine has linked them.
@@ -908,7 +909,7 @@ enum { PF_SUBMIT, PF_BUCKET, PF_REFRESH, PF_ITEMADD, PF_POLL_CHIP, PF_POLL_DIM, 
 static const char *PF_NAME[PF_N] = {"command guard", "bucket", "counter refresh", "item add", "poll: chips", "poll: dim", "poll: rows+losses", "poll: other", "poll: all"};
 static std::atomic<uint64_t> g_pf_ns[PF_N], g_pf_calls[PF_N];
 struct PerfScope { int id; std::chrono::steady_clock::time_point t0; PerfScope(int i) : id(i), t0(std::chrono::steady_clock::now()) {} ~PerfScope() { g_pf_ns[id] += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count(); g_pf_calls[id]++; } };
-static std::chrono::steady_clock::time_point g_amph_load_done; static volatile bool g_amph_load_finished = false;
+static volatile bool g_amph_load_finished = false;
 MK_HOOK(amph_load, uintptr_t, (uintptr_t gs, uintptr_t archive, uintptr_t params)) { mk_amph_bound_n = 0; g_amph_rebound = false; g_amph_load_flag = true; g_amph_load_finished = false; g_amph_pending_loaded = false; g_amph_pending.clear(); uintptr_t r = mkhook_orig_amph_load(gs, archive, params); g_amph_load_done = std::chrono::steady_clock::now(); g_amph_load_finished = true; return r; }
 
 // ---- command funnel (FUN_10284d480(commandInterface, command, flag): every command, UI and AI, passes here; the engine's own drop path frees the command with vfn+8 and returns 0) ----
