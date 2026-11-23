@@ -1554,6 +1554,9 @@ static uintptr_t amph_group_ptr(uint64_t gk) {   // a group key resolves to an i
     for (uintptr_t g : cand) { uint64_t vt = 0; uint8_t ag = 0; if (amph::ptr_like(g) && amph::rd(g, &vt, 8) && vt == want && amph::rd(g + 0x39, &ag, 1) && ag == 0) return g; } return 0; }
 static void amph_army_sync() {
     static auto t0 = std::chrono::steady_clock::now(); auto now = std::chrono::steady_clock::now(); if (std::chrono::duration<double>(now - t0).count() < 2.0) return; t0 = now;
+    if (g_amph_rebound && std::chrono::duration<double>(now - g_amph_load_done).count() > 25.0 && !g_tf_army.empty()) {   // links of task forces that no longer exist, or armies the engine deleted: forget them (an army of a lost task force simply stays as an ordinary army)
+        bool gc = false; for (auto it = g_tf_army.begin(); it != g_tf_army.end();) { if (!amph_resolve(it->first) || !amph_group_ptr(it->second)) { mk_log("[amph] army: link of task force key %llx dropped (%s)", (unsigned long long)it->first, amph_resolve(it->first) ? "the army is gone" : "the task force is gone"); it = g_tf_army.erase(it); gc = true; } else ++it; }
+        if (gc) amph_sidecar_write(); }
     if (mk_amph_bound_n < 1 || !g_amph_rebound) return; uintptr_t sl = mk_slide(); std::map<uint64_t, std::vector<uintptr_t>> by_tf;
     for (int i = 0; i < mk_amph_bound_n && i < 256; i++) { uint64_t fk = mk_amph_bound[i][4]; uintptr_t u = amph_resolve(mk_amph_bound[i][6]); if (fk && amph::ptr_like(u)) by_tf[fk].push_back(u); }
     bool changed = false;
