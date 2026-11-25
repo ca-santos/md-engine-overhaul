@@ -26,6 +26,7 @@
 
 #include "mk_sdk.h"
 #include "nf_shared.h"
+#include "meu_data.h"
 
 namespace amph {
 
@@ -547,6 +548,18 @@ MK_HOOK(amph_conv_free_b, uintptr_t, (uintptr_t pool, uintptr_t prio)) { if (mk_
 }
 
 namespace amph {
+static amph::meu::Config g_meu_cfg;
+static const amph::meu::Config &meu_cfg() {
+    if (!g_meu_cfg.loaded) {
+        if (amph::meu::load_config_default_or_user(g_meu_cfg)) {
+            mk_log("[amph] meu_config loaded from %s (%zu subunits, %zu modules, %zu recipes)",
+                g_meu_cfg.loaded_from.c_str(), g_meu_cfg.subunits.size(), g_meu_cfg.modules.size(), g_meu_cfg.recipes.size());
+        } else {
+            mk_log("[amph] meu_config load failed: %s", g_meu_cfg.last_error.c_str());
+        }
+    }
+    return g_meu_cfg;
+}
 static std::unordered_map<std::string, double> g_lift_hull, g_lift_deck, g_lift_extra;   // lift in transport-weight units (the unit of the division weight shown in the unit panel)
 static bool g_lift_init = false;
 static void init_lift() {
@@ -555,6 +568,14 @@ static void init_lift() {
     g_lift_deck["module_light_flight_deck_1"] = 1.00; g_lift_deck["module_light_flight_deck_2"] = 1.20; g_lift_deck["module_light_flight_deck_3"] = 2.00;
     g_lift_deck["module_light_flight_deck_future_1"] = 1.50; g_lift_deck["module_light_flight_deck_future_2"] = 2.50;
     for (int h = 1; h <= 6; h++) g_lift_hull["helicopter_operator_hull_" + std::to_string(h)] = 0.25 * h;   // hull adds only to a ship that has an amphibious deck
+    const auto &cfg = meu_cfg();
+    if (cfg.loaded) {
+        for (const auto &kv : cfg.modules) if (kv.second.legacy_lift > 0.0) {
+            if (kv.first.find("flight_deck") != std::string::npos) g_lift_deck[kv.first] = kv.second.legacy_lift;
+            else g_lift_extra[kv.first] = kv.second.legacy_lift;
+        }
+        for (const auto &kv : cfg.hull_bonus) if (kv.second.legacy_lift > 0.0) g_lift_hull[kv.first] = kv.second.legacy_lift;
+    }
     std::string path = std::string(getenv("HOME") ? getenv("HOME") : "") + "/Documents/Paradox Interactive/Hearts of Iron IV/amph_lift.tsv";   // optional override: "deck|hull|extra<TAB>id<TAB>lift"
     FILE *f = fopen(path.c_str(), "r"); if (!f) return; char kind[16], id[128]; double v;
     while (fscanf(f, "%15s %127s %lf", kind, id, &v) == 3) { if (kind[0] == '#') continue; if (!strcmp(kind, "deck")) g_lift_deck[id] = v; else if (!strcmp(kind, "hull")) g_lift_hull[id] = v; else if (!strcmp(kind, "extra")) g_lift_extra[id] = v; }
@@ -1153,6 +1174,17 @@ MK_COMMAND(disembark, "mk_disembark", "Disembark the selected embarked divisions
 MK_COMMAND(land, "mk_land", "mk_land <province id>: land the selected embarked divisions in that province (experimental instant landing, organisation penalty).", mk::TakesArgs) { long p = 0; if (!args.first_int(&p)) { reply.fail("Usage: mk_land <province id>"); return; } char b[4096]; mk_amph_do_land((int)p, b, sizeof b); reply.say("%s", b); }
 MK_COMMAND(amph, "mk_amph", "Report: amphibious task forces with their lift capacity from the ship modules, embarked weight and free capacity.", mk::NoArgs) { char b[4096]; mk_amph_do_report(b, sizeof b); reply.say("%s", b); }
 MK_COMMAND(wings, "mk_wings", "mk_wings <0|1|2>: air wings of a task force's ships and its army: 0 off, 1 dry run (log only, default), 2 attach/detach the wings of the carrier and helicopter ships to the task force's army.", mk::TakesArgs) { long m = 0; if (!args.first_int(&m) || m < 0 || m > 2) { reply.fail("Usage: mk_wings <0|1|2>"); return; } mk_amph_wings_mode = (int)m; reply.say("Air wing link mode %ld (0 off, 1 dry run, 2 on).", m); }
+MK_COMMAND(meu_config, "mk_meu_config", "Reload or inspect the Grupo MEU configuration (meu_config.json): mk_meu_config [reload].", mk::TakesArgs) {
+    if (args.first() == "reload") {
+        amph::g_meu_cfg = amph::meu::Config();
+        amph::g_lift_init = false;
+        amph::g_design_lift.clear();
+    }
+    const auto &c = amph::meu_cfg();
+    if (!c.loaded) { reply.fail("meu_config load failed: %s", c.last_error.c_str()); return; }
+    reply.say("meu_config ok (%s): %zu roles, %zu subunits, %zu modules, %zu recipes",
+        c.loaded_from.c_str(), c.roles.size(), c.subunits.size(), c.modules.size(), c.recipes.size());
+}
 
 // ---- Integration with the shared plugin dispatcher (idle_tick, task-force header UI, ship row tooltip)
 namespace {

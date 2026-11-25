@@ -122,6 +122,12 @@ cmd_status() {
 cmd_test() {
   clang -Wall -o "$B/test_playset" "$NF/core/tests/test_playset.c" 2>/dev/null || { mkdir -p "$B"; clang -Wall -o "$B/test_playset" "$NF/core/tests/test_playset.c" || die "test compile failed"; }
   "$B/test_playset" || die "playset tests failed"
+  for tf in "$NF"/plugins/*/tests/test_*.cc; do
+    [ -f "$tf" ] || continue
+    local tb="$B/$(basename "${tf%.cc}")"
+    clang++ -std=c++17 -O2 -Wall -o "$tb" "$tf" || die "plugin test compile failed: $tf"
+    "$tb" || die "plugin test failed: $tf"
+  done
   clang -arch x86_64 -dynamiclib -O2 -Wall -o "$B/loader_check.dylib" "$NF/core/src/loader.c" || die "loader does not compile"
   python3 "$TOOL" check || die "plugin check failed"
   echo "all offline tests passed"
