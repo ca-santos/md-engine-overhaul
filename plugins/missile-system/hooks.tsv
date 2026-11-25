@@ -15,7 +15,6 @@ comp_cap	0x1009e8760
 comp_list	0x1009f8c30
 comp_slots	0x1009e99a0
 eq_name	0x1011f0600
-idle_tick	0x1007a95b0
 is_carrier	0x1009d7ba0
 launcher_flag	0x1009d8ca0
 load_defines	0x10026bfa0
@@ -31,17 +30,11 @@ ui_fleet_state	0x100acefa0
 ui_item_setup	0x101bfefb0
 ui_limits	0x10200c170
 ui_list_add	0x102403660
-ui_mapmode	0x10081a1c0
 ui_pools	0x1009ea270
 ui_refresh	0x10200c890
-ui_row_ctor	0x101de55c0
-ui_row_refresh	0x101de88e0
-ui_row_tooltip	0x101de71d0
 ui_sel_add	0x10225d220
 ui_sel_build	0x1007b5900
 ui_setdesign	0x10200cbd0
-ui_tf_ctor	0x101e13200
-ui_tf_refresh	0x101e1a360
 ui_tooltip	0x10200d250
 ui_wing_row	0x101df9b20
 raid_amt	0x10152bec0

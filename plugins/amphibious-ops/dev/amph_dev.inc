@@ -16,11 +16,25 @@ extern "C" __attribute__((visibility("default"))) void mk_amph_chip_dump() {
     chip_dump_bases();
     std::vector<uint64_t> a, b, m; amph::scan_vtables(0x1035e24e0ULL + mk_slide(), 0x1035e0948ULL + mk_slide(), a, b, 4096); m = b;
     mk_log("[amph] chip dump: %zu counter items, %zu mission items, %d bound divisions", a.size(), m.size(), mk_amph_bound_n);
+    int bad_empty = 0, shown_bound = 0, hidden_empty = 0;
     for (int pass = 0; pass < 2; pass++) for (uint64_t it : (pass ? m : a)) { uintptr_t item = (uintptr_t)it; int kind = -1, n = 0; uint64_t arr = 0, c = 0; uintptr_t cont = 0;
         if (pass == 0) { amph::rd(item + 0x180, &kind, 4); amph::rd(item + 0x44, &n, 4); amph::rd(item + 0x38, &arr, 8); amph::rd(item + 0x28, &c, 8); } else { amph::rd(item + 0x3c, &n, 4); amph::rd(item + 0x30, &arr, 8); amph::rd(item + 0x970, &c, 8); }
         cont = amph::ptr_like(c) ? (uintptr_t)c : 0; bool real = cont && chips_real(cont); if (pass == 0 && kind == 0) continue;   // plain army counters are not interesting
-        std::vector<uintptr_t> u; chip_units_at(arr, n, u); uintptr_t b1 = real ? amph::find_in(cont, 0x88, "mk_amph_b1") : 0; uint8_t f = 0; if (b1) amph::rd(b1 + 0x65, &f, 1);
-        mk_log("[amph] chip dump: %s %llx kind %d n %d chips %d divisions %zu flag65 %02x", pass ? "MISSION" : "counter", (unsigned long long)item, kind, n, real ? 1 : 0, u.size(), f); }
+        std::vector<uintptr_t> u; chip_units_at(arr, n, u);
+        uint8_t fb = 0, ft = 0, fi = 0, fs = 0, fo = 0;
+        if (real) {
+            uintptr_t w;
+            if ((w = amph::find_in(cont, 0x88, "mk_amph_b1"))) amph::rd(w + 0x65, &fb, 1);
+            if ((w = amph::find_in(cont, 0x98, "mk_amph_t1"))) amph::rd(w + 0x65, &ft, 1);
+            if ((w = amph::find_in(cont, 0xa8, "mk_amph_ic"))) amph::rd(w + 0x65, &fi, 1);
+            if ((w = amph::find_in(cont, 0xa8, "mk_amph_bs"))) amph::rd(w + 0x65, &fs, 1);
+            if ((w = amph::find_in(cont, 0xa8, "mk_amph_bo"))) amph::rd(w + 0x65, &fo, 1);
+        }
+        bool any_vis = real && (((fb | ft | fi | fs | fo) & 0x08) != 0 || ((fb & 0x10) == 0) || ((ft & 0x10) == 0) || ((fi & 0x10) == 0) || ((fs & 0x10) == 0) || ((fo & 0x10) == 0));
+        if (real && u.empty()) { if (any_vis) bad_empty++; else hidden_empty++; }
+        if (real && !u.empty() && any_vis) shown_bound++;
+        if (!u.empty() || any_vis || n > 0) mk_log("[amph] chip dump: %s %llx kind %d n %d chips %d divisions %zu flags(b,t,i,s,o)=%02x,%02x,%02x,%02x,%02x", pass ? "MISSION" : "counter", (unsigned long long)item, kind, n, real ? 1 : 0, u.size(), fb, ft, fi, fs, fo); }
+    mk_log("[amph] chip dump summary: hidden_empty=%d bad_empty=%d shown_bound=%d", hidden_empty, bad_empty, shown_bound);
 }
 // diagnostic (flow command "tiptest"): call the tooltip handler of every chip-carrying item that has embarked divisions, through the item's own vtable slot 20 (+0xa0), with the chip as hovered widget, and print the text
 extern "C" __attribute__((visibility("default"))) void mk_amph_chip_tiptest() {

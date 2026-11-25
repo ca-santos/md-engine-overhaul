@@ -20,7 +20,7 @@ extern "C" {
 #include "modkit.h"
 }
 #include "mk_sdk.h"
-#include "amph_bridge.h"
+#include "nf_shared.h"
 static std::recursive_mutex g_combat_mx;
 static bool rd(uintptr_t a, void *b, size_t n) { mach_vm_size_t g = 0; return mach_vm_read_overwrite(mach_task_self(), a, n, (mach_vm_address_t)b, &g) == KERN_SUCCESS && g == n; }
 static std::map<std::string, long> calls; static std::set<std::string> seen; static long total = 0, budget = 3000;
@@ -629,8 +629,8 @@ static void handshake_tick() {
 #include <unistd.h>
 // Developer dump of the missile magazine: create /private/tmp/nf_mag_dump and the next idle frame writes MAG lines to modkit.log (the file is removed).
 static void mag_dump_tick() { struct stat st; if (stat("/private/tmp/nf_mag_dump", &st) != 0) return; unlink("/private/tmp/nf_mag_dump"); mag::dump(mk_log); }
-extern "C" { MK_ORIG(idle_tick, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t));
-    MK_HOOK(idle_tick, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d)) { uintptr_t r = mkhook_orig_idle_tick(a, b, c, d); static long ticks = 0; if (++ticks == 1 || ticks == 600) mk_log("P25 idle hook tick %ld (return to port %s)", ticks, rtb_enabled() ? "ON" : "off"); rtb_run(); handshake_tick(); amph_poll(); mag_dump_tick(); raids::tick(); raids::inject_tick(); return r; } }
+static void ms_idle_tick() { static long ticks = 0; if (++ticks == 1 || ticks == 600) mk_log("P25 idle hook tick %ld (return to port %s)", ticks, rtb_enabled() ? "ON" : "off"); rtb_run(); handshake_tick(); mag_dump_tick(); raids::tick(); raids::inject_tick(); }
+__attribute__((constructor)) static void p12_shared_reg() { nf::shared::on_idle(ms_idle_tick); }
 extern "C" { MK_ORIG(cb_vfn12, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t));
     MK_HOOK(cb_vfn12, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d)) {
         note("vfn12", a, b, c);

@@ -25,6 +25,7 @@
 #include <mach/mach_vm.h>
 
 #include "mk_sdk.h"
+#include "nf_shared.h"
 
 namespace amph {
 
@@ -303,7 +304,7 @@ static uintptr_t vf(uintptr_t o, int off) { uint64_t vt = 0, f = 0; if (!rd(o, &
 static uintptr_t find_in(uintptr_t cont, int vo, const char *name) { uintptr_t f = vf(cont, vo); if (!f) return 0; uintptr_t r = ((find_fn_t)f)(cont, name, (int)strlen(name), 0); return (r && !(r & 7)) ? r : 0; }
 static void show_widget(uintptr_t el, bool show) {   // the game's own pattern (FUN_1019e0d30): hide = vfn 0x80 then flag 0x10 at +0x65; show = clear the flag, then vfn 0x78
     uint8_t fl = 0; if (!rd(el + 0x65, &fl, 1)) return;
-    if (show) { *(volatile uint8_t *)(el + 0x65) = fl & 0xef; uintptr_t f = vf(el, 0x78); if (f) ((void (*)(uintptr_t))f)(el); } else { uintptr_t f = vf(el, 0x80); if (f) ((void (*)(uintptr_t))f)(el); *(volatile uint8_t *)(el + 0x65) = fl | 0x10; } }
+    if (show) { *(volatile uint8_t *)(el + 0x65) = fl & 0xef; uintptr_t f = vf(el, 0x78); if (f) ((void (*)(uintptr_t))f)(el); } else { uintptr_t f = vf(el, 0x80); if (f) ((void (*)(uintptr_t))f)(el); if (rd(el + 0x65, &fl, 1)) *(volatile uint8_t *)(el + 0x65) = fl | 0x10; } }
 static void set_text(uintptr_t tb, const std::string &t) { std::string c = t; ((void (*)(uintptr_t, std::string *))(0x1029624a0ULL + mk_slide()))(tb, &c); }
 }
 static std::chrono::steady_clock::time_point g_chip_t0;
@@ -731,9 +732,10 @@ static void dim_item(uintptr_t item, bool mission, bool dim) {
         if (dim) { uintptr_t t = amph::find_in(cont, 0x98, "mk_amph_t1"); if (t) amph::show_widget(t, false); } }
     g_dim_applied++;
 }
-static void dim_texts(uintptr_t item, bool mission, bool hide) {   // the numbers of a dimmed counter are hidden (text widgets are not dimmed by the colour call)
+static void dim_texts(uintptr_t item, bool mission, bool hide) {   // the numbers of a dimmed counter are hidden (text widgets are not dimmed by the colour call); chip_apply/chip_poll_mis own mk_amph_t1 visibility when !hide
     uintptr_t cont = dim_container(item, mission); if (!cont) return;
-    for (const char *n : {"count_txt", "capital_count_txt", "mk_amph_t1"}) { uintptr_t w = amph::find_in(cont, 0x98, n); if (w) amph::show_widget(w, !hide); }
+    for (const char *n : {"count_txt", "capital_count_txt"}) { uintptr_t w = amph::find_in(cont, 0x98, n); if (w) amph::show_widget(w, !hide); }
+    if (hide) { uintptr_t w = amph::find_in(cont, 0x98, "mk_amph_t1"); if (w) amph::show_widget(w, false); }
 }
 static void dim_highlight(uintptr_t item, bool mission, bool on) {   // eligible counter: warm tint on the background and the flag, plus the selection frame
     uintptr_t cont = dim_container(item, mission); if (!cont) return; uintptr_t bg = amph::find_in(cont, 0x88, "count_bg"); uintptr_t sel = amph::find_in(cont, 0xa8, "count_selected");
@@ -772,7 +774,7 @@ static void dim_poll() {
         static int lg = 0; if (mk_amph_chip_log && (lg++ % 10) == 0) mk_log("[amph] dim: %d counters dimmed, %d normal, %zu known (alpha %d%%, mode %d, applied %d) | note on a dimmed army counter: %zu bytes, on an eligible one: %zu bytes", dimmed, normal, g_all_items.size(), (int)mk_amph_dim_alpha, (int)mk_amph_dim_mode, g_dim_applied, exNo.size(), exOk.size()); }
     else {
         if (g_dim_active) { g_dim_active = false;   // mode ended: every touched counter goes back to normal; pooled ones are restored when they get units again (a pooled item that kept its dimmed state showed up transparent after "Land")
-            for (auto &kv : g_dim_state) g_dim_pending[kv.first] = kv.second; g_dim_state.clear(); g_hl_frames.clear(); if (mk_amph_chip_log) mk_log("[amph] dim: embark mode ended, %zu counters to restore", g_dim_pending.size()); }
+            for (auto &kv : g_dim_state) g_dim_pending[kv.first] = kv.second; g_dim_state.clear(); g_hl_frames.clear(); g_mis_sig.clear(); if (mk_amph_chip_log) mk_log("[amph] dim: embark mode ended, %zu counters to restore", g_dim_pending.size()); }
         for (auto it = g_dim_pending.begin(); it != g_dim_pending.end();) { uintptr_t item = it->first; uint64_t v = 0;
             if (!amph::rd(item, &v, 8) || (v != ivt && v != mvt)) { it = g_dim_pending.erase(it); continue; }   // freed
             bool mission = (v == mvt); int cn = 0; amph::rd(item + (mission ? 0x3c : 0x44), &cn, 4); if (cn < 1) { ++it; continue; }   // pooled: wait until it is used
@@ -1151,3 +1153,66 @@ MK_COMMAND(disembark, "mk_disembark", "Disembark the selected embarked divisions
 MK_COMMAND(land, "mk_land", "mk_land <province id>: land the selected embarked divisions in that province (experimental instant landing, organisation penalty).", mk::TakesArgs) { long p = 0; if (!args.first_int(&p)) { reply.fail("Usage: mk_land <province id>"); return; } char b[4096]; mk_amph_do_land((int)p, b, sizeof b); reply.say("%s", b); }
 MK_COMMAND(amph, "mk_amph", "Report: amphibious task forces with their lift capacity from the ship modules, embarked weight and free capacity.", mk::NoArgs) { char b[4096]; mk_amph_do_report(b, sizeof b); reply.say("%s", b); }
 MK_COMMAND(wings, "mk_wings", "mk_wings <0|1|2>: air wings of a task force's ships and its army: 0 off, 1 dry run (log only, default), 2 attach/detach the wings of the carrier and helicopter ships to the task force's army.", mk::TakesArgs) { long m = 0; if (!args.first_int(&m) || m < 0 || m > 2) { reply.fail("Usage: mk_wings <0|1|2>"); return; } mk_amph_wings_mode = (int)m; reply.say("Air wing link mode %ld (0 off, 1 dry run, 2 on).", m); }
+
+// ---- Integration with the shared plugin dispatcher (idle_tick, task-force header UI, ship row tooltip)
+namespace {
+static std::unordered_map<uintptr_t, uintptr_t> g_amph_tf_embark_btn, g_amph_tf_disembark_btn, g_amph_tf_cancel_btn, g_amph_row_ship;
+static uintptr_t amph_tf_of_entry(uintptr_t entry) {
+    uint32_t key[2] = {0, 0};
+    if (!amph::rd(entry + 0x18, key, 8) || (!key[0] && !key[1])) return 0;
+    uintptr_t r = (uintptr_t)((void *(*)(const void *))(uintptr_t)(0x10280ef30ULL + mk_slide()))(key);
+    return r ? r - 0x10 : 0;
+}
+static void amph_btn_embark_click(uintptr_t entry) {
+    uintptr_t tf = amph_tf_of_entry(entry); if (!tf) return;
+    char b[4096]; mk_amph_embark_mode_start(tf, b, sizeof b);
+    mk_log("[amph] embark button: %s", b);
+}
+static void amph_btn_cancel_click(uintptr_t) {
+    mk_amph_embark_mode_cancel();
+    mk_log("[amph] cancel button clicked");
+}
+static void amph_btn_disembark_click(uintptr_t entry) {
+    uintptr_t tf = amph_tf_of_entry(entry); if (!tf) return;
+    char b[4096]; mk_amph_do_disembark_tf(tf, b, sizeof b);
+    mk_log("[amph] disembark button: %s", b);
+}
+static void amph_tf_ctor_cb(uintptr_t entry, uintptr_t cont) {
+    if (!entry || !cont) return;
+    uintptr_t be = nf::shared::bind_button(cont, entry, "mk_amph_embark", (uintptr_t)amph_btn_embark_click);
+    uintptr_t bd = nf::shared::bind_button(cont, entry, "mk_amph_disembark", (uintptr_t)amph_btn_disembark_click);
+    uintptr_t bc = nf::shared::bind_button(cont, entry, "mk_amph_cancel", (uintptr_t)amph_btn_cancel_click);
+    if (be) g_amph_tf_embark_btn[entry] = be;
+    if (bd) g_amph_tf_disembark_btn[entry] = bd;
+    if (bc) g_amph_tf_cancel_btn[entry] = bc;
+}
+static void amph_tf_refresh_cb(uintptr_t entry) {
+    auto ie = g_amph_tf_embark_btn.find(entry), id = g_amph_tf_disembark_btn.find(entry), ic = g_amph_tf_cancel_btn.find(entry);
+    if (ie == g_amph_tf_embark_btn.end() && id == g_amph_tf_disembark_btn.end() && ic == g_amph_tf_cancel_btn.end()) return;
+    uintptr_t tf = amph_tf_of_entry(entry);
+    double cap = 0, used = 0; int cnt = 0; bool mode = false;
+    if (tf) { mk_amph_tf_state(tf, &cap, &used, &cnt); mode = (mk_amph_embark_mode_tf() == tf); }
+    if (ie != g_amph_tf_embark_btn.end()) nf::shared::set_visible(ie->second, cap > 0 && !mode);
+    if (ic != g_amph_tf_cancel_btn.end()) nf::shared::set_visible(ic->second, mode);
+    if (id != g_amph_tf_disembark_btn.end()) nf::shared::set_visible(id->second, cnt > 0 && !mode);
+}
+static void amph_row_refresh_cb(uintptr_t row, uintptr_t ship) {
+    if (row && ship) {
+        if (g_amph_row_ship.size() > 8192) g_amph_row_ship.clear();
+        g_amph_row_ship[row] = ship;
+    }
+}
+static bool amph_row_tooltip_post_cb(uintptr_t row, uintptr_t, void *tooltip_obj) {
+    auto it = g_amph_row_ship.find(row);
+    if (it == g_amph_row_ship.end() || !it->second) return false;
+    return mk_amph_append_ship_tooltip(it->second, tooltip_obj);
+}
+__attribute__((constructor)) static void amph_shared_reg() {
+    nf::shared::on_idle(mk_amph_poll);
+    nf::shared::on_tf_ctor(amph_tf_ctor_cb);
+    nf::shared::on_tf_refresh(amph_tf_refresh_cb);
+    nf::shared::on_row_refresh(amph_row_refresh_cb);
+    nf::shared::on_row_tooltip_post(amph_row_tooltip_post_cb);
+}
+}  // namespace
+

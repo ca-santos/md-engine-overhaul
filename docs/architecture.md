@@ -32,7 +32,7 @@ On this machine (Apple silicon, Rosetta) `vm_protect` on existing code pages fai
 
 ## Hook rules
 
-- A function can have only ONE replacement across core and all plugins (`./hoi4nf check` rejects duplicates by name and by address).
+- A function can have only ONE replacement across core and all plugins (`./hoi4nf check` rejects duplicates by name and by address). When two plugins need the same function or GUI helper, put the hook in `plugins/shared/` (`docs/shared-plugin.md`, `nf_shared.h`) rather than coupling feature plugins directly.
 - The patcher validates with capstone that the overwritten bytes (at least 6) form whole instructions and can be relocated; unsafe functions are refused.
 - A replacement must call the original (`mkhook_orig_<name>`) unless it intentionally replaces the behaviour.
 - The six-integer-argument pass-through pattern (`uintptr_t a..f`) is used for functions whose signature is unknown: x86-64 System V passes the first six integer arguments in registers, so the original receives them unchanged. Floating point arguments are not forwarded.

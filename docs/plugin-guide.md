@@ -43,6 +43,6 @@ Export `extern "C" __attribute__((visibility("default"))) int nf_selftest(char *
 
 ## 8. Before declaring it done
 - README of the plugin: what it hooks and why, settings, verified vs not verified.
-- No hook shared with another plugin (`./hoi4nf check`).
+- No hook shared with another plugin (`./hoi4nf check`). Use `plugins/shared/` (`nf_shared.h`, skill `hoi4nf-shared-hooks`) for hooks or GUI helpers shared across plugins.
 - Test with the plugin active and inactive (`NF_DEACTIVATE`): the game must behave as before when inactive.
 - Document environment variables (name, default, meaning).

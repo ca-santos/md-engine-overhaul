@@ -1,6 +1,6 @@
 # amphibious-ops: physical embarkation of divisions on amphibious task forces
 
-Single player, macOS build only. Needs the plugin `missile-system` loaded too (it carries the UI hooks and calls `mk_amph_tf_state`) and the submod `md-expansion` (buttons in `interface/naviesview.gui`, chips in `interface/mapicons.gui`, texts, landing rules). Activation is `manual`; for development `local/local.json` forces it. Facts and evidence: `docs/amphibious-engine-notes.md`; what is not tested yet: `docs/amphibious-open-tests.md`; diagnostics and labs: `dev/README.md`.
+Single player, macOS build only. Needs the `shared` plugin (provides the `idle_tick`, task-force header, ship-row and map-mode dispatchers via `nf_shared.h`) and the submod `md-expansion` (buttons in `interface/naviesview.gui`, chips in `interface/mapicons.gui`, texts, landing rules). Activation is `requires_mods` (`MD Expansion`). Facts and evidence: `docs/amphibious-engine-notes.md`; Grupo MEU plan: `docs/amphibious-meu-plan.md`; what is not tested yet: `docs/amphibious-open-tests.md`; diagnostics and labs: `dev/README.md`.
 
 ## What the player does
 1. Select an amphibious task force docked in a port and click **Embark** (button next to the composition editor button). The map switches to the army view: select the divisions standing in that port (click or drag a box). The selection must stay still for a moment; capacity limits are explained in a message. Picking anything else cancels.

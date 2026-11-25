@@ -9,8 +9,8 @@ Facts and offsets: `docs/engine-facts.md` section "GUI patterns". Worked example
 
 ## Recipe
 1. **Declare the element in the submod's gui file** (not in native code). Give it a name starting with a prefix (`mk_...`) and a sprite that exists (`quadTextureSprite`/`spriteType`). Use `pdx_tooltip = "KEY"` for tooltips (localisation key in the English yml); no native tooltip code is needed.
-2. **Hook the function that builds or sets up the container** (find it with `hoi4nf-find-function`; the builder looks up other children by name with the container vfn `+0x88`/`+0xa8`/`+0x98`).
-3. **Bind the click**: look up the button by name (vfn `+0x88`), create a signal with `FUN_101e1b900` (zeroed 0x500 buffer, owner, handler), add it to `button+0x70`. Do not register the owner as tooltip handler (`vfn +0x240`) unless the owner class is one.
+2. **Hook the function that builds or sets up the container** (find it with `hoi4nf-find-function`; the builder looks up other children by name with the container vfn `+0x88`/`+0xa8`/`+0x98`). If the container or tick is already hooked by another plugin (e.g. `ui_tf_ctor`, `ui_tf_refresh`, `ui_row_*`, `idle_tick`), register on `plugins/shared/` via `nf_shared.h` (skill `hoi4nf-shared-hooks`) instead of modifying that plugin.
+3. **Bind the click**: use `nf::shared::bind_button(...)` from `nf_shared.h` (or look up the button by name vfn `+0x88`, create a signal with `FUN_101e1b900` into `button+0x70`). Do not register the owner as tooltip handler (`vfn +0x240`) unless the owner class is one.
 4. **Show/hide** buttons with the pair vfn `+0x80`/`+0x78` AND the flag `0x10` in the byte at `+0x65` (hide: call then set; show: clear then call). Use buttons, not icons, for state indicators (icons did not hide reliably): a green button placed behind the real one works as an "active" highlight.
 5. **Text**: `FUN_1029624a0(textbox, std::string*)`.
 6. **State that lives in a reused popup**: it is built once; reset the state in the hook of the list builder, and reapply visuals from a periodic refresh (the picker used a watcher thread every 150 ms, validated by popup pointer and vtable).

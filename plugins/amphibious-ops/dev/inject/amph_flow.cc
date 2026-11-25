@@ -33,7 +33,7 @@ static int pid_of(uint64_t prov) { int id = -1; if (mag::ptr_like(prov)) mag::rd
 static void say(const char *text) { std::string t(text); size_t p = 0; while (p < t.size()) { size_t e = t.find('\n', p); if (e == std::string::npos) e = t.size(); if (e > p) mk_log("INJ FLOW | %s", t.substr(p, e - p).c_str()); p = e + 1; } }
 extern "C" void nf_inject_main(const NfEnv *env) {
     uint64_t sl = env->slide; char cmd[32] = ""; int arg = 0; FILE *cf = fopen("/private/tmp/nf_flow_cmd", "r"); if (!cf || fscanf(cf, "%31s %d", cmd, &arg) < 1) { mk_log("INJ FLOW no command"); return; } fclose(cf);
-    void *h = dlopen("/Volumes/Secundario/Games/steamapps/common/Hearts of Iron IV - Native MD/hoi4-new-features-amphibious/build/game/modkit/plugins/amphibious-ops/amphibious_ops.dylib", RTLD_NOLOAD | RTLD_NOW); if (!h) { mk_log("INJ FLOW plugin not loaded"); return; }
+    void *h = dlopen("/Volumes/Secundario/Games/steamapps/common/Hearts of Iron IV - Native MD/hoi4-new-features/build/game/modkit/plugins/amphibious-ops/amphibious_ops.dylib", RTLD_NOLOAD | RTLD_NOW); if (!h) h = dlopen("/Volumes/Secundario/Games/steamapps/common/Hearts of Iron IV - Native MD/hoi4-new-features-amphibious/build/game/modkit/plugins/amphibious-ops/amphibious_ops.dylib", RTLD_NOLOAD | RTLD_NOW); if (!h) { mk_log("INJ FLOW plugin not loaded"); return; }
     typedef void (*doit_t)(char *, int); typedef void (*dol_t)(int, char *, int); static char buf[8192]; buf[0] = 0;
     uint64_t gobj = rdq(0x10372be88ULL + sl), sel = gobj + 0x500;
     auto selected = [&](uint64_t u) { for (uint64_t n = rdq(sel + 0x30), k = 0; n && k < 1024; n = rdq(n + 0x10), k++) if (rdq(n) == u) return true; return false; };

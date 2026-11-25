@@ -1,0 +1,8 @@
+# hook name <TAB> function address (unslid, Ghidra); one line per function this plugin replaces
+idle_tick	0x1007a95b0
+ui_tf_ctor	0x101e13200
+ui_tf_refresh	0x101e1a360
+ui_row_ctor	0x101de55c0
+ui_row_refresh	0x101de88e0
+ui_row_tooltip	0x101de71d0
+ui_mapmode	0x10081a1c0

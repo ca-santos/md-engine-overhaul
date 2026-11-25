@@ -1,0 +1,19 @@
+{
+  "id": "shared",
+  "name": "Shared Hook Dispatcher & UI Utilities",
+  "version": "0.1.0",
+  "description": "Shared dispatcher for engine hooks and GUI helpers used by multiple plugins (idle_tick, task force header, ship row, map mode). Pass-through when no plugin registers callbacks.",
+  "activation": "always",
+  "sources": [
+    "src/shared.cc"
+  ],
+  "hooks": "hooks.tsv",
+  "game_builds": [
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "uuid": "C9EFC934-BD4F-38E6-A3B7-366D79A1BD67"
+    }
+  ],
+  "reference": "docs/shared-plugin.md"
+}

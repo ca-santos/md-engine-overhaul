@@ -7,7 +7,7 @@
 | `name` | yes | human readable name |
 | `version` | yes | plugin version (semantic) |
 | `description` | no | one or two sentences |
-| `activation` | yes | `always`, `requires_mods` or `manual` |
+| `activation` | yes | `always`, `requires_mods` or `manual` (`always` is reserved for pass-through infrastructure like `shared` or non-gameplay tools) |
 | `requires_mods` | for `requires_mods` | list of mod names (all must be enabled); matches `name="..."` of the `.mod` descriptor or the file stem |
 | `sources` | yes | list of source files relative to the plugin directory (`.cc`, `.c`, `.mm`); each becomes one dylib |
 | `hooks` | yes | hook list file, normally `hooks.tsv` |

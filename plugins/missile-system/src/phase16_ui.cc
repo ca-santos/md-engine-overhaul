@@ -19,7 +19,7 @@
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
 #include "mk_sdk.h"
-#include "amph_bridge.h"
+#include "nf_shared.h"
 static bool rd(uintptr_t a, void *b, size_t n) { mach_vm_size_t g = 0; return mach_vm_read_overwrite(mach_task_self(), a, n, (mach_vm_address_t)b, &g) == KERN_SUCCESS && g == n; }
 static bool ui_on() { static const bool off = getenv("MK_UI") && !strcmp(getenv("MK_UI"), "off"); return !off; }
 static int g_filter = 0;                         // 0 none, 1 aircraft (hangar bases), 2 missiles (launcher bases); set only while a click handler runs
@@ -87,7 +87,7 @@ static uintptr_t filtered_pools(uintptr_t real) {
     return (uintptr_t)blk;
 }
 static uintptr_t g_cur_tf_entry = 0; static Kinds g_cur_kinds; static bool g_in_tf_refresh = false;
-static std::unordered_map<uintptr_t, uintptr_t> g_tf_missile_btn, g_tf_embark_btn, g_tf_disembark_btn, g_tf_cancel_btn, g_row_air_btn, g_row_missile_btn, g_row_ship;
+static std::unordered_map<uintptr_t, uintptr_t> g_tf_missile_btn, g_row_air_btn, g_row_missile_btn, g_row_ship;
 extern "C" {
 // ---- the original aircraft click handler (CTaskForceViewEntry): aircraft filter
 MK_ORIG(ui_fleet_click, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
@@ -130,16 +130,6 @@ static void open_screen(uintptr_t fleet_minus10, int filter, uintptr_t only_base
     uintptr_t ctx = 0; rd(0x10372be88ULL + mk_slide(), &ctx, 8); if (!ctx || !fleet_minus10) return;
     g_filter = filter; g_only_base = only_base; ((void (*)(uintptr_t, uintptr_t))(uintptr_t)(0x1007b5b00 + mk_slide()))(ctx, fleet_minus10); g_filter = 0; g_only_base = 0;
 }
-// ---- amphibious operations (plugin amphibious-ops): Embark / Land buttons of the task-force header call exported functions of that plugin (found next to this dylib)
-static uintptr_t tf_of_entry(uintptr_t entry) { uint32_t key[2] = {0, 0}; if (!rd(entry + 0x18, key, 8) || (!key[0] && !key[1])) return 0; uintptr_t r = (uintptr_t)((void *(*)(const void *))(uintptr_t)(0x10280ef30 + mk_slide()))(key); return r ? r - 0x10 : 0; }
-static void tf_embark_click(uintptr_t entry) { void *h = amph_plugin(); uintptr_t tf = tf_of_entry(entry); if (!h || !tf) return; auto f = (void (*)(uintptr_t, char *, int))dlsym(h, "mk_amph_embark_mode_start"); if (!f) return; char b[4096]; f(tf, b, sizeof b); mk_log("P40 embark button: %s", b); }
-static void tf_cancel_click(uintptr_t) { void *h = amph_plugin(); if (!h) return; auto f = (void (*)())dlsym(h, "mk_amph_embark_mode_cancel"); if (f) f(); mk_log("P40 cancel button clicked"); }
-static void tf_disembark_click(uintptr_t entry) { void *h = amph_plugin(); uintptr_t tf = tf_of_entry(entry); if (!h || !tf) return; auto f = (void (*)(uintptr_t, char *, int))dlsym(h, "mk_amph_do_disembark_tf"); if (!f) return; char b[4096]; f(tf, b, sizeof b); mk_log("P40 disembark button: %s", b); }
-static void amph_buttons_state(uintptr_t entry, uintptr_t embark, uintptr_t disembark, uintptr_t cancel) {
-    void *h = amph_plugin(); uintptr_t tf = tf_of_entry(entry); double cap = 0, used = 0; int cnt = 0; bool mode = false;
-    if (h && tf) { auto f = (void (*)(uintptr_t, double *, double *, int *))dlsym(h, "mk_amph_tf_state"); if (f) f(tf, &cap, &used, &cnt); auto m = (uintptr_t (*)())dlsym(h, "mk_amph_embark_mode_tf"); if (m) mode = (m() == tf); }
-    if (embark) set_visible(embark, cap > 0 && !mode); if (cancel) set_visible(cancel, mode); if (disembark) set_visible(disembark, cnt > 0 && !mode);
-}
 // handler of the new missile button of the task-force header: same lookup as FUN_101e14d60 (entry+0x18 = fleet key), launcher filter
 static void tf_missile_click(uintptr_t entry) {
     uint32_t key[2] = {0, 0}; if (!rd(entry + 0x18, key, 8) || (!key[0] && !key[1])) return; uintptr_t fleet = (uintptr_t)((void *(*)(const void *))(uintptr_t)(0x10280ef30 + mk_slide()))(key); if (!fleet) return;
@@ -147,67 +137,60 @@ static void tf_missile_click(uintptr_t entry) {
 }
 static void row_air_click(uintptr_t row) { auto it = g_row_ship.find(row); if (it == g_row_ship.end()) return; uint64_t base = 0, fl = 0; rd(it->second + 0x6f8, &base, 8); rd(it->second + 0x6f0, &fl, 8); if (g_log-- > 0) mk_log("P27 ship button (aircraft) of ship %p", (void *)it->second); open_screen((uintptr_t)fl, 1, (uintptr_t)base); }
 static void row_missile_click(uintptr_t row) { auto it = g_row_ship.find(row); if (it == g_row_ship.end()) return; uint64_t base = 0, fl = 0; rd(it->second + 0x6f8, &base, 8); rd(it->second + 0x6f0, &fl, 8); if (g_log-- > 0) mk_log("P27 ship button (missiles) of ship %p", (void *)it->second); open_screen((uintptr_t)fl, 2, (uintptr_t)base); }
-extern "C" {
-// ---- task-force entry: constructor adds the missile button; refresh keeps visibilities; the icon state function is answered per kind while it refreshes
-MK_ORIG(ui_tf_ctor, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
-MK_HOOK(ui_tf_ctor, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
-    uintptr_t r = mkhook_orig_ui_tf_ctor(a, b, c, d, e, f); if (!ui_on() || !a) return r;
-    uintptr_t cont = 0; if (rd(a + 0x26f0, &cont, 8) && cont) { uintptr_t btn = bind_button(cont, a, "air_base_missile", (uintptr_t)tf_missile_click); { uintptr_t be = bind_button(cont, a, "mk_amph_embark", (uintptr_t)tf_embark_click), bd = bind_button(cont, a, "mk_amph_disembark", (uintptr_t)tf_disembark_click), bc = bind_button(cont, a, "mk_amph_cancel", (uintptr_t)tf_cancel_click); if (be) g_tf_embark_btn[a] = be; if (bd) g_tf_disembark_btn[a] = bd; if (bc) g_tf_cancel_btn[a] = bc; if ((be || bd) && g_log-- > 0) mk_log("P40 task-force entry %p: amphibious buttons bound (%p, %p)", (void *)a, (void *)be, (void *)bd); }
-    if (btn) { g_tf_missile_btn[a] = btn; if (g_log-- > 0) mk_log("P27 task-force entry %p: missile button %p bound", (void *)a, (void *)btn); } else if (g_log-- > 0) mk_log("P27 task-force entry %p: missile button not found in the gui (interface/naviesview.gui)", (void *)a); }
-    return r;
+// ---- callbacks registered on the shared plugin dispatcher
+static void ms_tf_ctor(uintptr_t a, uintptr_t cont) {
+    if (!ui_on() || !a || !cont) return;
+    uintptr_t btn = bind_button(cont, a, "air_base_missile", (uintptr_t)tf_missile_click);
+    if (btn) { g_tf_missile_btn[a] = btn; if (g_log-- > 0) mk_log("P27 task-force entry %p: missile button %p bound", (void *)a, (void *)btn); }
+    else if (g_log-- > 0) mk_log("P27 task-force entry %p: missile button not found in the gui (interface/naviesview.gui)", (void *)a);
 }
-MK_ORIG(ui_tf_refresh, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
-MK_HOOK(ui_tf_refresh, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
-    if (!ui_on()) return mkhook_orig_ui_tf_refresh(a, b, c, d, e, f);
-    g_in_tf_refresh = true; g_cur_tf_entry = a; g_cur_kinds = Kinds(); uintptr_t r = mkhook_orig_ui_tf_refresh(a, b, c, d, e, f); g_in_tf_refresh = false;
+static void ms_tf_refresh_pre(uintptr_t a) {
+    if (!ui_on()) return;
+    g_in_tf_refresh = true; g_cur_tf_entry = a; g_cur_kinds = Kinds();
+}
+static void ms_tf_refresh_post(uintptr_t a) {
+    if (!ui_on()) return;
+    g_in_tf_refresh = false;
     auto it = g_tf_missile_btn.find(a); if (it != g_tf_missile_btn.end()) set_visible(it->second, g_cur_kinds.missile);
-    { auto e = g_tf_embark_btn.find(a), d = g_tf_disembark_btn.find(a), c = g_tf_cancel_btn.find(a); if (e != g_tf_embark_btn.end() || d != g_tf_disembark_btn.end()) amph_buttons_state(a, e != g_tf_embark_btn.end() ? e->second : 0, d != g_tf_disembark_btn.end() ? d->second : 0, c != g_tf_cancel_btn.end() ? c->second : 0); }
-    return r;
 }
+static void ms_row_ctor(uintptr_t a, uintptr_t cont) {
+    if (!ui_on() || !a || !cont) return;
+    uintptr_t b1 = bind_button(cont, a, "btn_ship_air", (uintptr_t)row_air_click), b2 = bind_button(cont, a, "btn_ship_missile", (uintptr_t)row_missile_click);
+    if (b1) g_row_air_btn[a] = b1; if (b2) g_row_missile_btn[a] = b2; if (g_log-- > 0) mk_log("P27 ship row %p: buttons air=%p missile=%p", (void *)a, (void *)b1, (void *)b2);
+}
+static void ms_row_refresh(uintptr_t a, uintptr_t b) {
+    if (!ui_on() || !b) return;
+    g_row_ship[a] = b;
+    auto ia = g_row_air_btn.find(a), im = g_row_missile_btn.find(a);
+    if (ia != g_row_air_btn.end() || im != g_row_missile_btn.end()) { Kinds k = ship_kinds(b); if (ia != g_row_air_btn.end()) set_visible(ia->second, k.air); if (im != g_row_missile_btn.end()) set_visible(im->second, k.missile); }
+}
+static bool ms_row_tooltip_pre(uintptr_t a, uintptr_t b, void *c) {
+    if (!b || !c || !ui_on()) return false;
+    const char *key = nullptr;
+    auto ia = g_row_air_btn.find(a); if (ia != g_row_air_btn.end() && ia->second == b) key = "MK_UI_SHIP_AIR_TT";
+    auto im = g_row_missile_btn.find(a); if (im != g_row_missile_btn.end() && im->second == b) key = "MK_UI_SHIP_MISSILE_TT";
+    if (!key) return false;
+    uint64_t str[3] = {0, 0, 0}; ((void (*)(uint64_t *, const char *, long, long))(uintptr_t)(0x10281c840 + mk_slide()))(str, key, 0, 0);
+    uint64_t *t = (uint64_t *)c; if (t[3] & 1) ::operator delete((void *)t[5]); t[3] = str[0]; t[4] = str[1]; t[5] = str[2];
+    return true;
+}
+static void ms_mapmode(uint32_t mode) {
+    if (ui_on() && !g_back_running && mode != 1) g_nav.clear();   // the user left the air screen by hand: Back would be stale
+}
+__attribute__((constructor)) static void p16_shared_reg() {
+    nf::shared::on_tf_ctor(ms_tf_ctor);
+    nf::shared::on_tf_refresh_pre(ms_tf_refresh_pre);
+    nf::shared::on_tf_refresh(ms_tf_refresh_post);
+    nf::shared::on_row_ctor(ms_row_ctor);
+    nf::shared::on_row_refresh(ms_row_refresh);
+    nf::shared::on_row_tooltip_pre(ms_row_tooltip_pre);
+    nf::shared::on_mapmode(ms_mapmode);
+}
+extern "C" {
 MK_ORIG(ui_fleet_state, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
 MK_HOOK(ui_fleet_state, uintptr_t, (uintptr_t fleet, uintptr_t ctx, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
     if (!g_in_tf_refresh) return mkhook_orig_ui_fleet_state(fleet, ctx, c, d, e, f);
     g_cur_kinds = fleet_kinds(fleet, ctx); return g_cur_kinds.air ? (g_cur_kinds.air_wings ? 2 : 1) : 0;   // aircraft button only for hangar ships (0 = hidden); never the rocket icon
-}
-// ---- ship row: constructor adds the two buttons, refresh records the ship and keeps visibilities
-MK_ORIG(ui_row_ctor, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
-MK_HOOK(ui_row_ctor, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
-    uintptr_t r = mkhook_orig_ui_row_ctor(a, b, c, d, e, f); if (!ui_on() || !a) return r;
-    uintptr_t cont = 0; if (rd(a + 0x38, &cont, 8) && cont) { uintptr_t b1 = bind_button(cont, a, "btn_ship_air", (uintptr_t)row_air_click), b2 = bind_button(cont, a, "btn_ship_missile", (uintptr_t)row_missile_click);
-        if (b1) g_row_air_btn[a] = b1; if (b2) g_row_missile_btn[a] = b2; if (g_log-- > 0) mk_log("P27 ship row %p: buttons air=%p missile=%p", (void *)a, (void *)b1, (void *)b2); }
-    return r;
-}
-MK_ORIG(ui_row_refresh, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
-MK_HOOK(ui_row_refresh, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
-    uintptr_t r = mkhook_orig_ui_row_refresh(a, b, c, d, e, f); if (!ui_on() || !b) return r;
-    g_row_ship[a] = b;
-    auto ia = g_row_air_btn.find(a), im = g_row_missile_btn.find(a);
-    if (ia != g_row_air_btn.end() || im != g_row_missile_btn.end()) { Kinds k = ship_kinds(b); if (ia != g_row_air_btn.end()) set_visible(ia->second, k.air); if (im != g_row_missile_btn.end()) set_visible(im->second, k.missile); }
-    return r;
-}
-// ---- tooltip of the ship row (CShipEntryDetailed vfn0 @101de71d0: (row, hovered element, tooltip object) -> handled): the row's default tooltip (ship class, minesweeping text...) must not show for our buttons
-MK_ORIG(ui_row_tooltip, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
-MK_HOOK(ui_row_tooltip, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
-    if (b && c && ui_on()) {
-        const char *key = nullptr; auto ia = g_row_air_btn.find(a); if (ia != g_row_air_btn.end() && ia->second == b) key = "MK_UI_SHIP_AIR_TT"; auto im = g_row_missile_btn.find(a); if (im != g_row_missile_btn.end() && im->second == b) key = "MK_UI_SHIP_MISSILE_TT";
-        if (key) {   // our own text: the localized string goes where the handler puts its text (std::string at tooltip+0x18)
-            uint64_t str[3] = {0, 0, 0}; ((void (*)(uint64_t *, const char *, long, long))(uintptr_t)(0x10281c840 + mk_slide()))(str, key, 0, 0);
-            uint64_t *t = (uint64_t *)c; if (t[3] & 1) ::operator delete((void *)t[5]); t[3] = str[0]; t[4] = str[1]; t[5] = str[2]; return 1; }
-    }
-    uintptr_t res = mkhook_orig_ui_row_tooltip(a, b, c, d, e, f);
-    if (c) {
-        typedef bool (*append_fn)(uintptr_t, void *);
-        static append_fn amph_fn = (append_fn)dlsym(RTLD_DEFAULT, "mk_amph_append_ship_tooltip");
-        if (amph_fn) {
-            auto it = g_row_ship.find(a);
-            if (it != g_row_ship.end() && it->second) {
-                if (amph_fn(it->second, (void *)c)) {
-                    res = 1;
-                }
-            }
-        }
-    }
-    return res;
 }
 // ---- Back button binding: every base header of the Air Wings by Base screen has one next to its close button (item setup FUN_101bfefb0 builds the header)
 MK_ORIG(ui_item_setup, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
@@ -215,11 +198,6 @@ MK_HOOK(ui_item_setup, uintptr_t, (uintptr_t item, uintptr_t b, uintptr_t c, uin
     uintptr_t r = mkhook_orig_ui_item_setup(item, b, c, d, e, f); if (!ui_on() || !item) return r;
     uintptr_t cont = 0; if (rd(item + 0x58, &cont, 8) && cont) { bind_button_plain(cont, item, "mk_back", (uintptr_t)back_click); bind_button_plain(cont, item, "mk_back_air", (uintptr_t)back_click); }
     return r;
-}
-MK_ORIG(ui_mapmode, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
-MK_HOOK(ui_mapmode, uintptr_t, (uintptr_t inst, uintptr_t mode, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
-    if (ui_on() && !g_back_running && (uint32_t)mode != 1) g_nav.clear();   // the user left the air screen by hand: Back would be stale
-    return mkhook_orig_ui_mapmode(inst, mode, c, d, e, f);
 }
 // ---- Air Wings by Base screen: wings used / slots in the header of a missile ship (FUN_101bffa80 refreshes one base entry)
 MK_ORIG(ui_base_refresh, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));

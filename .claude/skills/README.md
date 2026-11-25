@@ -3,6 +3,7 @@
 | Skill | Use it when |
 |---|---|
 | `hoi4nf-add-plugin` | creating or changing a plugin (scaffold, manifest, hooks, build, test, activation) |
+| `hoi4nf-shared-hooks` | promoting or consuming hooks and GUI utilities shared across plugins (`plugins/shared/`, `nf_shared.h`) |
 | `hoi4nf-find-function` | you need to find which game function does something and hook it safely |
 | `hoi4nf-probe-session` | you need runtime evidence: logging probes, screenshots, key presses, reading `modkit.log` |
 | `hoi4nf-gui-binding` | adding or changing interface elements that native code drives (buttons, visibility, text, tooltips, shortcuts) |

@@ -6,9 +6,9 @@ Real missiles for launcher ships (submarines, VLS surface ships) in Millennium D
 - Sources (each becomes a dylib), with their log tag:
   - `phase10_launcher_capacity.cc` (P10): per-design capacity and slots, `NAir::MISSILE_LAUNCHER_CAPACITY = 4`, carrier hangar protection (`is_carrier`, `launcher_flag`). Hooks: `comp_cap`, `comp_slots`, `comp_list`, `ui_*` window hooks, `load_defines`.
   - `phase11_stock_marker.cc`: stock marker in the missile picker (`eq_name`, `popup_build`).
-  - `phase12_combat_probe.cc` (P17..P25): combat doctrine, buff, retreat, reload, return to port (the name is historical, it is the feature). Hooks: `cb_vfn*`, `aa_get`, `idle_tick`.
+  - `phase12_combat_probe.cc` (P17..P25): combat doctrine, buff, retreat, reload, return to port (the name is historical, it is the feature). Hooks: `cb_vfn*`, `aa_get` (idle loop registered on `plugins/shared/`).
   - `phase13_wings.cc` (P21..P24): read-only wing dump and probes; enable with `MK_AUTO_WINGS=1`.
-  - `phase16_ui.cc` (P27, P31): fleet and ship buttons, empty-wing filter, base header wings count, Back button. Hooks `ui_*`.
+  - `phase16_ui.cc` (P27, P31): fleet and ship buttons, empty-wing filter, base header wings count, Back button. Hooks `ui_fleet_*`, `ui_item_setup`, `ui_base_refresh`, `ui_block`, `ui_pools`, `ui_wing_row`, `ui_list_add`, `ui_sel_*` (`idle_tick`, `ui_tf_ctor/refresh`, `ui_row_*`, `ui_mapmode` registered on `plugins/shared/`).
   - `phase17_picker.cc` (P28): missile picker toolbar (type filter, wings per click, active highlight). Hooks `pk_*`.
 - Settings: environment variables listed in `../../docs/missile-system.md` section 10 (`MK_*`).
 - Verified in the real game by the author (see the reference, section 11). Not verified: mixed submarine and surface enemies, SAM doctrine (not implemented), other platforms.
