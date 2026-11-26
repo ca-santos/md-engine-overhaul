@@ -39,3 +39,9 @@ Read `Documents/Paradox Interactive/Hearts of Iron IV/logs/error.log` of the las
 - Before a run and after a start: `ls build/game/modkit` must show `plugins`, `mods`, `modkit.log`; another session or the owner running `./hoi4nf build` recreates the folder (log lost, or the game starts without plugins). After a `build` run `install`. Ask that nobody builds during a test.
 - A paused game proves nothing about time: log `mk::hours()`, unpause with `tools/inject/unpause.mm` (space key to the game window, no mouse), pause again at the end.
 - Wait for `a game was loaded` in the log before injecting; do not load another save in the same run when a crash is being investigated.
+
+## Restart loop and AI tests (2026-11-26)
+- Start: record the number of folders in `~/Documents/Paradox Interactive/Hearts of Iron IV/crashes`, `kill -9` the old game, `(nohup ./hoi4nf run --yes -- -continuelastsave > build/run_ai.out 2>&1 &)`, then a Monitor loop that waits for `CONFERENCE WINDOW OPENED` in `build/game/modkit/modkit.log` (the save is loaded). Wait about 20 s before testing for the process: a loop that checks `pgrep -x hoi4` at once reports a false "GAME DIED".
+- `continue_game.json` points at `autosave.hoi4`, which the game overwrites; the next start may load a later autosave than the one you tested with. Take a baseline with the probe right after the load.
+- Time: `./hoi4nf inject tools/inject/unpause.mm` toggles pause (space) and speed 5; no mouse. A probe that logs `mk::hours()` tells whether the game ran.
+- AI tests: read-only probes `plugins/missile-system/dev/inject/aiscan.cc` and `aiprod.cc`; a forced war with `dev/mod/zz_mk_dbg_war.txt` and `dev/inject/setflag.cc` (back up the autosave, remove the debug script afterwards). See the skill `hoi4nf-missile-ai`.

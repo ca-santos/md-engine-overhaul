@@ -17,3 +17,9 @@ description: Test or inspect the running game without restarting it by compiling
 
 ## Safety (2026-11-26)
 Read every pointer with `mag::rd` (safe read, `plugins/missile-system/src/mk_magazine.h`). A snippet that walked the engine object registry with `memcpy` crashed the owner's game (SIGSEGV, PC 0) and cost the session. Do not walk engine tables or call through unvalidated pointers from a snippet; read-only probes of a widget found by name (`plugins/amphibious-ops/dev/inject/amph_probe_des.cc`, `amph_flags.cc`) are fine. Running a game handler once (`amph_eqclick.cc`) is fine when its object is validated first.
+
+## Notes from the AI work (2026-11-26)
+- `mk_raids.h` / `mk_raidui.h` do not compile in a snippet (`::g_force_port` belongs to the plugin TU). Include `mk_magazine.h` and `mk_strike.h` (header only) and write the few game calls you need (`setflag.cc` shows the global flag call).
+- A plugin export is not visible with `dlsym(RTLD_DEFAULT, ...)`: `dlopen("<build>/game/modkit/plugins/<plugin>/<file>.dylib", RTLD_NOLOAD | RTLD_LAZY)` then `dlsym` (`aiw_switch.cc`).
+- A snippet that posts a command or writes game memory can crash the game: first run it on ONE object, read the constructor of the command before (`aicreate.cc` crashed once with SIGBUS).
+- Probes for the AI: `aiscan.cc`, `aiprod.cc`, `aiwtime.cc`, `aiw_switch.cc`, `setflag.cc`, `aicreate.cc` in `plugins/missile-system/dev/inject/`.

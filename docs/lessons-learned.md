@@ -77,3 +77,15 @@ Two Claude sessions (or the owner) working in this folder can run `./hoi4nf buil
 
 ## Fix the data before writing a hook (2026-11-26)
 The blank space in the "Plan Raid" window, the lone map icons and the repeated rows had one cause in the data: raid types with `target_type = building` create a target per province. Moving seven raid types to `state = { ... }` removed 68 lone icons with no native code. Before hooking the window, count what the data produces (dump tool `plugins/missile-system/dev/inject/raidicons.cc`) and see whether the data can be changed.
+
+## Read the AI before adding code for it (2026-11-26)
+The first guess was that the AI never fills ships. Two readings (`aiscan.cc`, 22 game days apart) showed that the engine already refills AI wings from the stockpile, that the gaps were the empty marked types without stock, 109 bases with no wing, one wing per ship and a one-factory production. Each gap needed a different fix (data, native wing creation, strategy values). A probe that dumps every country once costs 30 ms and answered five questions.
+
+## Prove a game command for another country with ONE object first (2026-11-26)
+`dev/inject/aicreate.cc` posts one command for one ship; the first version crashed the game, the second proved the queue accepts a command for an AI country. The module was written only after that. A bad argument in a loop would have crashed the game on the first daily tick of a start.
+
+## Force the situation that the feature needs (2026-11-26)
+AI raids need a war. A debug on_action that reacts to a global flag set from the injector (`dev/mod/zz_mk_dbg_war.txt`, `dev/inject/setflag.cc`) started three wars in a loaded save, showed the raids in 100 real seconds and also exposed a waste (20 missiles on a target that needs 40 hits per level). Back up the autosave first and remove the debug script afterwards.
+
+## Stock is shared between land and ship launchers (2026-11-26)
+Missiles given at the start were taken by land launchers first. Giving more stock does not give ships priority; decide whether that matters before adding priority code (the owner wanted the AI to fill over time).

@@ -9,6 +9,8 @@
 | `activation-and-submod.md` | you create the submod that depends on a plugin (the two-dependency model) |
 | `engine-facts.md` | you hook game code: object layouts, calling conventions, GUI patterns, verified offsets |
 | `missile-raids.md` | raids from missile ships: pooled requirement, salvo panel, reservation, success chance, injector |
+| `missile-ai.md` | AI support for missiles: what the AI does, files, switches, how to test, review of errors and performance |
+| `missile-ai-research.md` | the readings behind the AI support (wings, stock, production lines, deploy command, forced-war raids) with evidence levels |
 | `missile-ship-logistics.md` | no resupply at sea, trips to port, reload; what the game does and does not have |
 | `troubleshooting.md` | errors met and how they were solved (crashes, deadlock, stale caches, tooling) |
 | `lessons-learned.md` | process rules and reverse engineering findings from the long session |

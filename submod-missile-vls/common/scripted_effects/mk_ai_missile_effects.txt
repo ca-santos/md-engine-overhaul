@@ -1,0 +1,94 @@
+# Starting missile stock of the AI countries whose launcher ships already carry an empty wing marked with a missile type (reading of the running game, docs/missile-ai-research.md).
+# 4 missiles per empty wing (a wing holds 4), multiplied for countries whose land launchers take part of the stock first (first test 2026-11-26: ENG, FRA, ITA, RAJ lost 70 to 90% of it to land wings). Runs once per country on the first daily tick (flag), so it also works on a loaded save. Only for AI countries and only with Gotterdammerung (the missile equipment).
+mk_ai_seed_missiles = {
+	if = {
+		limit = {
+			is_ai = yes
+			has_dlc = "Gotterdammerung"
+			NOT = { has_country_flag = mk_ai_missiles_seeded }
+		}
+		set_country_flag = mk_ai_missiles_seeded
+		if = {
+			limit = { original_tag = ENG }
+			# ASTER 30, 37 wings
+			add_equipment_to_stockpile = { type = sam_missile_equipment_4 amount = 444 producer = ENG }
+		}
+		if = {
+			limit = { original_tag = FRA }
+			# Hades II HE, 13 wings
+			add_equipment_to_stockpile = { type = guided_missile_equipment_4 amount = 208 producer = FRA }
+		}
+		if = {
+			limit = { original_tag = GER }
+			# BGM-109D, 14 wings
+			add_equipment_to_stockpile = { type = guided_missile_equipment_4 amount = 112 producer = GER }
+		}
+		if = {
+			limit = { original_tag = ITA }
+			# GLCM 1975, 12 wings
+			add_equipment_to_stockpile = { type = guided_missile_equipment_2 amount = 192 producer = ITA }
+		}
+		if = {
+			limit = { original_tag = NRY }
+			# MIM-23 Hawk, 2 wings
+			add_equipment_to_stockpile = { type = sam_missile_equipment_1 amount = 8 producer = NRY }
+		}
+		if = {
+			limit = { original_tag = SOV }
+			# RSD-10M Pioneer, 7 wings
+			add_equipment_to_stockpile = { type = ballistic_missile_equipment_3 amount = 56 producer = SOV }
+		}
+		if = {
+			limit = { original_tag = SPR }
+			# GLCM 1975, 11 wings
+			add_equipment_to_stockpile = { type = guided_missile_equipment_2 amount = 44 producer = SPR }
+		}
+		if = {
+			limit = { original_tag = TUR }
+			# IRBM 1965, 15 wings
+			add_equipment_to_stockpile = { type = ballistic_missile_equipment_1 amount = 60 producer = TUR }
+		}
+		if = {
+			limit = { original_tag = ISR }
+			# Jericho-2, 5 wings
+			add_equipment_to_stockpile = { type = ballistic_missile_equipment_4 amount = 40 producer = ISR }
+		}
+		if = {
+			limit = { original_tag = PER }
+			# Shahab-3, 4 wings
+			add_equipment_to_stockpile = { type = ballistic_missile_equipment_4 amount = 32 producer = PER }
+		}
+		if = {
+			limit = { original_tag = CHI }
+			# DF-21, 3 wings
+			add_equipment_to_stockpile = { type = ballistic_missile_equipment_3 amount = 12 producer = CHI }
+		}
+		if = {
+			limit = { original_tag = JAP }
+			# GLCM 1975, 7 wings
+			add_equipment_to_stockpile = { type = guided_missile_equipment_2 amount = 28 producer = JAP }
+		}
+		if = {
+			limit = { original_tag = KOR }
+			# IRBM 1995, 1 wing
+			add_equipment_to_stockpile = { type = ballistic_missile_equipment_4 amount = 4 producer = KOR }
+		}
+		if = {
+			limit = { original_tag = PAK }
+			# Ababeel-D, 3 wings
+			add_equipment_to_stockpile = { type = ballistic_missile_equipment_4 amount = 24 producer = PAK }
+		}
+		if = {
+			limit = { original_tag = RAJ }
+			# Prithvi-1, 22 wings
+			add_equipment_to_stockpile = { type = guided_missile_equipment_1 amount = 264 producer = RAJ }
+			# Agni-2C, 1 wing
+			add_equipment_to_stockpile = { type = ballistic_missile_equipment_4 amount = 12 producer = RAJ }
+		}
+		if = {
+			limit = { original_tag = BRA }
+			# GLCM 1975, 7 wings
+			add_equipment_to_stockpile = { type = guided_missile_equipment_2 amount = 28 producer = BRA }
+		}
+	}
+}

@@ -88,3 +88,12 @@ Symptom: the MEU panel kept the data of the template shown when the window opene
 - **Probe crash:** an injector snippet that walked the engine object registry with plain `memcpy` crashed the game (SIGSEGV, PC 0). Injector snippets must read every pointer through `mag::rd` (safe read) and never call through a pointer they have not validated; the owner loses the running game.
 - **Dropdown opens while "disabled":** the dropdown locked byte (`dd+0x95b`) is what stops Toggle; disabling the expand button is not enough.
 - **Equipment button not clickable by mouse** (three constructions, same spot): the game binds the right handler (checked: wrapper at `view+0x1b30` holds the button, running `0x101cc9080` opens the view), the mouse click did not arrive. Working solution: a clickable icon with its own listener (`bind_widget`). Cause not found.
+
+## Crash: deploy command posted with the base key instead of the base object (2026-11-26)
+Symptom: SIGBUS in `FUN_100201e60` (`CDeployAirWingCommand` constructor, `rip 0x100201eca`) right after an injector snippet posted a command; the fault address was the base key plus 8 (`0x6b0000003b` for key `0x6b00000033`). Cause: the 4th argument is the pointer of the base object, the constructor reads `[arg + 8]` (its reference key); a decompile line such as `*(undefined8 *)(item + 0x68)` looked like a by-value key. Fix: pass the base pointer (`dev/inject/aicreate.cc`, `src/mk_aiwings.h`). Rule: before posting a game command from native code, decompile its constructor and check what each argument is dereferenced as.
+
+## "GAME DIED" while the game is still starting (2026-11-26)
+A wait loop that tests `pgrep -x hoi4` right after `./hoi4nf run` can see no process yet (the script backs up logs first). Wait about 20 seconds, then test, and treat the crash folder (`crashes/` count) as the real signal.
+
+## A symbol of a plugin is not found with `dlsym(RTLD_DEFAULT, ...)` (2026-11-26)
+Plugin dylibs are loaded with local visibility. In an injector snippet use `dlopen("<build>/game/modkit/plugins/<plugin>/<file>.dylib", RTLD_NOLOAD | RTLD_LAZY)` and `dlsym` on that handle (`dev/inject/aiw_switch.cc`).

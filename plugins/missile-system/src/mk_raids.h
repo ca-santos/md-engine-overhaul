@@ -8,6 +8,7 @@
 #include <chrono>
 #include "mk_magazine.h"
 #include "mk_strike.h"
+#include "mk_aiwings.h"
 #include <mutex>
 #include <unordered_map>
 #include <algorithm>
@@ -148,7 +149,7 @@ static inline void tick() {
     typedef std::chrono::steady_clock clk; static clk::time_point last_ref = clk::now() - std::chrono::seconds(10), last_guard = last_ref; clk::time_point now = clk::now();
     if ((++g_tick % 20) == 1 && now - last_ref >= std::chrono::milliseconds(1500)) { last_ref = now; refresh(); check_enumeration(); }
     if ((g_tick % 4) == 2 && now - last_guard >= std::chrono::milliseconds(1000)) { last_guard = now; guard_tick(); }
-    static clk::time_point last_world = last_ref; if (now - last_world >= std::chrono::milliseconds(300)) { last_world = now; world_step(); }
+    static clk::time_point last_world = last_ref; if (now - last_world >= std::chrono::milliseconds(300)) { last_world = now; world_step(); aiw::step(); }
 }
 
 // Ships that share the region (or, when unknown, the fleet) with ship index i.

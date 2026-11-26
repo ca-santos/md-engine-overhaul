@@ -1,0 +1,8 @@
+# Seeds the missile stock of the AI (see common/scripted_effects/mk_ai_missile_effects.txt). The flag keeps it to once per country.
+on_actions = {
+	on_daily = {
+		effect = {
+			mk_ai_seed_missiles = yes
+		}
+	}
+}

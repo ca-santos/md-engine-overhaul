@@ -22,6 +22,7 @@ Each skill points to the documentation in `docs/` instead of repeating it. Keep 
 | `hoi4nf-test-in-game` | testing without restarting or bothering the owner: launch loop, injector, driver, saves, logs |
 | `hoi4nf-hook-safety` | writing or editing any hook (locks, threads, re-entrancy, return address) |
 | `hoi4nf-ghidra-recipes` | reading the game executable: decompile, callers, strings, field stores |
+| `hoi4nf-missile-ai` | the AI and missiles: production strategies, starting stock, wings for AI launcher ships, AI ship raids; how to read and test it |
 | `hoi4nf-raid-system` | changing raids, the salvo panel, reservations, the raid scripts |
 | `hoi4nf-ship-logistics` | resupply at sea, trips to port, reload, ship and fleet hooks |
 | `hoi4nf-research-before-test` | before ANY in-game run: exhaust the code search first, then one batched test that covers every plausible cause |

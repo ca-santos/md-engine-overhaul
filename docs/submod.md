@@ -21,3 +21,6 @@ The submod replaces whole files. After every Millennium Dawn update: diff the si
 
 ## Status
 Created 2026-11-17. The handshake mechanism (flag token found, flag set) was seen working in the real game with temporary copies of the three handshake files placed in the Millennium Dawn working tree (removed afterwards). Not tested: loading the submod through the launcher playset; the warning event firing (needs a week of game time with the plugin off); the interface/data files as an override (they are byte copies of the files already used by the working tree).
+
+## AI files (2026-11-26)
+`common/ai_strategy/mk_ai_missile_production.txt`, `common/scripted_effects/mk_ai_missile_effects.txt`, `common/on_actions/zz_mk_ai_missile_actions.txt` and the `ai_will_do` blocks in `common/raids/mk_ship_missile_strikes.txt` give the AI missile production, starting stock and ship raids (`missile-ai.md`). The game loads the same files from `md-expansion` (`/Users/caue/Workspace/md-expansion`, `md_expansion.mod`); keep both copies equal.

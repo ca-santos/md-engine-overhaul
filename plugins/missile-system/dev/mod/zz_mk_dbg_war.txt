@@ -1,0 +1,20 @@
+# DEBUG ONLY (copy to md-expansion/common/on_actions for a test, remove afterwards). When the native layer sets the global flag mk_dbg_war_go
+# (dev/inject/setflag.cc, name in /private/tmp/nf_flag_name), three wars between AI countries with launcher ships start, once, to see AI missile raids
+# (docs/missile-ai-research.md, phase 3). Nothing happens without the flag.
+on_actions = {
+	on_daily = {
+		effect = {
+			if = {
+				limit = {
+					has_global_flag = mk_dbg_war_go
+					NOT = { has_global_flag = mk_dbg_war_done }
+					original_tag = SOV
+				}
+				set_global_flag = mk_dbg_war_done
+				SOV = { declare_war_on = { target = ENG type = annex_everything } }
+				CHI = { declare_war_on = { target = JAP type = annex_everything } }
+				RAJ = { declare_war_on = { target = PAK type = annex_everything } }
+			}
+		}
+	}
+}
