@@ -16,50 +16,50 @@ namespace meu {
 
 enum class Role {
     NONE = 0,
-    COMANDO,
-    INFANTARIA,
-    BLINDADOS,
-    FOGOS,
-    AVIACAO,
-    LOGISTICA,
-    RAIDE,
+    COMMAND,
+    INFANTRY,
+    ARMOR,
+    FIRES,
+    AVIATION,
+    LOGISTICS,
+    RAID,
     COUNT
 };
 
 inline const char *role_key(Role r) {
     switch (r) {
-        case Role::COMANDO: return "COMANDO";
-        case Role::INFANTARIA: return "INFANTARIA";
-        case Role::BLINDADOS: return "BLINDADOS";
-        case Role::FOGOS: return "FOGOS";
-        case Role::AVIACAO: return "AVIACAO";
-        case Role::LOGISTICA: return "LOGISTICA";
-        case Role::RAIDE: return "RAIDE";
+        case Role::COMMAND: return "COMMAND";
+        case Role::INFANTRY: return "INFANTRY";
+        case Role::ARMOR: return "ARMOR";
+        case Role::FIRES: return "FIRES";
+        case Role::AVIATION: return "AVIATION";
+        case Role::LOGISTICS: return "LOGISTICS";
+        case Role::RAID: return "RAID";
         default: return "NONE";
     }
 }
 
-inline const char *role_display_pt(Role r) {
+inline const char *role_loc_key(Role r) {
     switch (r) {
-        case Role::COMANDO: return "COMANDO";
-        case Role::INFANTARIA: return "INFANTARIA";
-        case Role::BLINDADOS: return "BLINDADOS";
-        case Role::FOGOS: return "FOGOS";
-        case Role::AVIACAO: return "AVIAÇÃO";
-        case Role::LOGISTICA: return "LOGÍSTICA";
-        case Role::RAIDE: return "RAIDE";
-        default: return "NENHUM";
+        case Role::COMMAND: return "MK_MEU_ROLE_COMMAND";
+        case Role::INFANTRY: return "MK_MEU_ROLE_INFANTRY";
+        case Role::ARMOR: return "MK_MEU_ROLE_ARMOR";
+        case Role::FIRES: return "MK_MEU_ROLE_FIRES";
+        case Role::AVIATION: return "MK_MEU_ROLE_AVIATION";
+        case Role::LOGISTICS: return "MK_MEU_ROLE_LOGISTICS";
+        case Role::RAID: return "MK_MEU_ROLE_RAID";
+        default: return "MK_MEU_ROLE_NONE";
     }
 }
 
 inline Role parse_role(const std::string &s) {
-    if (s == "COMANDO") return Role::COMANDO;
-    if (s == "INFANTARIA") return Role::INFANTARIA;
-    if (s == "BLINDADOS") return Role::BLINDADOS;
-    if (s == "FOGOS") return Role::FOGOS;
-    if (s == "AVIACAO" || s == "AVIAÇÃO") return Role::AVIACAO;
-    if (s == "LOGISTICA" || s == "LOGÍSTICA") return Role::LOGISTICA;
-    if (s == "RAIDE") return Role::RAIDE;
+    if (s == "COMMAND") return Role::COMMAND;
+    if (s == "INFANTRY") return Role::INFANTRY;
+    if (s == "ARMOR") return Role::ARMOR;
+    if (s == "FIRES") return Role::FIRES;
+    if (s == "AVIATION") return Role::AVIATION;
+    if (s == "LOGISTICS") return Role::LOGISTICS;
+    if (s == "RAID") return Role::RAID;
     return Role::NONE;
 }
 

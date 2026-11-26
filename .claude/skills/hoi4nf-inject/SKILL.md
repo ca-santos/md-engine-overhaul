@@ -14,3 +14,6 @@ description: Test or inspect the running game without restarting it by compiling
 
 ## Snippets in `tools/inject/`
 `hello.cc` (smoke test), `shiptypes.cc`, `portcheck.cc`, `missionid.cc`, `missiondump.cc`, `fleetdump.cc`, `destscan.cc` (find a known integer in a struct and its pointers), `drain.cc`, `drainnamed.cc`, `emptyone.cc`, `autoraid.cc`, `unassign.cc` (DO NOT RUN: crashes the game, mission id 0; kept as the record of that crash). Each needs `#include "nf_inject.h"`.
+
+## Safety (2026-11-26)
+Read every pointer with `mag::rd` (safe read, `plugins/missile-system/src/mk_magazine.h`). A snippet that walked the engine object registry with `memcpy` crashed the owner's game (SIGSEGV, PC 0) and cost the session. Do not walk engine tables or call through unvalidated pointers from a snippet; read-only probes of a widget found by name (`plugins/amphibious-ops/dev/inject/amph_probe_des.cc`, `amph_flags.cc`) are fine. Running a game handler once (`amph_eqclick.cc`) is fine when its object is validated first.

@@ -84,7 +84,7 @@ export interface Screen {
   requiredNames: string[];
   spritePrefix: string;
   export?: { guiPath?: string };   // where the generated .gui goes inside the mod
-  view?: { activeRoot?: string };  // window shown when the project is opened
+  view?: { activeRoot?: string; ref?: { x: number; y: number; scale: number; opacity: number } };  // window shown when the project is opened; placement of the reference image over it
   noGuiTypes?: boolean;            // the imported file had no guiTypes block at all (some mods ship empty .gui files)
   warnings?: string[];
 }

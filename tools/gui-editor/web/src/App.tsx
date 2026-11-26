@@ -108,7 +108,7 @@ async function saveProject(): Promise<void> {
   }
   try {
     const cur = getState();
-    await api.saveProject(name, { ...cur.screen, view: { activeRoot: cur.activeRoot ?? undefined } });
+    await api.saveProject(name, { ...cur.screen, view: { activeRoot: cur.activeRoot ?? undefined, ref: { x: cur.refX, y: cur.refY, scale: cur.refScale, opacity: cur.refOpacity } } });
     setState({ projectName: name, dirty: false, status: `saved ${name}` });
   } catch (e) { setState({ status: `save failed: ${(e as Error).message}` }); }
 }
@@ -162,6 +162,8 @@ function Toolbar() {
   const zoom = useStore((s) => s.zoom);
   const showGrid = useStore((s) => s.showGrid);
   const outlines = useStore((s) => s.showOutlines);
+  const showRef = useStore((s) => s.showRef);
+  const refOpacity = useStore((s) => s.refOpacity);
   const blockOverlap = useStore((s) => s.blockOverlap);
   const serverIssues = useStore((s) => s.issues);
   const screenT = useStore((s) => s.screen);
@@ -186,6 +188,9 @@ function Toolbar() {
       <label className="inline"><input type="checkbox" checked={showGrid} onChange={(e) => setState({ showGrid: e.target.checked })} /> grid</label>
       <label className="inline" title="Off: elements may overlap freely. On: moves, drops and size changes that would overlap a sibling are refused or moved to free cells"><input type="checkbox" checked={blockOverlap} onChange={(e) => setState({ blockOverlap: e.target.checked })} /> block overlaps</label>
       <label className="inline" title="Draw the outline of every element (structure view). Off = the screen as the game shows it"><input type="checkbox" checked={outlines} onChange={(e) => setState({ showOutlines: e.target.checked })} /> outlines</label>
+      <label className="inline" title="Draw the reference image of this project (a capture of the game window, 1:1) over the window"><input type="checkbox" checked={showRef} onChange={(e) => setState({ showRef: e.target.checked })} /> reference</label>
+      <input type="range" min={0} max={100} value={Math.round(refOpacity * 100)} title="reference opacity" style={{ width: 70 }} onChange={(e) => setState({ refOpacity: Number(e.target.value) / 100, showRef: true })} />
+      <label className="inline" title="Load a PNG/JPG capture as the reference image of this project (saved next to the project)"><button onClick={(e) => (e.currentTarget.nextElementSibling as HTMLInputElement).click()}>Load reference…</button><input type="file" accept="image/png,image/jpeg" style={{ display: 'none' }} onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; await api.putRef(getState().projectName ?? getState().screen.name, f); setState({ refRev: Date.now(), showRef: true }); }} /></label>
       <span className="grow" />
       <span className={`badge ${errors ? 'bad' : warnings ? 'warn' : 'ok'}`} title="validation">{errors} err · {warnings} warn</span>
       <button onClick={() => setState({ fixOpen: true })} title="Tidy the layout automatically: snap to the grid, fix sizes, bring elements back inside, rename duplicates">Fix screen…</button>

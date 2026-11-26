@@ -24,6 +24,8 @@ export const api = {
   importGui: (file: string, cell: number) => post('/api/import', { file, cell }).then(j<Screen>),
   projects: () => fetch('/api/projects').then(j<{ name: string; mtime: number }[]>),
   loadProject: (name: string) => fetch(`/api/projects/${encodeURIComponent(name)}`).then(j<Screen>),
+  refUrl: (name: string, rev: number) => `/api/projects/${encodeURIComponent(name)}/ref?v=${rev}`,
+  putRef: (name: string, f: Blob) => fetch(`/api/projects/${encodeURIComponent(name)}/ref`, { method: 'PUT', body: f }).then(j<{ ok: true }>),
   saveProject: (name: string, s: Screen) => fetch(`/api/projects/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify(s) }).then(j<{ ok: true }>),
   validate: (s: Screen) => post('/api/validate', s).then(j<Issue[]>),
   generate: (s: Screen) => post('/api/generate', s).then(j<{ gui: string; guiPath: string; assets: [string, unknown][]; errors: string[]; issues: Issue[] }>),

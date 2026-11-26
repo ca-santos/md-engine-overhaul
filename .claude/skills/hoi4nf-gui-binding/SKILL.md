@@ -21,3 +21,9 @@ Facts and offsets: `docs/engine-facts.md` section "GUI patterns". Worked example
 - Overlapping elements: later elements draw on top; check the screen with the plugin forced and with another screen layout (hangar header vs missile header).
 - A gui file replaces the whole window by name; copy the base window and keep the submod in sync with the base mod.
 - Per-row buttons: record which row belongs to which object (row refresh hook) before using the click handler.
+
+## More facts (Division Designer work, 2026-11-26; details in `docs/division-designer-panel.md`)
+- **Dynamic tooltip on a widget of a view**: find the view's tooltip interface (the pointer its setup passes to `root->vfn 0x248`, here `view+0x38`), then `vfn 0x240(widget, interface)` on each widget; the owner passed must be that interface, not the view (chips use `item+0x18`). No `pdx_tooltip` on those widgets.
+- **Click on an icon**: `nf::shared::bind_widget(cont, owner, 0xa8, name, handler)` (CIcon derives from CButton). **Enable/disable** a button: `vfn 0x2a0` / `0x2a8`; a dropdown has a lock byte `dd+0x95b`.
+- **Buttons**: `size = { x y }` in the `.gui`; a `{ width height }` block is ignored with "Malformed token" in `error.log`. Single-frame plain sprites ignore `size` in `quadTextureSprite`; cornered tile sprites respect it.
+- **Greyed look**: tint the child icons (`set_widget_color`) and use `§g` for text; do not use alpha near 0 on a clickable widget.

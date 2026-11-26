@@ -1,0 +1,54 @@
+// meu_designer_dev.inc: lab entry points for the Division Designer (Fase 3). Included by ../src/amphibious_ops.cc after meu_designer_ui.inc.
+// Driven by the flow injector (dev/inject/amph_flow.cc: desdump, desrefresh, desrole N, dessec N). They run the same code as the button clicks, without the UI driver.
+extern "C" {
+__attribute__((visibility("default"))) void mk_amph_test_desdump() {
+    mk_log("[amph] desdump: %zu designer view(s), roles by id %zu / by name %zu", amph::designer::g_des.size(), amph::designer::g_tpl_roles_by_id.size(), amph::designer::g_tpl_roles_by_name.size());
+    for (const auto &kv : amph::designer::g_des) {
+        const amph::designer::DesState &s = kv.second;
+        int pri = 0, sec = 0, ci = 0, ct = 0, tip = 0; for (int i = 0; i < 7; i++) { pri += !!s.pri_ico[i]; sec += !!s.sec_ico[i]; ci += !!s.comp_ico[i]; ct += !!s.comp_txt[i]; }
+        for (int i = 0; i < 7; i++) tip += (int)amph::designer::g_tip.count(s.comp_ico[i]);
+        int cards[3] = {0, 0, 0}, ctxt[3] = {0, 0, 0}, cico[3] = {0, 0, 0}, creg = 0;
+        for (int m = 1; m <= 2; m++) for (int i = 0; i < 8; i++) { cards[m] += !!s.w_rpick[m][i]; ctxt[m] += !!s.w_rpick_t[m][i]; cico[m] += !!s.w_rpick_i[m][i]; creg += (int)amph::designer::g_tip.count(s.w_rpick[m][i]); }
+        auto openflag = [&](uintptr_t dd) { uint8_t f = 0xff; if (dd) amph::rd(dd + 0x958, &f, 1); return (int)f; };
+        mk_log("[amph] desdump: view %llx non_hq=%d cap_yes=%d cap_no=%d cw_text=%d role_btn=%d sec_btn=%d pri_ico=%d sec_ico=%d comp_ico=%d comp_txt=%d dd=%d/%d exp=%d/%d open=%d/%d cards=%d/%d txt=%d/%d ico=%d/%d (cards registered for tooltip %d) tip_sources=%zu (comp icons registered %d)",
+            (unsigned long long)kv.first, !!s.non_hq, !!s.cap_yes, !!s.cap_no, !!s.w_cw_text, !!s.w_role_btn, !!s.w_sec_btn, pri, sec, ci, ct,
+            !!s.dd[1], !!s.dd[2], !!s.w_exp[1], !!s.w_exp[2], openflag(s.dd[1]), openflag(s.dd[2]), cards[1], cards[2], ctxt[1], ctxt[2], cico[1], cico[2], creg, amph::designer::g_tip.size(), tip);
+        mk_log("[amph] desdump: view %llx template '%s' id %llx owner %d hq=%d tech=%d cw=%.0f/%d embark=%d amphib=%d primary=%s secondary=%s",
+            (unsigned long long)kv.first, s.tpl_name.c_str(), (unsigned long long)s.tpl_id, s.owner_tag, (int)s.is_hq, s.tech_level, s.eval.total_combat_width, s.eval.width_cap, (int)s.eval.embarkable_assault, (int)s.eval.amphibious_capable,
+            amph::meu::role_key(s.roles.primary), amph::meu::role_key(s.roles.secondary));
+    }
+}
+// Builds each tooltip text exactly as the hook does (no mouse needed): logs title and body for every registered widget name of the first designer view.
+__attribute__((visibility("default"))) void mk_amph_test_destips() {
+    for (const auto &kv : amph::designer::g_des) {
+        const amph::designer::DesState &s = kv.second;
+        std::vector<std::pair<const char *, uintptr_t>> ws = {{"cap_yes", s.cap_yes}, {"cap_no", s.cap_no}, {"cw_text", s.w_cw_text}, {"role_btn", s.w_role_btn}, {"sec_btn", s.w_sec_btn}};
+        for (int i = 0; i < 7; i++) ws.push_back({"comp_ico", s.comp_ico[i]});
+        for (int m = 1; m <= 2; m++) for (int i = 0; i < 8; i++) ws.push_back({m == 1 ? "rpick" : "spick", s.w_rpick[m][i]});
+        for (const auto &w : ws) {
+            if (!w.second) continue;
+            alignas(16) uint8_t obj[0x60]; memset(obj, 0, sizeof obj);
+            std::string *t0 = new (obj) std::string(); std::string *t1 = new (obj + 0x18) std::string();
+            bool ok = amph::designer::des_handle_tooltip(kv.first, w.second, (uintptr_t)obj);
+            mk_log("[amph] destips: %s name='%s' handled=%d title='%s' body='%s'", w.first, amph::designer::des_widget_name(w.second).c_str(), (int)ok, t0->c_str(), t1->c_str());
+            t0->~basic_string(); t1->~basic_string();
+        }
+    }
+}
+__attribute__((visibility("default"))) void mk_amph_test_desrefresh() {
+    std::vector<uintptr_t> views; for (const auto &kv : amph::designer::g_des) views.push_back(kv.first);
+    for (uintptr_t v : views) { amph::designer::des_refresh_ui(v); mk_log("[amph] desrefresh: view %llx done", (unsigned long long)v); }
+}
+// mode 1 = primary picker, 2 = secondary picker; idx 0..7 = NONE, COMMAND, INFANTRY, ARMOR, FIRES, AVIATION, LOGISTICS, RAID
+__attribute__((visibility("default"))) void mk_amph_test_desrole(int idx, int mode) {
+    std::vector<uintptr_t> views; for (const auto &kv : amph::designer::g_des) views.push_back(kv.first);
+    for (uintptr_t v : views) {
+        amph::designer::des_refresh_ui(v);   // fills the cards
+        amph::designer::des_pick_role(v, idx, mode);
+        const auto &s = amph::designer::g_des[v];
+        amph::designer::RolePair rp = amph::designer::get_template_roles(0, s.owner_tag, s.tpl_name);
+        mk_log("[amph] desrole: view %llx '%s' stored primary=%s secondary=%s (state %s/%s)", (unsigned long long)v, s.tpl_name.c_str(),
+            amph::meu::role_key(rp.primary), amph::meu::role_key(rp.secondary), amph::meu::role_key(s.roles.primary), amph::meu::role_key(s.roles.secondary));
+    }
+}
+}  // extern "C"

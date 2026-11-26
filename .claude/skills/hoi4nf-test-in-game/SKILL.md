@@ -31,3 +31,6 @@ Newest folder in `.../crashes/` has `exception.txt`; a frozen process: `sample <
 
 ## Where the tests live (owner decision 2026-11-23)
 Lab scripts and injector snippets are not temporary: they stay in `plugins/<plugin>/dev/labs` and `dev/inject` and are extended by the next feature (see `plugins/amphibious-ops/dev/README.md`). Add your probe there instead of creating a throw-away file; do not delete old labs.
+
+## Before and after a run (2026-11-26)
+Read `Documents/Paradox Interactive/Hearts of Iron IV/logs/error.log` of the last start: it lists every `.gui` and `.yml` parse error of the mod (the cause of invisible widgets and missing localisation). Restart the game only when the owner says so each time, after the static checks (`docs/division-designer-panel.md`). Window capture (`screencapture -l <id>`) of the game window only; it can fail while the window is not on screen.

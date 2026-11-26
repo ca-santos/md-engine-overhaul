@@ -16,6 +16,16 @@ function sizeBlock(w: number, h: number): Block {
   return B([{ k: 'width', v: S(w) }, { k: 'height', v: S(h) }]);
 }
 
+// The engine reads `size = { x y }` for buttonType and editBoxType (a { width height } block is "Malformed token: height" in error.log and the size is ignored);
+// containers, dropdowns and grids use { width height }.
+const XY_SIZE_KINDS = new Set(['buttonType', 'editBoxType']);
+function sizeFor(key: string, blk: Block): Block {
+  if (!XY_SIZE_KINDS.has(key) || blk.t !== 'b') return blk;
+  const g = (n: string) => blk.e.find((x) => x.k === n)?.v;
+  const w = g('width'), h = g('height');
+  return w && h ? B([{ k: 'x', v: w }, { k: 'y', v: h }]) : blk;
+}
+
 export function nodeToEntry(node: GuiNode, screen: Screen, reg: Registry, res: GenResult): Entry {
   const cell = screen.grid.cell;
   const pack: Pack | undefined = reg.byId(node.type);
@@ -34,10 +44,10 @@ export function nodeToEntry(node: GuiNode, screen: Screen, reg: Registry, res: G
   else if (node.col !== undefined && node.row !== undefined) {
     e.push({ k: 'position', v: B([{ k: 'x', v: S(node.col * cell) }, { k: 'y', v: S(node.row * cell) }]) });
   }
-  if (node.raw?.size) e.push({ k: 'size', v: node.raw.size });
+  if (node.raw?.size) e.push({ k: 'size', v: sizeFor(key, node.raw.size) });
   else if (node.cols !== undefined && node.rows !== undefined && !node.raw?.position) {
     const mode = pack?.sizeMode ?? 'optional';
-    if (mode === 'required' || mode === 'optional') e.push({ k: 'size', v: sizeBlock(node.cols * cell, node.rows * cell) });
+    if (mode === 'required' || mode === 'optional') e.push({ k: 'size', v: sizeFor(key, sizeBlock(node.cols * cell, node.rows * cell)) });
   }
 
   const props = { ...node.props };

@@ -4,6 +4,7 @@ import { findNode } from '../../core/tree.ts';
 import { absoluteBoxes, collides, computeBoxes, nodeOffset, spriteRefOf, spriteView, type Box, type Lookups } from './layout.ts';
 import { formatScale, scaleForCells } from '../../core/scale.ts';
 import { NodeBody } from './render.tsx';
+import { api } from './api.ts';
 import {
   addNode, createNode, findFreeSlot, flash, isContainer, lockedIds, moveNodes, patchNode, setProp, setSelection, setState, toggleSelection, topMost, useStore,
 } from './store.ts';
@@ -23,6 +24,15 @@ interface Marquee { x0: number; y0: number; x1: number; y1: number; add: boolean
 
 export function Stage() {
   const screen = useStore((s) => s.screen);
+  const showRef = useStore((s) => s.showRef);
+  const refOpacity = useStore((s) => s.refOpacity);
+  const refRev = useStore((s) => s.refRev);
+  const refX = useStore((s) => s.refX);
+  const refY = useStore((s) => s.refY);
+  const refScale = useStore((s) => s.refScale);
+  const refMove = useStore((s) => s.refMove);
+  const projectName = useStore((s) => s.projectName);
+  const refDrag = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
   const activeRoot = useStore((s) => s.activeRoot);
   const selected = useStore((s) => s.selected);
   const selection = useStore((s) => s.selection);
@@ -299,11 +309,18 @@ export function Stage() {
 
   return (
     <div className={`stage-scroll ${outlines ? 'outlines' : ''}`} onPointerDown={bgDown} onPointerMove={bgMove} onPointerUp={bgUp}>
+      {showRef && <RefControls />}
       <div ref={stageRef} className={`stage ${dropOk ? 'drop' : ''}`} onDragOver={onDragOver} onDragLeave={() => setDropOk(false)} onDrop={onDrop}
         style={{ width: (rootBox.w + PAD * 2) * zoom, height: (rootBox.h + PAD * 2) * zoom }}>
         <div className="stage-inner" style={{ transform: `scale(${zoom})`, left: 0, top: 0, width: rootBox.w + PAD * 2, height: rootBox.h + PAD * 2 }}>
           <div className="window-frame" style={{ left: PAD, top: PAD, width: rootBox.w, height: rootBox.h, ...gridStyle }}>
             {renderNode(root, 0)}
+            {showRef && <img key={`${projectName ?? screen.name}-${refRev}`} className={`ref-img ${refMove ? 'moving' : ''}`} src={api.refUrl(projectName ?? screen.name, refRev)}
+              style={{ opacity: refOpacity, left: refX, top: refY, transform: `scale(${refScale})`, transformOrigin: '0 0' }} draggable={false} alt=""
+              onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+              onPointerDown={(e) => { if (!refMove) return; e.stopPropagation(); (e.target as HTMLElement).setPointerCapture(e.pointerId); refDrag.current = { px: e.clientX, py: e.clientY, x: refX, y: refY }; }}
+              onPointerMove={(e) => { const d = refDrag.current; if (!d) return; e.stopPropagation(); setState({ refX: Math.round(d.x + (e.clientX - d.px) / zoom), refY: Math.round(d.y + (e.clientY - d.py) / zoom), dirty: true }); }}
+              onPointerUp={(e) => { if (refDrag.current) { e.stopPropagation(); refDrag.current = null; } }} />}
             {mr && <div className="marquee" style={mr} />}
           </div>
         </div>
@@ -324,3 +341,25 @@ function spriteKeyOf(n: GuiNode, L: Lookups): string {
 }
 
 void setState;
+
+// Placement of the reference image: numeric fields, a drag mode and a reset. Saved with the project (view.ref).
+function RefControls(): ReactElement {
+  const x = useStore((s) => s.refX); const y = useStore((s) => s.refY); const sc = useStore((s) => s.refScale);
+  const op = useStore((s) => s.refOpacity); const mv = useStore((s) => s.refMove);
+  const num = (v: number, set: (n: number) => void, step = 1, w = 56) => (
+    <input type="number" value={v} step={step} style={{ width: w }} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) { set(n); setState({ dirty: true }); } }} />
+  );
+  return (
+    <div style={{ position: 'sticky', top: 0, height: 0, zIndex: 10000 }} onPointerDown={(e) => e.stopPropagation()}>
+      <div className="ref-panel">
+        <b>Reference</b>
+        <label>x {num(x, (n) => setState({ refX: n }))}</label>
+        <label>y {num(y, (n) => setState({ refY: n }))}</label>
+        <label>scale % {num(Math.round(sc * 1000) / 10, (n) => setState({ refScale: Math.max(0.1, n / 100) }), 0.5, 60)}</label>
+        <label>opacity {num(Math.round(op * 100), (n) => setState({ refOpacity: Math.min(1, Math.max(0, n / 100)) }), 5, 50)}</label>
+        <button className={mv ? 'primary' : ''} title="Drag the reference image with the mouse (the screen elements ignore the pointer while this is on)" onClick={() => setState({ refMove: !mv })}>{mv ? 'Moving' : 'Move'}</button>
+        <button title="x 0, y 0, scale 100%" onClick={() => setState({ refX: 0, refY: 0, refScale: 1, dirty: true })}>Reset</button>
+      </div>
+    </div>
+  );
+}

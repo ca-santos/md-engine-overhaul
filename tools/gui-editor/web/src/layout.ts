@@ -55,17 +55,18 @@ export const spriteRefOf = (n: GuiNode, pack?: Pack): string | undefined => {
   return undefined;
 };
 
-// Sprite named by a `background = { ... }` entry of a container (first one found).
-export function backgroundSprite(n: GuiNode): string | undefined {
+// Sprite named by a `background = { ... }` entry of a container (first one found), and the key that named it.
+export function backgroundInfo(n: GuiNode): { ref: string; quad: boolean } | undefined {
   for (const e of n.extra) {
     if (lc(e.k) !== 'background' || e.v.t !== 'b') continue;
     for (const key of ['spriteType', 'quadTextureSprite']) {
       const f = find(e.v as Block, key);
-      if (f && f.v.t === 's') return f.v.v;
+      if (f && f.v.t === 's') return { ref: f.v.v, quad: key === 'quadTextureSprite' };
     }
   }
   return undefined;
 }
+export function backgroundSprite(n: GuiNode): string | undefined { return backgroundInfo(n)?.ref; }
 
 const PIVOT: Record<string, [number, number]> = {
   UPPER_LEFT: [0, 0], UPPER_RIGHT: [1, 0], LOWER_LEFT: [0, 1], LOWER_RIGHT: [1, 1],

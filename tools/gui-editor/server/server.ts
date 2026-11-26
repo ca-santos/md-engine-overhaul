@@ -1,7 +1,7 @@
 // Local server for the GUI editor. Binds to 127.0.0.1 only.
 import http from 'node:http';
 import { gzipSync } from 'node:zlib';
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, copyFileSync, statSync, unlinkSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, copyFileSync, statSync, unlinkSync, rmSync } from 'node:fs';
 import { join, dirname, extname, relative, resolve, sep } from 'node:path';
 import { loadConfig } from './config.ts';
 import { loadRegistry } from '../core/registry.ts';
@@ -161,6 +161,16 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse, url: U
     return json(res, screen);
   }
 
+  // reference image of a project (for example a capture of the game window, 1:1 with the root window), stored as projects/<name>.ref.png
+  const rm = /^\/api\/projects\/([^/]+)\/ref$/.exec(p);
+  if (rm) {
+    const name = decodeURIComponent(rm[1]);
+    if (!NAME.test(name)) throw new HttpError(400, 'invalid project name');
+    const f = join(PROJECTS, `${name}.ref.png`);
+    if (m === 'GET') { if (!existsSync(f)) throw new HttpError(404, 'no reference image'); return send(res, 200, readFileSync(f), 'image/png'); }
+    if (m === 'PUT') { mkdirSync(PROJECTS, { recursive: true }); writeFileSync(f, await toPngBuffer(await body(req))); return json(res, { ok: true }); }
+    if (m === 'DELETE') { if (existsSync(f)) rmSync(f); return json(res, { ok: true }); }
+  }
   // ---- projects ----
   if (p === '/api/projects' && m === 'GET') {
     mkdirSync(PROJECTS, { recursive: true });

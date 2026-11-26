@@ -3,3 +3,5 @@ node_modules
 out
 projects/*.bak
 web/dist
+projects/*.ref.png
+config.json

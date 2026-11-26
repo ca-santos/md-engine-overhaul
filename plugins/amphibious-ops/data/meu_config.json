@@ -1,37 +1,37 @@
 {
   "version": 1,
   "roles": {
-    "COMANDO": {
+    "COMMAND": {
       "kind": "presence",
       "min_units": 1,
       "loc_key": "MK_MEU_ROLE_COMMAND"
     },
-    "INFANTARIA": {
+    "INFANTRY": {
       "kind": "predominance",
       "min_ratio": 0.60,
       "loc_key": "MK_MEU_ROLE_INFANTRY"
     },
-    "BLINDADOS": {
+    "ARMOR": {
       "kind": "predominance",
       "min_ratio": 0.50,
       "loc_key": "MK_MEU_ROLE_ARMOR"
     },
-    "FOGOS": {
+    "FIRES": {
       "kind": "presence",
       "min_units": 1,
       "loc_key": "MK_MEU_ROLE_FIRES"
     },
-    "AVIACAO": {
+    "AVIATION": {
       "kind": "presence",
       "min_units": 1,
       "loc_key": "MK_MEU_ROLE_AVIATION"
     },
-    "LOGISTICA": {
+    "LOGISTICS": {
       "kind": "presence",
       "min_units": 1,
       "loc_key": "MK_MEU_ROLE_LOGISTICS"
     },
-    "RAIDE": {
+    "RAID": {
       "kind": "predominance",
       "min_ratio": 0.50,
       "loc_key": "MK_MEU_ROLE_RAID"
@@ -69,259 +69,259 @@
   "subunits": {
     "L_Marine_Bat": {
       "amphibious_capable": true,
-      "role_tags": ["INFANTARIA"],
-      "role_weights": {"INFANTARIA": 1.0}
+      "role_tags": ["INFANTRY"],
+      "role_weights": {"INFANTRY": 1.0}
     },
     "Mot_Marine_Bat": {
       "amphibious_capable": true,
-      "role_tags": ["INFANTARIA"],
-      "role_weights": {"INFANTARIA": 1.0}
+      "role_tags": ["INFANTRY"],
+      "role_weights": {"INFANTRY": 1.0}
     },
     "Mech_Marine_Bat": {
       "amphibious_capable": true,
-      "role_tags": ["INFANTARIA", "BLINDADOS"],
-      "role_weights": {"INFANTARIA": 1.0, "BLINDADOS": 1.0}
+      "role_tags": ["INFANTRY", "ARMOR"],
+      "role_weights": {"INFANTRY": 1.0, "ARMOR": 1.0}
     },
     "Arm_Marine_Bat": {
       "amphibious_capable": true,
-      "role_tags": ["INFANTARIA", "BLINDADOS"],
-      "role_weights": {"INFANTARIA": 0.5, "BLINDADOS": 1.0}
+      "role_tags": ["INFANTRY", "ARMOR"],
+      "role_weights": {"INFANTRY": 0.5, "ARMOR": 1.0}
     },
     "L_Marine_Cdo_Bat": {
       "amphibious_capable": true,
-      "role_tags": ["INFANTARIA", "RAIDE"],
-      "role_weights": {"INFANTARIA": 1.0, "RAIDE": 1.0}
+      "role_tags": ["INFANTRY", "RAID"],
+      "role_weights": {"INFANTRY": 1.0, "RAID": 1.0}
     },
     "L_Inf_Bat": {
       "amphibious_capable": true,
-      "role_tags": ["INFANTARIA"],
-      "role_weights": {"INFANTARIA": 1.0}
+      "role_tags": ["INFANTRY"],
+      "role_weights": {"INFANTRY": 1.0}
     },
     "Mot_Inf_Bat": {
       "amphibious_capable": false,
-      "role_tags": ["INFANTARIA"],
-      "role_weights": {"INFANTARIA": 1.0}
+      "role_tags": ["INFANTRY"],
+      "role_weights": {"INFANTRY": 1.0}
     },
     "Hvy_Mot_Inf_Bat": {
       "amphibious_capable": false,
-      "role_tags": ["INFANTARIA"],
-      "role_weights": {"INFANTARIA": 1.0}
+      "role_tags": ["INFANTRY"],
+      "role_weights": {"INFANTRY": 1.0}
     },
     "Mech_Inf_Bat": {
       "amphibious_capable": false,
-      "role_tags": ["INFANTARIA", "BLINDADOS"],
-      "role_weights": {"INFANTARIA": 0.5, "BLINDADOS": 1.0}
+      "role_tags": ["INFANTRY", "ARMOR"],
+      "role_weights": {"INFANTRY": 0.5, "ARMOR": 1.0}
     },
     "Arm_Inf_Bat": {
       "amphibious_capable": false,
-      "role_tags": ["INFANTARIA", "BLINDADOS"],
-      "role_weights": {"INFANTARIA": 0.5, "BLINDADOS": 1.0}
+      "role_tags": ["INFANTRY", "ARMOR"],
+      "role_weights": {"INFANTRY": 0.5, "ARMOR": 1.0}
     },
     "L_Air_Inf_Bat": {
       "amphibious_capable": true,
-      "role_tags": ["INFANTARIA", "RAIDE"],
-      "role_weights": {"INFANTARIA": 1.0, "RAIDE": 0.75}
+      "role_tags": ["INFANTRY", "RAID"],
+      "role_weights": {"INFANTRY": 1.0, "RAID": 0.75}
     },
     "Mot_Air_Inf_Bat": {
       "amphibious_capable": false,
-      "role_tags": ["INFANTARIA", "RAIDE"],
-      "role_weights": {"INFANTARIA": 1.0, "RAIDE": 0.5}
+      "role_tags": ["INFANTRY", "RAID"],
+      "role_weights": {"INFANTRY": 1.0, "RAID": 0.5}
     },
     "Mech_Air_Inf_Bat": {
       "amphibious_capable": false,
-      "role_tags": ["INFANTARIA", "BLINDADOS"],
-      "role_weights": {"INFANTARIA": 0.5, "BLINDADOS": 1.0}
+      "role_tags": ["INFANTRY", "ARMOR"],
+      "role_weights": {"INFANTRY": 0.5, "ARMOR": 1.0}
     },
     "Arm_Air_Inf_Bat": {
       "amphibious_capable": false,
-      "role_tags": ["INFANTARIA", "BLINDADOS"],
-      "role_weights": {"INFANTARIA": 0.5, "BLINDADOS": 1.0}
+      "role_tags": ["INFANTRY", "ARMOR"],
+      "role_weights": {"INFANTRY": 0.5, "ARMOR": 1.0}
     },
     "L_Air_assault_Bat": {
       "amphibious_capable": true,
-      "role_tags": ["INFANTARIA", "AVIACAO", "RAIDE"],
-      "role_weights": {"INFANTARIA": 1.0, "RAIDE": 0.75},
-      "presence": {"AVIACAO": 1}
+      "role_tags": ["INFANTRY", "AVIATION", "RAID"],
+      "role_weights": {"INFANTRY": 1.0, "RAID": 0.75},
+      "presence": {"AVIATION": 1}
     },
     "attack_helo_bat": {
       "amphibious_capable": true,
-      "role_tags": ["AVIACAO"],
-      "presence": {"AVIACAO": 1}
+      "role_tags": ["AVIATION"],
+      "presence": {"AVIATION": 1}
     },
     "L_Ranger_Bat": {
       "amphibious_capable": true,
-      "role_tags": ["INFANTARIA", "RAIDE"],
-      "role_weights": {"INFANTARIA": 1.0, "RAIDE": 1.0}
+      "role_tags": ["INFANTRY", "RAID"],
+      "role_weights": {"INFANTRY": 1.0, "RAID": 1.0}
     },
     "Special_Forces": {
       "amphibious_capable": true,
-      "role_tags": ["INFANTARIA", "RAIDE"],
-      "role_weights": {"INFANTARIA": 1.0, "RAIDE": 1.0}
+      "role_tags": ["INFANTRY", "RAID"],
+      "role_weights": {"INFANTRY": 1.0, "RAID": 1.0}
     },
     "armor_Bat": {
       "amphibious_capable": false,
-      "role_tags": ["BLINDADOS"],
-      "role_weights": {"BLINDADOS": 1.0}
+      "role_tags": ["ARMOR"],
+      "role_weights": {"ARMOR": 1.0}
     },
     "L_arm_Bat": {
       "amphibious_capable": false,
-      "role_tags": ["BLINDADOS"],
-      "role_weights": {"BLINDADOS": 1.0}
+      "role_tags": ["ARMOR"],
+      "role_weights": {"ARMOR": 1.0}
     },
     "A_L_arm_Bat": {
       "amphibious_capable": false,
-      "role_tags": ["BLINDADOS"],
-      "role_weights": {"BLINDADOS": 1.0}
+      "role_tags": ["ARMOR"],
+      "role_weights": {"ARMOR": 1.0}
     },
     "Arty_Bat": {
       "amphibious_capable": true,
-      "role_tags": ["FOGOS"],
-      "presence": {"FOGOS": 1}
+      "role_tags": ["FIRES"],
+      "presence": {"FIRES": 1}
     },
     "SP_Arty_Bat": {
       "amphibious_capable": false,
-      "role_tags": ["FOGOS"],
-      "presence": {"FOGOS": 1}
+      "role_tags": ["FIRES"],
+      "presence": {"FIRES": 1}
     },
     "SP_R_arty_Bat": {
       "amphibious_capable": false,
-      "role_tags": ["FOGOS"],
-      "presence": {"FOGOS": 1}
+      "role_tags": ["FIRES"],
+      "presence": {"FIRES": 1}
     },
     "SP_AA_Bat": {
       "amphibious_capable": false,
-      "role_tags": ["FOGOS"],
-      "presence": {"FOGOS": 1}
+      "role_tags": ["FIRES"],
+      "presence": {"FIRES": 1}
     },
     "air_assault_arty_Bat": {
       "amphibious_capable": true,
-      "role_tags": ["FOGOS", "AVIACAO"],
-      "presence": {"FOGOS": 1, "AVIACAO": 1}
+      "role_tags": ["FIRES", "AVIATION"],
+      "presence": {"FIRES": 1, "AVIATION": 1}
     },
     "helicopter_combat_service_support": {
-      "role_tags": ["AVIACAO", "LOGISTICA"],
-      "presence": {"AVIACAO": 1, "LOGISTICA": 1}
+      "role_tags": ["AVIATION", "LOGISTICS"],
+      "presence": {"AVIATION": 1, "LOGISTICS": 1}
     },
     "attack_helo_comp": {
-      "role_tags": ["AVIACAO"],
-      "presence": {"AVIACAO": 1}
+      "role_tags": ["AVIATION"],
+      "presence": {"AVIATION": 1}
     },
     "airmobile_maintenance_company": {
-      "role_tags": ["AVIACAO", "LOGISTICA"],
-      "presence": {"AVIACAO": 1, "LOGISTICA": 1}
+      "role_tags": ["AVIATION", "LOGISTICS"],
+      "presence": {"AVIATION": 1, "LOGISTICS": 1}
     },
     "air_assault_arty_battery": {
-      "role_tags": ["FOGOS", "AVIACAO"],
-      "presence": {"FOGOS": 1, "AVIACAO": 1}
+      "role_tags": ["FIRES", "AVIATION"],
+      "presence": {"FIRES": 1, "AVIATION": 1}
     },
     "Arty_Battery": {
-      "role_tags": ["FOGOS"],
-      "presence": {"FOGOS": 1}
+      "role_tags": ["FIRES"],
+      "presence": {"FIRES": 1}
     },
     "SP_arty_battery": {
-      "role_tags": ["FOGOS"],
-      "presence": {"FOGOS": 1}
+      "role_tags": ["FIRES"],
+      "presence": {"FIRES": 1}
     },
     "SP_R_arty_battery": {
-      "role_tags": ["FOGOS"],
-      "presence": {"FOGOS": 1}
+      "role_tags": ["FIRES"],
+      "presence": {"FIRES": 1}
     },
     "SP_AA_Battery": {
-      "role_tags": ["FOGOS"],
-      "presence": {"FOGOS": 1}
+      "role_tags": ["FIRES"],
+      "presence": {"FIRES": 1}
     },
     "AA_company": {
-      "role_tags": ["FOGOS"],
-      "presence": {"FOGOS": 1}
+      "role_tags": ["FIRES"],
+      "presence": {"FIRES": 1}
     },
     "Heavy_mortar_company": {
-      "role_tags": ["FOGOS"],
-      "presence": {"FOGOS": 1}
+      "role_tags": ["FIRES"],
+      "presence": {"FIRES": 1}
     },
     "combat_service_support_company": {
-      "role_tags": ["LOGISTICA"],
-      "presence": {"LOGISTICA": 1}
+      "role_tags": ["LOGISTICS"],
+      "presence": {"LOGISTICS": 1}
     },
     "combat_maintenance_company": {
-      "role_tags": ["LOGISTICA"],
-      "presence": {"LOGISTICA": 1}
+      "role_tags": ["LOGISTICS"],
+      "presence": {"LOGISTICS": 1}
     },
     "L_Engi_Comp": {
-      "role_tags": ["LOGISTICA"],
-      "presence": {"LOGISTICA": 1}
+      "role_tags": ["LOGISTICS"],
+      "presence": {"LOGISTICS": 1}
     },
     "H_Engi_Comp": {
-      "role_tags": ["LOGISTICA"],
-      "presence": {"LOGISTICA": 1}
+      "role_tags": ["LOGISTICS"],
+      "presence": {"LOGISTICS": 1}
     },
     "Combat_engineer_company": {
-      "role_tags": ["LOGISTICA"],
-      "presence": {"LOGISTICA": 1}
+      "role_tags": ["LOGISTICS"],
+      "presence": {"LOGISTICS": 1}
     },
     "communications_company": {
-      "role_tags": ["COMANDO"],
-      "presence": {"COMANDO": 1}
+      "role_tags": ["COMMAND"],
+      "presence": {"COMMAND": 1}
     },
     "hq_support_company": {
-      "role_tags": ["COMANDO"],
-      "presence": {"COMANDO": 1}
+      "role_tags": ["COMMAND"],
+      "presence": {"COMMAND": 1}
     },
     "hq_engineer": {
-      "role_tags": ["COMANDO"],
-      "presence": {"COMANDO": 1}
+      "role_tags": ["COMMAND"],
+      "presence": {"COMMAND": 1}
     },
     "hq_recon": {
-      "role_tags": ["COMANDO"],
-      "presence": {"COMANDO": 1}
+      "role_tags": ["COMMAND"],
+      "presence": {"COMMAND": 1}
     },
     "hq_maintenance": {
-      "role_tags": ["COMANDO"],
-      "presence": {"COMANDO": 1}
+      "role_tags": ["COMMAND"],
+      "presence": {"COMMAND": 1}
     },
     "hq_logistics": {
-      "role_tags": ["COMANDO"],
-      "presence": {"COMANDO": 1}
+      "role_tags": ["COMMAND"],
+      "presence": {"COMMAND": 1}
     },
     "hq_naval_liaison": {
-      "role_tags": ["COMANDO"],
-      "presence": {"COMANDO": 1}
+      "role_tags": ["COMMAND"],
+      "presence": {"COMMAND": 1}
     },
     "hq_air_liaison": {
-      "role_tags": ["COMANDO"],
-      "presence": {"COMANDO": 1}
+      "role_tags": ["COMMAND"],
+      "presence": {"COMMAND": 1}
     },
     "hq_specops": {
-      "role_tags": ["COMANDO"],
-      "presence": {"COMANDO": 1}
+      "role_tags": ["COMMAND"],
+      "presence": {"COMMAND": 1}
     },
     "armor_Comp": {
-      "role_tags": ["BLINDADOS"],
-      "role_weights": {"BLINDADOS": 1.0},
+      "role_tags": ["ARMOR"],
+      "role_weights": {"ARMOR": 1.0},
       "equiv_width": 1.0
     },
     "armor_Recce_Comp": {
-      "role_tags": ["BLINDADOS"],
-      "role_weights": {"BLINDADOS": 1.0},
+      "role_tags": ["ARMOR"],
+      "role_weights": {"ARMOR": 1.0},
       "equiv_width": 1.0
     },
     "Arm_Recce_Comp": {
-      "role_tags": ["BLINDADOS"],
-      "role_weights": {"BLINDADOS": 1.0},
+      "role_tags": ["ARMOR"],
+      "role_weights": {"ARMOR": 1.0},
       "equiv_width": 1.0
     },
     "Mech_Recce_Comp": {
-      "role_tags": ["BLINDADOS"],
-      "role_weights": {"BLINDADOS": 1.0},
+      "role_tags": ["ARMOR"],
+      "role_weights": {"ARMOR": 1.0},
       "equiv_width": 1.0
     },
     "L_Ranger_Recce_Comp": {
-      "role_tags": ["RAIDE"],
-      "role_weights": {"RAIDE": 1.0},
+      "role_tags": ["RAID"],
+      "role_weights": {"RAID": 1.0},
       "equiv_width": 0.0
     },
     "amphibious_landing_detachment": {
-      "role_tags": ["INFANTARIA", "LOGISTICA"],
-      "presence": {"LOGISTICA": 1}
+      "role_tags": ["INFANTRY", "LOGISTICS"],
+      "presence": {"LOGISTICS": 1}
     }
   },
   "tech_width_caps": {
@@ -350,32 +350,32 @@
   "recipes": {
     "USA": {
       "name": "MEU (USMC)",
-      "required": ["AVIACAO", "INFANTARIA", "BLINDADOS"],
-      "optional": ["RAIDE", "FOGOS"]
+      "required": ["AVIATION", "INFANTRY", "ARMOR"],
+      "optional": ["RAID", "FIRES"]
     },
     "ENG": {
       "name": "3 Commando Brigade",
-      "required": ["INFANTARIA", "FOGOS", "AVIACAO", "LOGISTICA"],
-      "optional": ["COMANDO"]
+      "required": ["INFANTRY", "FIRES", "AVIATION", "LOGISTICS"],
+      "optional": ["COMMAND"]
     },
     "BRA": {
-      "name": "GptOpFuzNav (Brasil)",
-      "required": ["COMANDO", "INFANTARIA", "LOGISTICA"],
-      "optional": ["AVIACAO"]
+      "name": "Amphibious Task Group (Brazil)",
+      "required": ["COMMAND", "INFANTRY", "LOGISTICS"],
+      "optional": ["AVIATION"]
     },
     "SOV": {
       "name": "Naval Infantry Assault Group",
-      "required": ["INFANTARIA", "BLINDADOS", "FOGOS"],
-      "optional": ["AVIACAO"]
+      "required": ["INFANTRY", "ARMOR", "FIRES"],
+      "optional": ["AVIATION"]
     },
     "CHI": {
       "name": "PLANMC Amphibious Group",
-      "required": ["INFANTARIA", "BLINDADOS", "FOGOS"],
-      "optional": ["AVIACAO"]
+      "required": ["INFANTRY", "ARMOR", "FIRES"],
+      "optional": ["AVIATION"]
     },
     "DEFAULT": {
       "name": "Amphibious Task Group",
-      "required": ["INFANTARIA", "LOGISTICA"],
+      "required": ["INFANTRY", "LOGISTICS"],
       "optional": []
     }
   },
@@ -511,13 +511,13 @@
     "command_loss_decay_mult": 1.5,
     "present_strength_threshold": 0.50,
     "role_weights": {
-      "COMANDO": 1.0,
-      "INFANTARIA": 1.0,
-      "BLINDADOS": 1.0,
-      "FOGOS": 0.8,
-      "AVIACAO": 1.2,
-      "LOGISTICA": 0.9,
-      "RAIDE": 0.7
+      "COMMAND": 1.0,
+      "INFANTRY": 1.0,
+      "ARMOR": 1.0,
+      "FIRES": 0.8,
+      "AVIATION": 1.2,
+      "LOGISTICS": 0.9,
+      "RAID": 0.7
     }
   },
   "assault": {
@@ -526,13 +526,13 @@
     "launch_distance_nm": 25.0,
     "sea_sustainment_days": 15.0,
     "wave_assignment": {
-      "AVIACAO": 1,
-      "RAIDE": 1,
-      "INFANTARIA": 2,
-      "BLINDADOS": 2,
-      "FOGOS": 2,
-      "LOGISTICA": 2,
-      "COMANDO": 2
+      "AVIATION": 1,
+      "RAID": 1,
+      "INFANTRY": 2,
+      "ARMOR": 2,
+      "FIRES": 2,
+      "LOGISTICS": 2,
+      "COMMAND": 2
     },
     "connectors": {
       "mv22_hours_base": 6.0,

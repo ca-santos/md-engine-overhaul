@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parse, canonical } from '../core/clausewitz.ts';
+import { parse, canonical, type Block, type Entry } from '../core/clausewitz.ts';
 import { loadRegistry } from '../core/registry.ts';
 import { importGui, mergeGuiTypes } from '../core/importer.ts';
 import { generateGui } from '../core/generator.ts';
@@ -12,6 +12,19 @@ const here = dirname(fileURLToPath(import.meta.url));
 const gameRoot = process.env.HOI4_ROOT ?? join(here, '../../../..');
 const reg = loadRegistry([{ dir: join(here, '../components/builtin'), source: 'builtin' }]);
 
+// The generator writes `size = { x y }` for buttons (the engine ignores `{ width height }` there: "Malformed token: height"). Files that still carry the old form are compared with it normalised.
+const buttonSizesXY = (b: Block): Block => {
+  const fix = (es: Entry[], inButton: boolean): Entry[] => es.map((e) => {
+    if (e.v.t !== 'b') return e;
+    const isBtn = e.k === 'buttonType' || e.k === 'editBoxType';
+    if (inButton && e.k === 'size') {
+      const w = e.v.e.find((x) => x.k === 'width'), h = e.v.e.find((x) => x.k === 'height');
+      if (w && h && e.v.e.length === 2) return { ...e, v: { t: 'b', e: [{ k: 'x', v: w.v }, { k: 'y', v: h.v }] } };
+    }
+    return { ...e, v: { t: 'b', e: fix(e.v.e, isBtn) } };
+  });
+  return { t: 'b', e: fix(b.e, false) };
+};
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
 
 test('registry loads without errors', () => {
@@ -53,7 +66,7 @@ test('the submod .gui files survive the round trip too', { skip: !existsSync(sub
     const screen = JSON.parse(JSON.stringify(importGui(src, { file: f, cell: 8, registry: reg })));
     const out = generateGui(screen, reg);
     assert.deepEqual(out.errors, [], f);
-    assert.equal(JSON.stringify(canonical(mergeGuiTypes(parse(out.gui, f)), ordered)), JSON.stringify(canonical(mergeGuiTypes(parse(src, f)), ordered)), f);
+    assert.equal(JSON.stringify(canonical(mergeGuiTypes(parse(out.gui, f)), ordered)), JSON.stringify(canonical(buttonSizesXY(mergeGuiTypes(parse(src, f))), ordered)), f);
   }
 });
 

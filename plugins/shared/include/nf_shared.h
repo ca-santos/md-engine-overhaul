@@ -83,6 +83,11 @@ inline uintptr_t bind_button(uintptr_t cont, uintptr_t owner, const char *name, 
     return f ? f(cont, owner, name, handler, with_tooltip_owner ? 1 : 0) : 0;
 }
 
+inline uintptr_t bind_widget(uintptr_t cont, uintptr_t owner, int vfn_off, const char *name, uintptr_t handler) {   // click listener on an icon (vfn_off 0xa8) or a button (0x88)
+    auto f = sym<uintptr_t (*)(uintptr_t, uintptr_t, int, const char *, uintptr_t)>("nf_shared_bind_widget");
+    return f ? f(cont, owner, vfn_off, name, handler) : 0;
+}
+
 inline void set_visible(uintptr_t el, bool show) {
     auto f = sym<void (*)(uintptr_t, int)>("nf_shared_set_visible");
     if (f) f(el, show ? 1 : 0);

@@ -1,0 +1,50 @@
+{
+ "name": "f86e9961-6d3a-4b16-877a-7f2afd1581b6",
+ "tile": {
+  "w": 24,
+  "h": 24
+ },
+ "margin": 0,
+ "spacing": 0,
+ "offset": {
+  "x": 0,
+  "y": 0
+ },
+ "tiles": [
+  {
+   "col": 0,
+   "row": 0,
+   "name": "amph_role_000"
+  },
+  {
+   "col": 1,
+   "row": 0,
+   "name": "amph_role_001"
+  },
+  {
+   "col": 2,
+   "row": 0,
+   "name": "amph_role_002"
+  },
+  {
+   "col": 3,
+   "row": 0,
+   "name": "amph_role_003"
+  },
+  {
+   "col": 4,
+   "row": 0,
+   "name": "amph_role_004"
+  },
+  {
+   "col": 5,
+   "row": 0,
+   "name": "amph_role_005"
+  },
+  {
+   "col": 6,
+   "row": 0,
+   "name": "amph_role_006"
+  }
+ ]
+}

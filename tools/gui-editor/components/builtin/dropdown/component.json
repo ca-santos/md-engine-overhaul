@@ -17,17 +17,68 @@
     "cols": 19,
     "rows": 4
   },
-  "props": [],
+  "props": [
+    {
+      "key": "expandedOnTop",
+      "label": "Expanded list on top of other elements",
+      "kind": "enum",
+      "options": [
+        "yes",
+        "no"
+      ],
+      "group": "behavior"
+    },
+    {
+      "key": "switch_frame_on_expand",
+      "label": "Switch the arrow frame when opened",
+      "kind": "enum",
+      "options": [
+        "yes",
+        "no"
+      ],
+      "group": "behavior"
+    },
+    {
+      "key": "contractOnLeave",
+      "label": "Close when the mouse leaves (keyword in the engine table, placement inferred)",
+      "kind": "enum",
+      "options": [
+        "yes",
+        "no"
+      ],
+      "group": "behavior"
+    },
+    {
+      "key": "hideHeaderOnExpand",
+      "label": "Hide the header while open (keyword in the engine table, placement inferred)",
+      "kind": "enum",
+      "options": [
+        "yes",
+        "no"
+      ],
+      "group": "behavior"
+    }
+  ],
   "presets": [
     {
-      "label": "Dropdown (game style)",
-      "hint": "vanilla dropDownBoxType: background, selected text, expand button and a scrolling list window (children kept as game script)",
+      "label": "Dropdown (selection list)",
+      "hint": "dropDownBoxType with a text header, an expand arrow and a scrolling one-column list (gridBoxType). The game finds it by name (window vfn 0xc0) and a plugin fills the grid; see docs/gui-dropdown.md",
       "category": "inputs",
       "name": "dropdown",
       "props": {},
       "cols": 19,
       "rows": 4,
       "extra": "containerWindowType = { name = \"bg\" size = { width = 150 height = 30 } background = { name = \"Background\" quadTextureSprite = \"GFX_generic_background\" position = { x = 15 y = 0 } alwaystransparent = yes } }\ninstantTextboxType = { name = \"name\" position = { x = 25 y = 5 } font = \"hoi_18mbs\" maxWidth = 164 maxHeight = 20 fixedsize = yes format = left }\nexpandButton = { name = \"expand_button\" position = { x = -9 y = 6 } quadTextureSprite = \"GFX_expand_button\" buttonFont = \"Main_14_black\" Orientation = \"UPPER_RIGHT\" clicksound = click_default }\nexpandedWindow = { name = \"expanded_window\" position = { x = 10 y = -160 } show_position = { x = 10 y = 25 } show_animation_type = decelerated hide_animation_type = accelerated animation_time = 300 size = { width = 230 height = 168 } verticalScrollbar = \"right_vertical_slider\" scroll_wheel_factor = 45 smooth_scrolling = yes margin = { top = 7 bottom = 7 right = 6 } background = { name = \"Background\" quadTextureSprite = \"GFX_tiled_window_1b_thin_border\" position = { x = 0 y = 0 } } gridBoxType = { name = \"names_grid\" position = { x = 8 y = 0 } size = { width = 199 height = 100%% } slotsize = { width = 186 height = 30 } max_slots_horizontal = 1 format = \"UPPER_LEFT\" } }"
+    },
+    {
+      "label": "Dropdown (designer style)",
+      "hint": "the template dropdown of the Division Designer: framed header with an editable name, orange arrow, list of 220x50 slots. Same structure, copied from divisiondesignerview.gui",
+      "category": "inputs",
+      "name": "dropdown",
+      "props": {},
+      "cols": 28,
+      "rows": 4,
+      "extra": "containerWindowType = { name = \"division_name_bg\" size = { width = 220 height = 30 } background = { name = \"name_bg\" quadTextureSprite = \"GFX_generic_background\" position = { x = 15 y = 0 } alwaystransparent = yes } }\neditBoxType = { name = \"name\" position = { x = 25 y = 5 } font = \"hoi_18mbs\" size = { x = 185 y = 20 } }\nexpandButton = { name = \"expand_button\" position = { x = -9 y = 4 } quadTextureSprite = \"GFX_expand_button\" buttonFont = \"Main_14_black\" Orientation = \"UPPER_RIGHT\" clicksound = click_default }\nexpandedWindow = { name = \"expanded_window\" position = { x = 10 y = -300 } show_position = { x = 10 y = 27 } show_animation_type = decelerated hide_animation_type = accelerated animation_time = 300 size = { width = 230 height = 325 } verticalScrollbar = \"right_vertical_slider\" scroll_wheel_factor = 50 smooth_scrolling = yes margin = { top = 7 bottom = 7 right = 6 } background = { name = \"Background\" quadTextureSprite = \"GFX_tiled_window_1b_thin_border\" position = { x = 0 y = 0 } } gridBoxType = { name = \"items_grid\" position = { x = 8 y = 0 } size = { width = 179 height = 100%% } slotsize = { width = 200 height = 50 } max_slots_horizontal = 1 format = \"UPPER_LEFT\" } }"
     }
   ]
 }

@@ -17,6 +17,8 @@
 | `cross-platform/README.md` | you execute the cross-platform work: specs, tasks M0 to M9, tests, risks, resume instructions |
 | `cross-platform-plan.md` | you plan macOS, Windows (and Linux) support with one plugin code base (option C) |
 | `gui-editor.md` | you work on the browser GUI layout editor (grid, component packs, icons, JSON to `.gui`) |
+| `gui-dropdown.md` | you need a dropdown (`dropDownBoxType`) in a submod screen: structure, engine object, how the designer fills it, recipe for a plugin |
+| `division-designer-panel.md` | the MEU panel in the Division Designer: template id and role storage, tooltip interface `view+0x38`, role dropdowns, .gui rules learned |
 | `roadmap.md` | you plan the next steps |
 | `migration-from-relab.md` | you come from `re-lab/modkit` and want to know what moved |
 | `submod.md` | you install, update or test the submod in `submod-missile-vls/` |

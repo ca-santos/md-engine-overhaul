@@ -95,4 +95,20 @@ __attribute__((visibility("default"))) void mk_amph_test_war() {   // lab: globa
     ((void (*)(uintptr_t, int, int, int))(0x1006b7a90ULL + sl))(store, id, 1, 3); mk_log("[amph] lab war: flag %s (id %d) set", F, id); }
 __attribute__((visibility("default"))) void mk_amph_test_tfpos() { for (int i = 0; i < mk_amph_bound_n; i++) { uintptr_t tf = amph_resolve(mk_amph_bound[i][4]); mk_log("[amph] tfpos: row %d unit prov %d tf prov %d (tf %llx)", i, amph::pid_of(amph::rq((uintptr_t)mk_amph_bound[i][1] + 0x1f0)), tf ? amph::pid_of(amph::rq(tf + 0x1f0)) : -1, (unsigned long long)tf); }
     for (const LandJob &j : g_land_jobs) mk_log("[amph] tfpos: landing job unit key %llx P %d L %d ready %ld converted %d now %ld", (unsigned long long)j.ukey, j.P, j.L, j.ready_hour, (int)j.conv, (long)mk::hours()); }
+__attribute__((visibility("default"))) void mk_amph_test_meueval() {
+    uintptr_t c = amph::player_country_obj(); if (!c) { mk_log("[amph] meueval: no player country"); return; }
+    const auto &cfg = amph::meu_cfg();
+    int tech = amph::designer::country_amphib_tech_level(cfg, c);
+    std::vector<amph::designer::TemplateSnapshot> snaps;
+    amph::designer::collect_country_templates(cfg, c, snaps);
+    mk_log("[amph] meueval: tech_level=%d templates=%zu", tech, snaps.size());
+    for (const auto &ts : snaps) {
+        std::string elig, off;
+        for (const auto &kv : ts.eval.verdicts) if (kv.second.eligible) { if (!elig.empty()) elig += ","; elig += amph::meu::role_key(kv.first); }
+        for (const auto &b : ts.eval.offending_battalions) { if (!off.empty()) off += ","; off += b; }
+        mk_log("[amph] meueval: '%s' id=%llx cw=%.0f/%d embark=%d amphib=%d off=[%s] elig=[%s]",
+            ts.name.c_str(), (unsigned long long)ts.tpl_id, ts.eval.total_combat_width, ts.eval.width_cap,
+            (int)ts.eval.embarkable_assault, (int)ts.eval.amphibious_capable, off.c_str(), elig.c_str());
+    }
+}
 }  // extern "C"

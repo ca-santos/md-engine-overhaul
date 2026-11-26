@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import type { GuiNode, Screen } from '../../core/model.ts';
-import { backgroundSprite, computeBoxes, spriteRefOf, spriteView, type Lookups } from './layout.ts';
+import { backgroundInfo, computeBoxes, spriteRefOf, spriteView, type Lookups } from './layout.ts';
 import { getState } from './store.ts';
 import { layoutText, type Align } from '../../core/fnt.ts';
 import { getFont, resolveText, useTextRes } from './textres.ts';
@@ -97,14 +97,16 @@ export function NodeBody({ n, w, h, L }: { n: GuiNode; w: number; h: number; L: 
         </>
       );
     case 'dropdown': {
-      // stand-in: the game's own background, the selected text field and the expand arrow
-      const bgRef = spriteRefOf({ ...n, props: { ...n.props, spriteType: 'GFX_generic_background' } }, pack);
-      const exRef = spriteRefOf({ ...n, props: { ...n.props, spriteType: 'GFX_expand_button' } }, pack);
+      // stand-in for the closed header, as in the Division Designer: the game's generic background, the selected text at x 25, and the expand arrow
+      // 9 px from the right edge and 4 px from the top (expandButton position = { x = -9 y = 4 }, Orientation UPPER_RIGHT). The sprites are named directly:
+      // the pack has no sprite property, so spriteRefOf() would return nothing (the earlier stand-in drew neither the background nor the arrow).
+      const bgRef = 'GFX_generic_background';
+      const exRef = 'GFX_expand_button';
       return (
         <>
-          {bgRef ? <SpriteBox ref_={bgRef} frame={1} L={L} fit={{ w, h }} /> : <div className="fb-edit" />}
-          <div className="btn-txt"><BitmapText text={resolveText(n.sample ?? 'Selected option', n.sample)} font="hoi_18mbs" w={Math.max(1, w - 40)} h={h} align="left" valign="middle" /></div>
-          {exRef && <div style={{ position: 'absolute', right: 4, top: Math.max(0, (h - 18) / 2) }}><SpriteBox ref_={exRef} frame={1} L={L} fit={natural(exRef, L, 1)} /></div>}
+          <SpriteBox ref_={bgRef} frame={1} L={L} fit={{ w, h }} />
+          <div className="btn-txt" style={{ left: 25, right: 'auto', width: Math.max(1, w - 25 - 30) }}><BitmapText text={resolveText(n.sample ?? 'Selected option', n.sample)} font="hoi_18mbs" w={Math.max(1, w - 25 - 30)} h={h} align="left" valign="middle" /></div>
+          <div style={{ position: 'absolute', right: 9, top: 4 }}><SpriteBox ref_={exRef} frame={1} L={L} fit={natural(exRef, L, 1)} /></div>
         </>
       );
     }
@@ -116,8 +118,14 @@ export function NodeBody({ n, w, h, L }: { n: GuiNode; w: number; h: number; L: 
         </>
       );
     default: {
-      const bg = backgroundSprite(n);
-      if (bg) return <div className="bg"><SpriteBox ref_={bg} frame={1} L={L} fit={{ w, h }} /></div>;
+      const bgi = backgroundInfo(n);
+      if (bgi) {
+        // The game draws a plain `spriteType` background at the size of its texture (the Division Designer art is 1200x720 inside a 1200x820 window);
+        // `quadTextureSprite` and cornered-tile sprites are stretched to the element.
+        const sv = spriteView(bgi.ref, L);
+        const plain = !!sv && !bgi.quad && !sv.border && !sv.tile && !sv.stretch;
+        return <div className={`bg ${plain ? 'plain' : ''}`}><SpriteBox ref_={bgi.ref} frame={1} L={L} fit={plain && sv ? { w: sv.w, h: sv.h } : { w, h }} /></div>;
+      }
       if (n.type === 'generic' && n.children.length === 0) return <div className="missing">{n.guiKey}</div>;
       return null;
     }

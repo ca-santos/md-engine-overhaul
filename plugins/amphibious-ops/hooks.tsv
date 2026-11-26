@@ -18,3 +18,7 @@ amph_exec_order	0x100b45e00
 amph_origin_ok	0x100904570
 amph_launch_prov	0x100911420
 amph_target_valid	0x100903980
+amph_des_setup	0x101cbe740
+amph_des_refresh	0x101cb3cc0
+amph_des_tooltip	0x101caf7d0
+amph_des_select	0x101cbe370

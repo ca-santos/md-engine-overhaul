@@ -30,6 +30,13 @@ export interface AppState {
   zoom: number;
   showGrid: boolean;
   showOutlines: boolean;
+  showRef: boolean;             // draw the project's reference image (e.g. a game capture) over the window, 1:1
+  refOpacity: number;
+  refX: number;                 // reference image placement over the window (px, window coordinates) and scale
+  refY: number;
+  refScale: number;
+  refMove: boolean;             // drag mode: the image catches the pointer so it can be moved
+  refRev: number;               // bumps when the reference image is replaced (cache bust)
   blockOverlap: boolean;        // refuse placements that overlap a sibling (off: overlaps are allowed)
   nestNew: boolean;             // new elements go INSIDE the selected container (off: next to the selected element)
   clipboardFrom: string | null; // parent the copied elements came from
@@ -47,7 +54,7 @@ export interface Dialog { kind: 'confirm' | 'prompt' | 'text'; title: string; me
 let state: AppState = {
   ready: false, error: null, info: null, packs: [], spriteRows: [], sprites: new Map(), sheets: new Map(), sheetVersion: 0, faIcons: [],
   screen: emptyScreen('untitled'), projectName: null, dirty: false, activeRoot: null, selected: null, selection: [],
-  past: [], future: [], zoom: 1, showGrid: true, showOutlines: false, blockOverlap: false, nestNew: false, clipboardFrom: null, fixOpen: false, issues: [], tab: 'components', status: '', clipboard: [], flash: null, dialog: null,
+  past: [], future: [], zoom: 1, showGrid: true, showOutlines: false, showRef: true, refOpacity: 0.5, refX: 0, refY: 0, refScale: 1, refMove: false, refRev: 0, blockOverlap: false, nestNew: false, clipboardFrom: null, fixOpen: false, issues: [], tab: 'components', status: '', clipboard: [], flash: null, dialog: null,
 };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
@@ -168,7 +175,8 @@ export function openScreen(s: Screen, name: string | null): void {
   lastCoalesce = null;
   const wanted = s.view?.activeRoot;
   const active = (wanted && s.roots.some((r) => r.id === wanted) ? wanted : s.roots[0]?.id) ?? null;
-  setState({ screen: s, projectName: name, dirty: false, past: [], future: [], activeRoot: active, selected: null, issues: [] });
+  const rf = s.view?.ref;
+  setState({ screen: s, projectName: name, dirty: false, past: [], future: [], activeRoot: active, selected: null, issues: [], refX: rf?.x ?? 0, refY: rf?.y ?? 0, refScale: rf?.scale ?? 1, refOpacity: rf?.opacity ?? 0.5, refMove: false, refRev: Date.now() });
 }
 export function newProject(name: string, cell = 8): void {
   const s = emptyScreen(name, cell);

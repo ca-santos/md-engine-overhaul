@@ -24,3 +24,9 @@ Rules:
 - Add a component with a pack (see the doc) before adding editor code; only a new preview look needs `NodeBody` in `Stage.tsx`.
 - Test the UI in a browser on localhost (`http://localhost:5174/?noguard=1` skips the unsaved-changes prompt, which otherwise blocks reloads). Restart the server by the PID of its port (`./hoi4nf gui stop`), never `pkill` by name.
 - Report what was not verified in the game; the preview is an approximation.
+
+## More facts (2026-11-26)
+- The generator writes `size = { x y }` for `buttonType`/`editBoxType` (the engine rejects `{ width height }`); test `tests/sizes.test.ts`, and the round-trip test normalises old files.
+- Exporting without touching the owner's open editor: start a second server (`GUI_EDITOR_PORT=5199 node server/server.ts`, wait for `/api/info`), POST `/api/validate` and `/api/export` with the project JSON as `screen` and `target: out`, then stop it. A running server keeps the old generator in memory.
+- Editing a project from a script: nodes have `col/row/cols/rows` (8 px cells) or `offGrid` + `raw.position/size` (exact pixels); `extra` holds raw entries (dropdown parts, background blocks). Order in `children` is the draw order.
+- Reference image, `@preview` hidden/sample lines and the dropdown pack are described in `docs/gui-editor.md` and `docs/gui-dropdown.md`.

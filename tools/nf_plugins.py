@@ -8,7 +8,7 @@ Commands (run through ./hoi4nf, which passes the paths):
   compile <outdir>          compile core mods and every plugin source into <outdir>
   runtime <modkit_dir>      write <modkit_dir>/plugins.runtime for the loader
 """
-import json, os, re, subprocess, sys
+import json, os, re, shutil, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE = os.path.join(ROOT, "core")
@@ -181,6 +181,13 @@ def cmd_compile(plugins, outdir):
         for s in m["sources"]:
             base = os.path.splitext(os.path.basename(s))[0]
             compile_one(os.path.join(m["_dir"], s), os.path.join(pdir, base + ".dylib"), inc + [os.path.join(m["_dir"], "src")])
+        src_data = os.path.join(m["_dir"], "data")
+        dst_data = os.path.join(pdir, "data")
+        if os.path.isdir(dst_data):
+            shutil.rmtree(dst_data)
+        if os.path.isdir(src_data):
+            shutil.copytree(src_data, dst_data)
+            print(f"copied {os.path.relpath(dst_data, ROOT)}")
 
 
 def cmd_runtime(plugins, modkit_dir):

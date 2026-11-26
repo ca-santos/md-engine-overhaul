@@ -13,6 +13,7 @@
 | `hoi4nf-gui-editor` | working on or using the browser GUI layout editor (grid, component packs, icons, sprite sheets, .gui export) |
 | `hoi4nf-inject` | you want to test or inspect the running game without restarting it |
 | `hoi4nf-binding-update` | a new game build appeared or a new platform needs a binding file |
+| `hoi4nf-division-designer` | changing the Division Designer screen: MEU panel, roles by template id, dynamic tooltips, role dropdowns, equipment button |
 | `hoi4nf-release-check` | before sharing anything outside this machine |
 
 Each skill points to the documentation in `docs/` instead of repeating it. Keep them short; update the docs, not the skill, when facts change.

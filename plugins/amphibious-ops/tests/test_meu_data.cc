@@ -1,4 +1,4 @@
-// Offline unit test for meu_json.h and meu_data.h (Fase 2).
+// Offline unit test for meu_json.h and meu_data.h (Phase 2).
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -16,7 +16,7 @@ int main() {
     assert(cfg.loaded);
     assert(cfg.roles.size() == 7);
 
-    // 1. Light infantry only -> passes INFANTARIA, NEVER passes BLINDADOS, amphibious capable
+    // 1. Light infantry only -> passes INFANTRY, NEVER passes ARMOR, amphibious capable
     {
         std::vector<TemplateSlot> slots = {
             {"L_Inf_Bat", true, 3.0, 2, false, false},
@@ -25,24 +25,24 @@ int main() {
         assert(ev.amphibious_capable);
         assert(ev.width_cap == 18);
         assert(ev.embarkable_assault);
-        assert(ev.verdicts[Role::INFANTARIA].eligible);
-        assert(!ev.verdicts[Role::BLINDADOS].eligible);
-        assert(!ev.verdicts[Role::COMANDO].eligible);
+        assert(ev.verdicts[Role::INFANTRY].eligible);
+        assert(!ev.verdicts[Role::ARMOR].eligible);
+        assert(!ev.verdicts[Role::COMMAND].eligible);
     }
 
-    // 2. Mech_Marine_Bat -> passes BOTH INFANTARIA and BLINDADOS
+    // 2. Mech_Marine_Bat -> passes BOTH INFANTRY and ARMOR
     {
         std::vector<TemplateSlot> slots = {
             {"Mech_Marine_Bat", true, 4.0, 1, true, false},
         };
         TemplateEval ev = evaluate_template(cfg, slots, 1, 0);
         assert(ev.amphibious_capable);
-        assert(ev.verdicts[Role::INFANTARIA].eligible);
-        assert(ev.verdicts[Role::BLINDADOS].eligible);
+        assert(ev.verdicts[Role::INFANTRY].eligible);
+        assert(ev.verdicts[Role::ARMOR].eligible);
         assert(ev.embarkable_assault); // CW 4 <= cap 8
     }
 
-    // 3. Mechanized standard (Mech_Inf_Bat) -> counts 50% in INFANTARIA (< 60%), fails amphibious_capable
+    // 3. Standard mechanized (Mech_Inf_Bat) -> counts 50% in INFANTRY (< 60%), fails amphibious_capable
     {
         std::vector<TemplateSlot> slots = {
             {"Mech_Inf_Bat", true, 4.0, 2, false, false},
@@ -50,8 +50,8 @@ int main() {
         TemplateEval ev = evaluate_template(cfg, slots, 4, 0);
         assert(!ev.amphibious_capable);
         assert(ev.offending_battalions.size() == 1 && ev.offending_battalions[0] == "Mech_Inf_Bat");
-        assert(!ev.verdicts[Role::INFANTARIA].eligible);
-        assert(ev.verdicts[Role::BLINDADOS].eligible);
+        assert(!ev.verdicts[Role::INFANTRY].eligible);
+        assert(ev.verdicts[Role::ARMOR].eligible);
     }
 
     // 4. Support units never break amphibious_capable
@@ -64,9 +64,9 @@ int main() {
         TemplateEval ev = evaluate_template(cfg, slots, 2, 0); // width = 9 <= cap 12
         assert(ev.amphibious_capable);
         assert(ev.offending_battalions.empty());
-        assert(ev.verdicts[Role::INFANTARIA].eligible);
-        assert(ev.verdicts[Role::LOGISTICA].eligible);
-        assert(ev.verdicts[Role::COMANDO].eligible);
+        assert(ev.verdicts[Role::INFANTRY].eligible);
+        assert(ev.verdicts[Role::LOGISTICS].eligible);
+        assert(ev.verdicts[Role::COMMAND].eligible);
         assert(ev.embarkable_assault);
     }
 
@@ -88,15 +88,13 @@ int main() {
 
     // 7. Ship typed slots via modules only (LHA without well deck vs LHD/LPD with well deck)
     {
-        // Flight 0 LHA (America/Tripoli): flight_deck + hangar + helipads, NO well_deck
         ShipSlots america = compute_ship_slots(cfg, "helicopter_operator_hull_3",
             {"module_light_flight_deck_3", "module_amphib_aviation_hangar_1", "module_helipads_2"});
         assert(america.aviation > 0);
         assert(america.troops > 0);
         assert(!america.has_well_deck);
-        assert(america.heavy == 0); // cannot carry armor onto beach without well deck
+        assert(america.heavy == 0);
 
-        // San Antonio LPD / Wasp LHD with well deck
         ShipSlots lpd = compute_ship_slots(cfg, "helicopter_operator_hull_2",
             {"module_light_flight_deck_1", "module_amphib_well_deck_1", "module_helipads_2"});
         assert(lpd.has_well_deck && lpd.has_vehicle_deck);

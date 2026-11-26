@@ -99,6 +99,11 @@ extern "C" void nf_inject_main(const NfEnv *env) {
     if (!strcmp(cmd, "pickdump")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_pickdump"); if (fn) fn(); return; }
     if (!strcmp(cmd, "seaprobe")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_seaprobe"); if (fn) fn(); return; }
     if (!strcmp(cmd, "tfpos")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_tfpos"); if (fn) fn(); return; }
+    if (!strcmp(cmd, "desdump")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_desdump"); if (fn) fn(); return; }
+    if (!strcmp(cmd, "destips")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_destips"); if (fn) fn(); return; }
+    if (!strcmp(cmd, "desrefresh")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_desrefresh"); if (fn) fn(); return; }
+    if (!strcmp(cmd, "desrole") || !strcmp(cmd, "dessec")) { auto fn = (void (*)(int, int))dlsym(h, "mk_amph_test_desrole"); if (fn) fn(arg, !strcmp(cmd, "desrole") ? 1 : 2); return; }
+    if (!strcmp(cmd, "meueval")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_meueval"); if (fn) fn(); return; }
     if (!strcmp(cmd, "force")) { auto v = (volatile int *)dlsym(h, "mk_amph_force_hostile"); if (v) *v = arg; mk_log("INJ FLOW | force hostile = %d", arg); return; }
     if (!strcmp(cmd, "landprep")) { auto v = (volatile int *)dlsym(h, "mk_amph_land_prep"); if (v) *v = arg; mk_log("INJ FLOW | land prep = %d", arg); return; }
     if (!strcmp(cmd, "tfsea")) { auto vs = (volatile int *)dlsym(h, "mk_amph_lab_S"); arg = vs ? *vs : 0; }

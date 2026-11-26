@@ -23,7 +23,7 @@ Records the verified Millennium Dawn / engine facts from Passo 0 and the phased 
    - MD amphibious ships all use `helicopter_operator_hull_1..6` and `module_light_flight_deck_1..3` (no dedicated well-deck/vehicle-deck modules yet). Per owner decision: add new modules in `md-expansion` and update world OOBs/variants via modules with **no per-class name exceptions**.
 
 ## Open Balance Items (Future Balancing Phase)
-1. Reference US MEU templates are adjusted in Phase 8 to fit MD's current `REGIMENTAL_SUPPORT_REQUIRED_BATTALIONS = { 1, 3, 5 }` and `allowed_battalion_groups` rules (`armor_Recce_Comp` currently excludes `marine_infantry`; `attack_helo_comp` currently excludes `special_forces`; a 1-battalion BLINDADOS template can only unlock 1 regimental slot). Revisit during the future balancing pass if MD defines/groups are opened up or template composition changes.
+1. Reference US MEU templates are adjusted in Phase 8 to fit MD's current `REGIMENTAL_SUPPORT_REQUIRED_BATTALIONS = { 1, 3, 5 }` and `allowed_battalion_groups` rules (`armor_Recce_Comp` currently excludes `marine_infantry`; `attack_helo_comp` currently excludes `special_forces`; a 1-battalion ARMOR template can only unlock 1 regimental slot). Revisit during the future balancing pass if MD defines/groups are opened up or template composition changes.
 2. Total reference MEU weight (5.6 with regimental support vs ~3.5 line+divisional) and ship slot capacities will be calibrated in the future balancing pass.
 
 ## Decisions Confirmed by Owner (2026-11-25)
@@ -35,7 +35,7 @@ Records the verified Millennium Dawn / engine facts from Passo 0 and the phased 
 ## Phases
 - Phase 1: Passo 0 report + `plugins/shared/` + docs/skills/memory.
 - Phase 2: Config/data layer (`plugins/amphibious-ops/data/`) — roles, `amphibious_capable`, `role_tags`, eligibility thresholds, tech width caps, MEU recipes, ship module slot profiles, cohesion/wave/sustainment parameters.
-- Phase 3: Division Designer integration — `amphib_role` / `amphib_role_secondary`, live % readout, width/cap counter, amphibious capability badge & offending battalion tooltip, soft validation.
+- Phase 3 (done, see `division-designer-panel.md`; roles are stored by template id, global for every country): Division Designer integration — `amphib_role` / `amphib_role_secondary`, live % readout, width/cap counter, amphibious capability badge & offending battalion tooltip, soft validation.
 - Phase 4: `MeuGroup` entity & recipes — formation, slot matching, unified group orders, detach/disband, single map icon (sea).
 - Phase 5: Ship typed slots (aviation / troops / heavy-welldeck), new modules in `md-expansion` + world OOBs, ARG reservation by `meu_id`, width-based embark solver (with berth/deck/hangar extension point).
 - Phase 6: Cohesion meter (0–100), anchor tracking (AVIATION / flagship / FOB), 3-day grace, joint-MEU stat distribution & presence scaling, role-loss shock, zeroed shell division return-to-port & >50% reinforcement re-embark.

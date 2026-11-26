@@ -125,6 +125,7 @@ static std::string resolve_fleet_name(uintptr_t fleet) {
 }
 
 } // namespace amph
+#include "meu_designer.h"
 // =============================================================================
 // Bound transfers (embarkation core, see docs/amphibious-embarkation-plan.md and docs/amphibious-engine-notes.md sections 8-10).
 // A bound transfer is a CNavalUnitTransfer whose per-tick processing (FUN_1008afbe0: arrival test, re-routing, landing) is taken over by this plugin:
@@ -226,7 +227,45 @@ static std::atomic<uint64_t> g_pf_ns[PF_N], g_pf_calls[PF_N];
 extern "C" volatile int mk_amph_perf_log;
 struct PerfScope { int id; bool on; std::chrono::steady_clock::time_point t0; PerfScope(int i) : id(i), on(mk_amph_perf_log != 0) { if (on) t0 = std::chrono::steady_clock::now(); } ~PerfScope() { if (!on) return; g_pf_ns[id] += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count(); g_pf_calls[id]++; } };
 static volatile bool g_amph_load_finished = false;
-MK_HOOK(amph_load, uintptr_t, (uintptr_t gs, uintptr_t archive, uintptr_t params)) { mk_amph_bound_n = 0; g_amph_rebound = false; g_amph_load_flag = true; g_amph_load_finished = false; g_amph_pending_loaded = false; g_amph_pending.clear(); uintptr_t r = mkhook_orig_amph_load(gs, archive, params); g_amph_load_done = std::chrono::steady_clock::now(); g_amph_load_finished = true; return r; }
+static bool g_amph_roles_loaded = false;
+static std::string amph_roles_path() {
+    const char *h = getenv("HOME");
+    return std::string(h ? h : "/tmp") + "/Documents/Paradox Interactive/Hearts of Iron IV/amph_meu_roles_" + amph_game_id() + ".txt";
+}
+static void amph_roles_save() {
+    std::string p = amph_roles_path(), tmp = p + ".tmp";
+    FILE *f = fopen(tmp.c_str(), "w"); if (!f) return;
+    std::set<std::string> written_names;
+    for (const auto &kv : amph::designer::g_tpl_roles_by_id) {
+        fprintf(f, "id\t%llx\t%s\t%s\n", (unsigned long long)kv.first,
+            amph::meu::role_key(kv.second.primary), amph::meu::role_key(kv.second.secondary));
+    }
+    fclose(f);
+    rename(tmp.c_str(), p.c_str());
+}
+static void amph_roles_load() {
+    g_amph_roles_loaded = true;
+    amph::designer::g_tpl_roles_by_id.clear();
+    amph::designer::g_tpl_roles_by_name.clear();
+    FILE *f = fopen(amph_roles_path().c_str(), "r"); if (!f) return;
+    char line[512];
+    while (fgets(line, sizeof line, f)) {
+        size_t l = strlen(line); while (l && (line[l - 1] == '\n' || line[l - 1] == '\r')) line[--l] = 0;
+        std::vector<std::string> cols;
+        std::stringstream ss(line); std::string item;
+        while (std::getline(ss, item, '\t')) cols.push_back(item);
+        if (cols.size() < 4) continue;
+        amph::designer::RolePair rp{amph::meu::parse_role(cols[2]), amph::meu::parse_role(cols[3])};
+        if (cols[0] == "id") {
+            uint64_t tid = strtoull(cols[1].c_str(), nullptr, 16);
+            if (tid) amph::designer::g_tpl_roles_by_id[tid] = rp;
+        }   // "nm" lines (roles keyed by name, an older format) are ignored: names are shared by several templates
+    }
+    fclose(f);
+    mk_log("[amph] meu_roles loaded: %zu by id, %zu by name", amph::designer::g_tpl_roles_by_id.size(), amph::designer::g_tpl_roles_by_name.size());
+}
+
+MK_HOOK(amph_load, uintptr_t, (uintptr_t gs, uintptr_t archive, uintptr_t params)) { mk_amph_bound_n = 0; g_amph_rebound = false; g_amph_load_flag = true; g_amph_load_finished = false; g_amph_pending_loaded = false; g_amph_roles_loaded = false; g_amph_pending.clear(); uintptr_t r = mkhook_orig_amph_load(gs, archive, params); g_amph_load_done = std::chrono::steady_clock::now(); g_amph_load_finished = true; return r; }
 
 // ---- command funnel (FUN_10284d480(commandInterface, command, flag): every command, UI and AI, passes here; the engine's own drop path frees the command with vfn+8 and returns 0) ----
 __attribute__((visibility("default"))) volatile int mk_amph_block_mode = 1;          // 1 = drop commands that reference a bound unit (except tokens in mk_amph_allow)
@@ -306,6 +345,23 @@ static uintptr_t find_in(uintptr_t cont, int vo, const char *name) { uintptr_t f
 static void show_widget(uintptr_t el, bool show) {   // the game's own pattern (FUN_1019e0d30): hide = vfn 0x80 then flag 0x10 at +0x65; show = clear the flag, then vfn 0x78
     uint8_t fl = 0; if (!rd(el + 0x65, &fl, 1)) return;
     if (show) { *(volatile uint8_t *)(el + 0x65) = fl & 0xef; uintptr_t f = vf(el, 0x78); if (f) ((void (*)(uintptr_t))f)(el); } else { uintptr_t f = vf(el, 0x80); if (f) ((void (*)(uintptr_t))f)(el); if (rd(el + 0x65, &fl, 1)) *(volatile uint8_t *)(el + 0x65) = fl | 0x10; } }
+static void show_container(uintptr_t cont, bool show) {   // containerWindowType: CGuiObject at +0x30, flag byte at +0x95 (CDivisionDesignerView.c:1315)
+    uint8_t fl = 0; if (!cont || !rd(cont + 0x95, &fl, 1)) return;
+    if (show) { *(volatile uint8_t *)(cont + 0x95) = fl & 0xef; uintptr_t f = vf(cont + 0x30, 0x78); if (f) ((void (*)(uintptr_t))f)(cont + 0x30); }
+    else { uintptr_t f = vf(cont + 0x30, 0x80); if (f) ((void (*)(uintptr_t))f)(cont + 0x30); if (rd(cont + 0x95, &fl, 1)) *(volatile uint8_t *)(cont + 0x95) = fl | 0x10; }
+}
+static uintptr_t find_real(uintptr_t cont, int vo, const char *name) {
+    if (!cont || !name) return 0;
+    uintptr_t w = find_in(cont, vo, name);
+    uintptr_t dummy = find_in(cont, vo, "mk_amph_no_such_widget");
+    return (w && w != dummy) ? w : 0;
+}
+static void set_widget_color(uintptr_t w, float r, float g, float b, float a) {
+    if (!ptr_like(w)) return; uintptr_t f = vf(w, 0xf8); if (!f) return;
+    alignas(16) uint8_t c[0x20]; memset(c, 0, sizeof c); *(uint64_t *)c = 0x1036b4910ULL + mk_slide();
+    float rgba[4] = {r, g, b, a}; memcpy(c + 0x10, rgba, 16);
+    ((void (*)(uintptr_t, void *))f)(w, c);
+}
 static void set_text(uintptr_t tb, const std::string &t) { std::string c = t; ((void (*)(uintptr_t, std::string *))(0x1029624a0ULL + mk_slide()))(tb, &c); }
 }
 static std::chrono::steady_clock::time_point g_chip_t0;
@@ -1036,11 +1092,12 @@ extern "C" __attribute__((visibility("default"))) bool mk_amph_append_ship_toolt
     std::string Y = chip_loc("MK_AMPH_Y"), E = chip_loc("MK_AMPH_E"), G = chip_loc("MK_AMPH_G"); char b[200]; snprintf(b, sizeof b, "\n%sAmphibious lift:%s %s+%.2f%s (transport weight of embarked divisions)", Y.c_str(), E.c_str(), G.c_str(), lift, E.c_str());
     std::string *t = (std::string *)((uint8_t *)tooltip_str + 0x18); t->append(b); return true; }   // the caller passes the tooltip object: its text is a std::string at +0x18 (the caller itself writes its own texts there)
 __attribute__((visibility("default"))) void mk_amph_poll() {
-    if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_mis_sig.clear(); g_dim_state.clear(); g_dim_pending.clear(); g_tf_army.clear(); g_wing_claimed.clear(); amph_land_reset(); amph::g_remembered_keys.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
+    if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_mis_sig.clear(); g_dim_state.clear(); g_dim_pending.clear(); g_tf_army.clear(); g_wing_claimed.clear(); /* designer state is kept: its setup runs during the load, before this poll (see des_ensure) */ amph_land_reset(); amph::g_remembered_keys.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
+    if (!g_amph_roles_loaded && g_amph_load_finished && mk::hours() > 0) amph_roles_load();
     { static auto tr0 = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
       if (!g_amph_rebound && !g_amph_load_flag && g_amph_load_finished && std::chrono::duration<double>(nw - g_amph_load_done).count() > 1.5 && std::chrono::duration<double>(nw - tr0).count() > 0.5 && mk::hours() > 0) { tr0 = nw; amph_rebind_from_sidecar(); } }   // right after a load, from the poll: a paused game has no transfer ticks to do it
     PerfScope _all(PF_POLL_ALL);
-    { PerfScope p(PF_POLL_OTHER); amph::remember_selection(); mode_tick(); }
+    { PerfScope p(PF_POLL_OTHER); amph::remember_selection(); mode_tick(); amph::designer::des_poll(); }
     { PerfScope p(PF_POLL_CHIP); chip_poll(); }
     { PerfScope p(PF_POLL_DIM); dim_poll(); }
     { PerfScope p(PF_POLL_ROWS); amph_army_sync(); amph_wings_sync(); amph_origin_refresh(); amph_pick_tick(); amph_land_poll(); amph_rows_poll(); amph_process_losses(); amph_toast_poll(); }
@@ -1247,4 +1304,8 @@ __attribute__((constructor)) static void amph_shared_reg() {
     nf::shared::on_row_tooltip_post(amph_row_tooltip_post_cb);
 }
 }  // namespace
+
+#include "meu_designer_ui.inc"
+#include "../dev/meu_designer_dev.inc"   // Division Designer lab entry points (kept on purpose, see dev/README.md)
+
 

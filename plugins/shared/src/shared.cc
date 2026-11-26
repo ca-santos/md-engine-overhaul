@@ -99,6 +99,21 @@ __attribute__((visibility("default"))) uintptr_t nf_shared_bind_button(uintptr_t
     return btn;
 }
 
+// Click listener on any CButton-derived widget found with the given finder (0x88 button, 0xa8 icon: CIcon derives from CButton, so the signal list at +0x70 is the same). No tooltip owner.
+__attribute__((visibility("default"))) uintptr_t nf_shared_bind_widget(uintptr_t cont, uintptr_t owner, int vfn_off, const char *name, uintptr_t handler) {
+    if (!cont || !owner || !name || !handler) return 0;
+    uintptr_t w = nf_shared_find_in(cont, vfn_off, name, 1);
+    if (!w) return 0;
+    typedef void (*sig_ctor)(uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t);
+    uintptr_t sig = (uintptr_t)calloc(1, 0x500);
+    if (!sig) return 0;
+    ((sig_ctor)(uintptr_t)(0x101e1b900ULL + mk_slide()))(sig, owner, handler, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    uintptr_t vt70 = 0, add = 0;
+    if (!safe_rd(w + 0x70, &vt70, 8) || !vt70 || !safe_rd(vt70 + 0x10, &add, 8) || !add) return 0;
+    ((void (*)(uintptr_t, uintptr_t))add)(w + 0x70, sig);
+    return w;
+}
+
 __attribute__((visibility("default"))) void nf_shared_set_visible(uintptr_t el, int show) {
     if (!el) return;
     uintptr_t f = vfn_of(el, show ? 0x78 : 0x80);

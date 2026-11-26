@@ -73,7 +73,8 @@ label.inline { display: inline-flex; gap: 4px; align-items: center; }
 .spr, .nine, .glyph { pointer-events: none; image-rendering: pixelated; }
 .glyph { mask-size: contain; mask-repeat: no-repeat; mask-position: center; -webkit-mask-size: contain; -webkit-mask-repeat: no-repeat; -webkit-mask-position: center; }
 .missing { display: grid; place-items: center; width: 100%; height: 100%; color: #e6b450; font-size: 9px; line-height: 1; overflow: hidden; text-align: center; background: repeating-linear-gradient(45deg, rgba(230,180,80,.16) 0 4px, rgba(0,0,0,.2) 4px 8px); outline: 1px dashed rgba(230,180,80,.6); outline-offset: -1px; pointer-events: none; }
-.bg { position: absolute; inset: 0; pointer-events: none; opacity: .9; } .bg > .spr { width: 100% !important; height: 100% !important; background-size: 100% 100% !important; background-position: 0 0 !important; }
+.bg { position: absolute; inset: 0; pointer-events: none; opacity: .9; } .bg:not(.plain) > .spr { width: 100% !important; height: 100% !important; background-size: 100% 100% !important; background-position: 0 0 !important; }
+.bg.plain { inset: auto; left: 0; top: 0; }   /* a plain spriteType background keeps the size of its texture */
 .txt { color: #f4f4f4; text-shadow: 0 1px 2px #000; overflow: hidden; white-space: pre-wrap; line-height: 1.15; pointer-events: none; }
 .btn-txt { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; font-size: 12px; }
 .progress { width: 100%; height: 100%; background: #0b0e12; border: 1px solid #3a4658; pointer-events: none; } .progress i { display: block; height: 100%; background: #3f8f5a; }
@@ -145,3 +146,10 @@ details > summary { cursor: pointer; color: var(--dim); margin: 8px 0 4px; }
 
 .btngroup { display: inline-flex; gap: 2px; margin-right: 6px; } .btngroup button { padding: 2px 7px; }
 .layers .arrange { flex-wrap: wrap; gap: 4px; }
+
+/* reference image: the game capture drawn over the window, 1:1, never catches the pointer */
+.ref-img { position: absolute; left: 0; top: 0; max-width: none; pointer-events: none; z-index: 9999; }   /* natural size: a capture is never stretched to the window box */
+.ref-img.moving { pointer-events: auto; cursor: move; outline: 1px dashed #4aa3ff; }
+.ref-panel { position: absolute; left: 8px; top: 8px; display: flex; gap: 8px; align-items: center; padding: 4px 8px; background: #1b222cd9; border: 1px solid #3a4658; border-radius: 6px; font-size: 12px; color: #cfd8e3; }
+.ref-panel label { display: flex; gap: 4px; align-items: center; }
+.ref-panel input { background: #0e1116; color: #e6edf3; border: 1px solid #3a4658; border-radius: 3px; padding: 1px 3px; }

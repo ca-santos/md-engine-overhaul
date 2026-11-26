@@ -1,0 +1,25 @@
+{
+ "name": "meu_icon_52x23",
+ "tile": {
+  "w": 26,
+  "h": 23
+ },
+ "margin": 0,
+ "spacing": 0,
+ "offset": {
+  "x": 0,
+  "y": 0
+ },
+ "tiles": [
+  {
+   "col": 0,
+   "row": 0,
+   "name": "meu_0"
+  },
+  {
+   "col": 1,
+   "row": 0,
+   "name": "meu_1"
+  }
+ ]
+}
