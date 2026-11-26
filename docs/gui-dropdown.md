@@ -2,6 +2,8 @@
 
 Research 2026-11-26 for the macOS x86_64 build (UUID `c9efc934...`), from the Division Designer template dropdown (`divisions` in `divisiondesignerview.gui`). Ghidra output: `re-lab/out/dd_*.txt`. Evidence levels: **Confirmed** = read in the decompiled/disassembled code, **Inferred** = deduced, not run.
 
+General interface guide and findings log: `gui-interface-guide.md` (section 7 summarises what is confirmed in a run).
+
 ## 1. Structure in the .gui (Confirmed, from the vanilla/MD files)
 ```
 dropDownBoxType = {

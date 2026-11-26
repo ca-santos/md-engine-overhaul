@@ -16,6 +16,7 @@ Rules for work here
 - Before a run check `modkit.log`: plugin loaded (`1 dylib(s)`), every hook line present, expected hook count; `./hoi4nf build` after any `hooks.tsv` change, `install` only for source changes.
 - Hooks: never call an original while holding a lock (skill `hoi4nf-hook-safety`). Errors and fixes: `docs/troubleshooting.md`. Process lessons: `docs/lessons-learned.md`.
 - Follow the owner's corrections literally; say what was not found instead of assuming a game rule exists.
+- Interface work (screens, widgets, tooltips, dropdowns, buttons, `.gui`, `.yml`, sprites): use the skill `hoi4nf-interface` and read `docs/gui-interface-guide.md`. Run `python3 tools/gui_check.py` before asking for a run and read `error.log` after a start. **Every important interface finding must be recorded in `docs/gui-interface-guide.md` (section, evidence level, findings log) and the skill `hoi4nf-interface` updated in the same change.**
 
 Diagnostics and tests are kept (owner decision 2026-11-23)
 - Do not delete a plugin's diagnostics, lab scripts or injector snippets when a feature is finished: new features reuse them. Put them in `plugins/<plugin>/dev/` (`dev/README.md` describes the layout: `*.inc` diagnostic entry points included by the plugin source, `inject/` snippets, `labs/` scripts). Production code only keeps small switches (`volatile int` exports).

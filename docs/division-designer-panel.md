@@ -1,6 +1,6 @@
 # Division Designer: MEU panel (Phase 3)
 
-How the Grupo MEU panel works in the Division Designer, which engine facts it uses and which mistakes cost runs. Plugin `amphibious-ops` (`src/meu_designer.h`, `src/meu_designer_ui.inc`, probes in `dev/`), screen `md-expansion/interface/divisiondesignerview.gui` (GUI editor project `tools/gui-editor/projects/divisiondesignerview.json`). Evidence: **Confirmed** = decompiled or seen in a run, **Inferred** = deduced.
+How the Grupo MEU panel works in the Division Designer, which engine facts it uses and which mistakes cost runs. General interface rules and the update protocol: `gui-interface-guide.md`. Plugin `amphibious-ops` (`src/meu_designer.h`, `src/meu_designer_ui.inc`, probes in `dev/`), screen `md-expansion/interface/divisiondesignerview.gui` (GUI editor project `tools/gui-editor/projects/divisiondesignerview.json`). Evidence: **Confirmed** = decompiled or seen in a run, **Inferred** = deduced.
 
 ## What the panel shows (non-HQ view only)
 - Amphibious capability icon (`meu_0` not capable / `meu_1` capable; two stacked icons, the plugin shows one) with a dynamic tooltip (blocking battalions).

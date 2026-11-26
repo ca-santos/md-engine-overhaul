@@ -6,6 +6,7 @@
 | `hoi4nf-shared-hooks` | promoting or consuming hooks and GUI utilities shared across plugins (`plugins/shared/`, `nf_shared.h`) |
 | `hoi4nf-find-function` | you need to find which game function does something and hook it safely |
 | `hoi4nf-probe-session` | you need runtime evidence: logging probes, screenshots, key presses, reading `modkit.log` |
+| `hoi4nf-interface` | ANY work on screens, widgets, tooltips, dropdowns, buttons, .gui/.yml, sprites, interface diagnostics; also where interface findings must be recorded |
 | `hoi4nf-gui-binding` | adding or changing interface elements that native code drives (buttons, visibility, text, tooltips, shortcuts) |
 | `hoi4nf-submod-contract` | creating or updating the submod that goes with a plugin (data, gui names, activation name) |
 | `hoi4nf-port-platform` | extending to Linux or Windows, or making hooks survive a game update |

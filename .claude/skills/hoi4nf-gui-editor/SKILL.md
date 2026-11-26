@@ -4,6 +4,8 @@ description: Work on or use the browser GUI layout editor (tools/gui-editor) tha
 ---
 
 # GUI layout editor
+> The interface hub is `hoi4nf-interface` (guide `docs/gui-interface-guide.md`): new interface findings go there.
+
 
 Doc: `docs/gui-editor.md` (decisions, schema, packs, icons, limits). Code: `tools/gui-editor/`. Start: `./hoi4nf gui`; tests: `./hoi4nf gui test`.
 

@@ -4,6 +4,8 @@ description: Add or change interface elements driven by native code in Hearts of
 ---
 
 # GUI binding
+> The interface hub is `hoi4nf-interface` (guide `docs/gui-interface-guide.md`): new interface findings go there.
+
 
 Facts and offsets: `docs/engine-facts.md` section "GUI patterns". Worked examples: `plugins/missile-system/src/phase16_ui.cc` (fleet buttons, base header text, Back button) and `phase17_picker.cc` (toolbar with filters and quantity).
 

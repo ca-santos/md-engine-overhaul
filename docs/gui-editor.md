@@ -2,6 +2,8 @@
 
 Status: implemented (v0.1, 2026-11-22), tested with automated tests and in a browser. **Not yet tested in the running game**: the exported `.gui`/`.gfx`/DDS files have been checked structurally (round trip, parse, DDS header) but the owner's in-game check is pending.
 
+Static checks of an exported screen: `python3 tools/gui_check.py` (see `gui-interface-guide.md` section 1).
+
 Start it: `./hoi4nf gui` then open http://localhost:5174 (first run installs the npm packages and builds the web app). Tests: `./hoi4nf gui test`. Code: `tools/gui-editor/` (Node 24, TypeScript run directly by Node without a build step, React + Vite for the web app).
 
 ```
