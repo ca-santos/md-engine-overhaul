@@ -132,6 +132,7 @@ struct Config {
     double command_loss_decay_mult = 1.5;
     double present_strength_threshold = 0.50;
     std::map<Role, double> role_loss_weights;
+    std::map<Role, int> role_unlock_level;   // minimum landing craft tech level that unlocks a role (1 when missing)
 
     // Assault
     double admin_capacity_pct = 1.00;
@@ -229,6 +230,14 @@ inline bool load_config_from_file(const std::string &path, Config &cfg) {
                 sr.equiv_width = kv.second.get_double("equiv_width", 0.0);
                 next.subunits[kv.first] = std::move(sr);
             }
+        }
+    }
+
+    if (const json::Value *ru = root.get("role_unlock")) {
+        for (const auto &kv : ru->obj) {
+            if (kv.first.empty() || kv.first[0] == '_') continue;
+            Role r = parse_role(kv.first);
+            if (r != Role::NONE) next.role_unlock_level[r] = kv.second.as_int(1);
         }
     }
 
@@ -455,6 +464,26 @@ inline TemplateEval evaluate_template(const Config &cfg, const std::vector<Templ
     }
 
     return ev;
+}
+
+inline int role_unlock_level(const Config &cfg, Role r) {
+    auto it = cfg.role_unlock_level.find(r);
+    return it == cfg.role_unlock_level.end() ? 1 : it->second;
+}
+
+// A country that has its own recipe (a doctrine: USA, ENG, BRA, SOV, CHI) has the roles of that recipe unlocked from the start; every other role needs the landing craft tech level.
+inline bool country_has_doctrine(const Config &cfg, const std::string &tag) {
+    return !tag.empty() && tag != "DEFAULT" && cfg.recipes.count(tag) > 0;
+}
+
+inline bool role_unlocked(const Config &cfg, Role r, int tech_level, const std::string &country_tag) {
+    if (r == Role::NONE) return false;
+    if (country_has_doctrine(cfg, country_tag)) {
+        const Recipe &rec = cfg.recipes.at(country_tag);
+        for (Role x : rec.required) if (x == r) return true;
+        for (Role x : rec.optional) if (x == r) return true;
+    }
+    return tech_level >= role_unlock_level(cfg, r);
 }
 
 inline const Recipe *find_recipe(const Config &cfg, const std::string &tag) {

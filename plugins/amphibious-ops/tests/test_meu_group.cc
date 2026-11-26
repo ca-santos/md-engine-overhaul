@@ -31,10 +31,40 @@ int main() {
     assert(fit.ready);
     assert(fit.missing_required.empty());
 
-    // USA recipe does not have COMMAND, so COMMAND-only division is rejected
-    assert(!assign_member(reg, cfg, gid, cmd, &reason));
+    // The recipe is a preset, not a filter: the USA recipe has no COMMAND slot, the division still joins as an extra slot
+    assert(assign_member(reg, cfg, gid, cmd, &reason));
+    assert(find_group(reg, gid)->members.back().assigned_slot_role == Role::COMMAND);
+    assert(detach_member(reg, cfg, gid, 0x104, 0.0));
+    // A division without any role is refused (roles are mandatory)
+    GroupMember norole{0x106, 6, "No role", Role::NONE, Role::NONE, Role::NONE, 4.0, 1.0, true, true, false, 1562};
+    assert(!assign_member(reg, cfg, gid, norole, &reason));
     // RAID matches optional RAID slot
     assert(assign_member(reg, cfg, gid, raid, &reason));
+
+    // Locked roles: a country without the tech (set of unlocked roles) cannot use ARMOR; its INFANTRY division joins, the ARMOR-only one is refused
+    {
+        std::set<Role> unlocked = {Role::INFANTRY, Role::COMMAND};
+        uint64_t gc = create_group(reg, cfg, 5, "CUSTOM");
+        assert(find_group(reg, gc)->recipe_id == "CUSTOM");
+        GroupMember armonly{0x201, 7, "Armor only", Role::ARMOR, Role::NONE, Role::NONE, 4.0, 1.4, true, true, false, 1562};
+        GroupMember infonly{0x202, 8, "Inf only", Role::INFANTRY, Role::NONE, Role::NONE, 4.0, 1.4, true, true, false, 1562};
+        GroupMember armsec{0x203, 9, "Armor then infantry", Role::ARMOR, Role::INFANTRY, Role::NONE, 4.0, 1.4, true, true, false, 1562};
+        assert(!assign_member(reg, cfg, gc, armonly, &reason, &unlocked));
+        assert(reason.find("locked") != std::string::npos);
+        assert(assign_member(reg, cfg, gc, infonly, &reason, &unlocked));
+        assert(assign_member(reg, cfg, gc, armsec, &reason, &unlocked));
+        assert(find_group(reg, gc)->members.back().assigned_slot_role == Role::INFANTRY);   // the locked primary is ignored, the unlocked secondary counts
+        assert(evaluate_group_recipe(cfg, *find_group(reg, gc)).ready);                     // CUSTOM: nothing required
+        assert(disband_group(reg, gc));
+    }
+    // Role unlocking: tech levels from the config, doctrine countries have their recipe roles from the start
+    assert(role_unlocked(cfg, Role::INFANTRY, 1, "XXX"));
+    assert(!role_unlocked(cfg, Role::ARMOR, 2, "XXX"));
+    assert(role_unlocked(cfg, Role::ARMOR, 3, "XXX"));
+    assert(role_unlocked(cfg, Role::AVIATION, 0, "USA"));    // USA recipe: AVIATION from the start
+    assert(!role_unlocked(cfg, Role::LOGISTICS, 0, "USA"));  // not in the USA recipe: needs level 2
+    assert(!role_unlocked(cfg, Role::NONE, 5, "USA"));
+    assert(country_has_doctrine(cfg, "SOV") && !country_has_doctrine(cfg, "DEFAULT") && !country_has_doctrine(cfg, "XXX"));
 
     // Duplicate assignment to another MEU blocked
     uint64_t gid2 = create_group(reg, cfg, 133, "USA", "24th MEU");

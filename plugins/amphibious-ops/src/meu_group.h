@@ -113,6 +113,7 @@ inline Role resolve_slot_role_for_member(const Recipe &rec, const GroupMember &m
 
 inline RecipeFit evaluate_group_recipe(const Config &cfg, const MeuGroup &grp) {
     RecipeFit fit;
+    if (grp.recipe_id == "CUSTOM") { fit.recipe_found = true; fit.ready = true; return fit; }   // no recipe: nothing is required
     const Recipe *rec = find_recipe(cfg, grp.recipe_id);
     if (!rec) return fit;
     fit.recipe_found = true;
@@ -140,13 +141,13 @@ inline uint64_t create_group(GroupRegistry &reg, const Config &cfg, int owner_ta
     MeuGroup g;
     g.id = reg.next_id++;
     const Recipe *rec = find_recipe(cfg, recipe_id);
-    g.recipe_id = rec ? rec->id : "DEFAULT";
+    g.recipe_id = recipe_id == "CUSTOM" ? "CUSTOM" : (rec ? rec->id : "DEFAULT");
     g.owner_tag = owner_tag;
     g.cohesion = cfg.cohesion_initial;
     if (!name.empty()) {
         g.name = name;
     } else {
-        std::string base = rec ? rec->name : std::string("MEU");
+        std::string base = (recipe_id == "CUSTOM") ? std::string("Custom MEU") : (rec ? rec->name : std::string("MEU"));
         g.name = base + " #" + std::to_string(g.id);
     }
     reg.groups[g.id] = std::move(g);
@@ -176,7 +177,9 @@ inline MeuGroup *find_group_of_tf(GroupRegistry &reg, uint64_t tf_key) {
     return nullptr;
 }
 
-inline bool assign_member(GroupRegistry &reg, const Config &cfg, uint64_t group_id, const GroupMember &candidate, std::string *reason_out = nullptr) {
+// Admission: a division needs a role (primary or secondary) that is unlocked for its owner. The recipe is a preset, not a filter: a role that is not in the recipe still joins (as an extra slot),
+// and the recipe id "CUSTOM" has no recipe at all (any unlocked role). `unlocked` null = every role is unlocked (offline tests).
+inline bool assign_member(GroupRegistry &reg, const Config &cfg, uint64_t group_id, const GroupMember &candidate, std::string *reason_out = nullptr, const std::set<Role> *unlocked = nullptr) {
     auto set_reason = [&](const std::string &r) { if (reason_out) *reason_out = r; };
     MeuGroup *grp = find_group(reg, group_id);
     if (!grp) { set_reason("MEU group not found"); return false; }
@@ -189,15 +192,27 @@ inline bool assign_member(GroupRegistry &reg, const Config &cfg, uint64_t group_
         }
     }
 
-    const Recipe *rec = find_recipe(cfg, grp->recipe_id);
-    if (!rec) { set_reason("Recipe not found in config"); return false; }
-
-    Role slot = resolve_slot_role_for_member(*rec, candidate, grp->members);
-    if (slot == Role::NONE) {
-        set_reason(std::string("Division role (") + role_key(candidate.primary_role) +
-                   "/" + role_key(candidate.secondary_role) + ") does not match recipe '" + rec->id + "'");
+    if (candidate.primary_role == Role::NONE && candidate.secondary_role == Role::NONE) {
+        set_reason("Division has no role: choose one in the Division Designer");
         return false;
     }
+    auto ok_role = [&](Role r) { return r != Role::NONE && (!unlocked || unlocked->count(r) > 0); };
+    if (!ok_role(candidate.primary_role) && !ok_role(candidate.secondary_role)) {
+        Role r = candidate.primary_role != Role::NONE ? candidate.primary_role : candidate.secondary_role;
+        set_reason(std::string("Role ") + role_key(r) + " is locked (landing craft tech level " + std::to_string(role_unlock_level(cfg, r)) + ")");
+        return false;
+    }
+    GroupMember usable = candidate;   // only unlocked roles count
+    if (!ok_role(usable.primary_role)) usable.primary_role = Role::NONE;
+    if (!ok_role(usable.secondary_role)) usable.secondary_role = Role::NONE;
+
+    Role slot = Role::NONE;
+    if (grp->recipe_id != "CUSTOM") {
+        const Recipe *rec = find_recipe(cfg, grp->recipe_id);
+        if (!rec) { set_reason("Recipe not found in config"); return false; }
+        slot = resolve_slot_role_for_member(*rec, usable, grp->members);
+    }
+    if (slot == Role::NONE) slot = usable.primary_role != Role::NONE ? usable.primary_role : usable.secondary_role;   // outside the recipe or no recipe: its own role
 
     GroupMember m = candidate;
     m.assigned_slot_role = slot;

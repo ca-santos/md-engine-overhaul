@@ -38,6 +38,7 @@ struct DesState {
     std::string tpl_name;
     bool is_hq = false;
     int tech_level = 0;
+    std::string tag;                // country tag of the player (USA...), for the doctrine roles
     RolePair roles;
     meu::TemplateEval eval;
 };
@@ -100,6 +101,7 @@ static uint64_t des_registered_id(uintptr_t data, const std::string &name, int o
 
 static bool des_role_selectable(const DesState &st, meu::Role r, int mode) {   // mode 1 = primary list, 2 = secondary list
     if (r == meu::Role::NONE) return true;
+    if (!meu::role_unlocked(meu_cfg(), r, st.tech_level, st.tag)) return false;   // not unlocked by the landing craft tech or the country's doctrine
     auto vit = st.eval.verdicts.find(r);
     if (vit == st.eval.verdicts.end() || !vit->second.eligible) return false;
     if (mode == 2 && r == st.roles.primary) return false;
@@ -286,6 +288,7 @@ static void des_refresh_ui(uintptr_t view) {
     const meu::Config &cfg = meu_cfg();
     uintptr_t c_obj = player_country_obj();
     st.tech_level = country_amphib_tech_level(cfg, c_obj);
+    st.tag = country_tag_string(mk::player_country());
     int delta = g_width_delta_override + (int)mk_amph_width_delta;
     st.eval = meu::evaluate_template(cfg, slots, st.tech_level, delta);
     {   // roles shown = the draft while the owner is choosing for this template, otherwise what is saved
@@ -366,7 +369,9 @@ static void des_refresh_ui(uintptr_t view) {
         for (int i = 0; i < 8; i++) {
             meu::Role r = MAP[i];
             std::string reason;
-            if (r != meu::Role::NONE) {
+            bool locked = r != meu::Role::NONE && !meu::role_unlocked(cfg, r, st.tech_level, st.tag);
+            if (locked) reason = loc_or("MK_MEU_ROLE_LOCKED", "Locked: landing craft tech level") + " " + std::to_string(meu::role_unlock_level(cfg, r));
+            else if (r != meu::Role::NONE) {
                 auto vit = st.eval.verdicts.find(r);
                 if (vit != st.eval.verdicts.end()) reason = vit->second.reason;
             }
@@ -492,7 +497,9 @@ static bool des_handle_tooltip(uintptr_t view, uintptr_t hovered, uintptr_t tool
         };
         meu::Role r = MAP[pidx];
         title = (r == meu::Role::NONE) ? loc_or("MK_MEU_ROLE_NONE", "None") : role_label(r);
-        if (r == meu::Role::NONE) {
+        if (r != meu::Role::NONE && !meu::role_unlocked(meu_cfg(), r, st.tech_level, st.tag)) {
+            body = R + loc_or("MK_MEU_ROLE_LOCKED", "Locked: landing craft tech level") + " " + std::to_string(meu::role_unlock_level(meu_cfg(), r)) + E + "\n" + loc_or("MK_MEU_ROLE_LOCKED_DESC", "Roles are unlocked by the landing craft technologies; a country with its own amphibious doctrine has the roles of that doctrine from the start.");
+        } else if (r == meu::Role::NONE) {
             body = loc_or("MK_MEU_TT_ROLE_CLEAR", "Clear role assignment.");
         } else {
             auto vit = st.eval.verdicts.find(r);

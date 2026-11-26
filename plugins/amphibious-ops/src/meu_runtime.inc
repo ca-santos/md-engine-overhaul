@@ -28,6 +28,13 @@ static uintptr_t template_obj(uint64_t tid) {
     return ((fn_t)(0x10280ef30ULL + mk_slide()))(&tid);
 }
 
+// Roles unlocked for the player: by landing craft tech level, plus the roles of the country's own doctrine (recipe).
+static std::set<meu::Role> unlocked_roles(const meu::Config &cfg, int tech, const std::string &tag) {
+    std::set<meu::Role> out;
+    for (int r = 1; r < (int)meu::Role::COUNT; r++) if (meu::role_unlocked(cfg, (meu::Role)r, tech, tag)) out.insert((meu::Role)r);
+    return out;
+}
+
 static bool is_division_of(uintptr_t u, int country) {
     int type = -1, owner = -1;
     if (!ptr_like(u) || !rd(u + 8, &type, 4) || !rd(u + 0x1e0, &owner, 4)) return false;
@@ -143,21 +150,24 @@ static std::string form(const std::string &recipe_arg, const std::vector<uintptr
     std::vector<uintptr_t> units;
     for (uintptr_t u : sel) if (is_division_of(u, pc)) units.push_back(u);
     if (units.empty()) return "select divisions of your country first (the selection has none)";
-    std::string recipe = recipe_arg.empty() ? "DEFAULT" : recipe_arg;
-    if (!cfg.recipes.count(recipe)) { std::string ids; for (const auto &kv : cfg.recipes) ids += (ids.empty() ? "" : ", ") + kv.first; return "unknown recipe '" + recipe + "'; known: " + ids; }
+    std::string tag = designer::country_tag_string(pc);
+    // default: the country's own doctrine when it has one, otherwise a custom group (no recipe); the argument can name another recipe or CUSTOM
+    std::string recipe = recipe_arg.empty() ? (meu::country_has_doctrine(cfg, tag) ? tag : std::string("CUSTOM")) : recipe_arg;
+    if (recipe != "CUSTOM" && !cfg.recipes.count(recipe)) { std::string ids; for (const auto &kv : cfg.recipes) ids += (ids.empty() ? "" : ", ") + kv.first; return "unknown recipe '" + recipe + "'; known: " + ids + ", CUSTOM"; }
     int tech = designer::country_amphib_tech_level(cfg, player_country_obj());
+    std::set<meu::Role> unlocked = unlocked_roles(cfg, tech, tag);
     uint64_t gid = meu::create_group(g_reg, cfg, pc, recipe);
     meu::MeuGroup *grp = meu::find_group(g_reg, gid);
     std::vector<uintptr_t> accepted; std::string report;
     for (uintptr_t u : units) {
         meu::GroupMember m = member_from_unit(u, cfg, tech);
         std::string reason;
-        bool ok = meu::assign_member(g_reg, cfg, gid, m, &reason);
+        bool ok = meu::assign_member(g_reg, cfg, gid, m, &reason, &unlocked);
         char b[300]; snprintf(b, sizeof b, "  division %llx '%s' (roles %s/%s): %s%s\n", (unsigned long long)m.unit_key, m.name.c_str(), meu::role_key(m.primary_role), meu::role_key(m.secondary_role), ok ? "" : "REFUSED: ", reason.c_str());
         report += b;
         if (ok) accepted.push_back(u);
     }
-    if (accepted.empty()) { meu::disband_group(g_reg, gid); return "no division fits the recipe " + recipe + ":\n" + report; }
+    if (accepted.empty()) { meu::disband_group(g_reg, gid); return "no division can join the group (recipe " + recipe + ", tag " + tag + ", tech level " + std::to_string(tech) + "):\n" + report; }
     int moved = 0;
     uintptr_t army = move_into_army(existing_army, grp->name, accepted, moved);
     if (army && existing_army) ((std::string *)(army + 0x160))->assign(grp->name);   // the army takes the MEU name (the engine keeps its group name as a std::string at +0x160)

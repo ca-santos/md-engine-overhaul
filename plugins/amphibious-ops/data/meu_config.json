@@ -37,6 +37,16 @@
       "loc_key": "MK_MEU_ROLE_RAID"
     }
   },
+  "role_unlock": {
+    "_comment": "Minimum amphibious (landing craft) tech level that unlocks each role for the Division Designer and for MEU groups. A country that has its own recipe (USA, ENG, BRA, SOV, CHI) has the roles of that recipe unlocked from the start. Starting point, to be balanced.",
+    "COMMAND": 1,
+    "INFANTRY": 1,
+    "FIRES": 2,
+    "LOGISTICS": 2,
+    "ARMOR": 3,
+    "AVIATION": 4,
+    "RAID": 4
+  },
   "amphibious_rule": {
     "line_only": true,
     "allow_engine_marines_flag": true,

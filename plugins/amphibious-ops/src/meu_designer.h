@@ -67,6 +67,13 @@ inline uint64_t unit_template_id(uintptr_t unit) {
     return w;
 }
 
+// The tag string of a country id: FUN_101278270(&id) returns the std::string (gamestate+800 array, stride 0x18). Confirmed: 133 -> "USA", 1 -> "ALB".
+inline std::string country_tag_string(int id) {
+    typedef uintptr_t (*ts_t)(const int *);
+    uintptr_t sp = ((ts_t)(0x101278270ULL + mk_slide()))(&id);
+    return ptr_like(sp) ? read_std_string(sp) : std::string();
+}
+
 // Roles are stored by template id only (names are shared by several templates). Id 0 = no registered template (for example a new, unsaved one): no roles.
 inline RolePair get_template_roles(uint64_t tpl_id, int, const std::string &) {
     if (!tpl_id) return RolePair{};
