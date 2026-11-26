@@ -203,6 +203,7 @@ static std::string disband(uint64_t gid) {
     meu::MeuGroup *g = meu::find_group(g_reg, gid);
     if (!g) return "no such MEU group";
     std::string nm = g->name; size_t n = g->members.size();
+    ships_rt::release_group(gid);
     meu::disband_group(g_reg, gid); groups_save();   // the native army stays as an ordinary army with its divisions
     return "group " + std::to_string((unsigned long long)gid) + " '" + nm + "' disbanded (" + std::to_string(n) + " division(s) stay in their army)";
 }
