@@ -19,6 +19,7 @@ The knowledge lives in `docs/gui-interface-guide.md` (read the sections you need
 - A plain one-frame texture as `quadTextureSprite` ignores `size`; cornered tile sprites obey it; `tiled_window_1b*` sprites have 64 px corners and a scrollbar gutter; an idea sprite is not drawn by a button.
 - Draw order and hit test = file order, later on top; a dropdown list is above its later siblings only.
 - Native control: finders by type (`0x88` button, `0x98` text, `0xa8` icon, `0xc0` dropdown, `0x1f8` container); text only on text boxes; show/hide by flag + vfn; tint with `vfn 0xf8` (never alpha near 0 on a clickable widget); enable/disable `0x2a0/0x2a8`; click on a button `bind_button`, on an icon `bind_widget`.
+- A button added to a screen: cornered `quadTextureSprite` (`GFX_mini_tooltip`) + explicit `size { x y }`; plain-sprite buttons (equipment, MEU) never drew or reacted (Inferred).
 - Dynamic tooltip = `vfn 0x240(widget, <the view's tooltip interface>)`, never the view pointer, no `pdx_tooltip`.
 - Dropdown = real `dropDownBoxType` (static cards in `expandedWindow` are fine); lock byte `dd+0x95b`; close with Toggle `0x10291b9a0`; the engine closes it on an outside click.
 - Probes read memory with `mag::rd` only; never walk engine tables from an injector snippet.

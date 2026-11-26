@@ -20,14 +20,28 @@ static const uint64_t BADGE_VT = 0x10363e3f8ULL;
 static const uint64_t GROUP_VT = 0x1035174a0ULL;
 
 // The plain army (COrdersGroup) that a badge shows; 0 for an army group badge or an empty badge.
+// Confirmed 2026-11-26 (probe amph_badgearmy.cc): the badge keeps the army as a HANDLE {type 0x35, id} at view+0x1f8 (8 bytes), which resolves (0x10280ef30) to the COrdersGroup itself.
+// The offset is cached; if it ever moves the view is scanned for a handle (every 4 bytes) or a direct pointer.
+static uintptr_t army_from_word(uint64_t w) {
+    if (!w) return 0;
+    typedef uintptr_t (*res_t)(const void *);
+    uintptr_t r = ((res_t)(0x10280ef30ULL + mk_slide()))(&w);
+    if (!ptr_like(r)) return 0;
+    uint64_t gvt = GROUP_VT + mk_slide();
+    for (uintptr_t c : {r, r + 0x10}) { uint8_t ag = 1; if (ptr_like(c) && rq(c) == gvt && rd(c + 0x39, &ag, 1) && ag == 0) return c; }
+    return 0;
+}
 static uintptr_t find_army(uintptr_t view, Badge *b) {
     uint64_t gvt = GROUP_VT + mk_slide();
-    for (int o = 0x28; o < 0x3000; o += 8) {
-        uint64_t q = rq(view + o);
-        if (!ptr_like(q) || rq(q) != gvt) continue;
-        uint8_t ag = 1; if (!rd(q + 0x39, &ag, 1) || ag != 0) continue;
-        if (b && b->off != o) { b->off = o; mk_log("[amph] army badge %llx: army pointer found at view+0x%x", (unsigned long long)view, o); }
-        return (uintptr_t)q;
+    int known = b && b->off >= 0 ? b->off : 0x1f8;
+    if (uintptr_t g = army_from_word(rq(view + known))) return g;
+    for (int o = 0x28; o < 0x3000; o += 4) {
+        uint64_t w = rq(view + o);
+        uintptr_t g = army_from_word(w);
+        if (!g && !(o & 7) && ptr_like(w) && rq(w) == gvt) { uint8_t ag = 1; if (rd(w + 0x39, &ag, 1) && ag == 0) g = (uintptr_t)w; }
+        if (!g) continue;
+        if (b && b->off != o) { b->off = o; mk_log("[amph] army badge %llx: army found at view+0x%x", (unsigned long long)view, o); }
+        return g;
     }
     return 0;
 }
@@ -103,7 +117,9 @@ static void poll() {
 
 static bool tooltip(uintptr_t view, uintptr_t hovered, uintptr_t tooltip_obj) {
     auto it = g_badges.find(view);
-    if (it == g_badges.end() || !hovered || hovered != it->second.btn || !ptr_like(tooltip_obj)) return false;
+    if (it == g_badges.end() || !hovered || !ptr_like(tooltip_obj)) return false;
+    { static std::set<std::string> seen; std::string hn = designer::des_widget_name(hovered); if (seen.size() < 40 && seen.insert(hn).second) mk_log("[amph] army badge tooltip hover: '%s'%s", hn.c_str(), hovered == it->second.btn ? " (our button)" : ""); }
+    if (hovered != it->second.btn && designer::des_widget_name(hovered) != "mk_meu_btn") return false;   // by pointer or by name
     uintptr_t g = find_army(view, &it->second);
     std::string G = designer::loc_or("MK_AMPH_G", ""), R = designer::loc_or("MK_AMPH_R", ""), E = designer::loc_or("MK_AMPH_E", "");
     std::string title = designer::loc_or("MK_MEU_TT_ARMYBTN_TITLE", "Grupo MEU"), body;

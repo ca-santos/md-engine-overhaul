@@ -74,6 +74,7 @@ Other tools: plugin log lines (`modkit.log`), flow commands (`desdump`, `destips
 ## 9. Findings log (what went wrong and what fixed it, newest first)
 | Date | Finding | Fix |
 |---|---|---|
+| 2026-11-26 | MEU button in the army header (`buttonType` + plain `spriteType` copied from `select_all_button`): the widget object was fine (visible, enabled, position right, listener list filled, flags identical to the game button) but it drew nothing, had no tooltip and no click arrived. Same symptom as the equipment button of the Division Designer | **Inferred**: a button added to a screen needs a cornered `quadTextureSprite` with an explicit `size` (the role dropdown buttons and cards work that way); plain-sprite buttons added by us never worked. The MEU button now uses `GFX_mini_tooltip` + `size { x 52 y 23 }` (to be confirmed in the game) |
 | 2026-11-26 | Equipment picture: three constructions with a `buttonType` were visible but the mouse click did not arrive, though the game's handler is bound to the right button and works when run | clickable icon with its own listener (`bind_widget`) on top of the button |
 | 2026-11-26 | Roles keyed by name appeared on unrelated templates | key by template handle (`object+0x8`); see `division-designer-panel.md` |
 | 2026-11-26 | Dropdown opened while "disabled" | lock byte `dd+0x95b` |

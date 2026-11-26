@@ -4123,7 +4123,7 @@
      "type": "button",
      "name": "mk_meu_btn",
      "props": {
-      "spriteType": "GFX_select_all_armylist_short_btn",
+      "quadTextureSprite": "GFX_mini_tooltip",
       "clicksound": "click_default"
      },
      "extra": [],
@@ -4150,10 +4150,32 @@
          }
         }
        ]
+      },
+      "size": {
+       "t": "b",
+       "e": [
+        {
+         "k": "width",
+         "v": {
+          "t": "s",
+          "v": "52",
+          "q": false
+         }
+        },
+        {
+         "k": "height",
+         "v": {
+          "t": "s",
+          "v": "23",
+          "q": false
+         }
+        }
+       ]
       }
      },
      "required": true,
-     "comment": "Grupo MEU: forms a MEU group from the divisions of this army (or disbands it when the army already is a MEU). Plugin amphibious-ops (meu_armyui.inc), same sprite and shader as select_all_button. Dynamic tooltip."
+     "comment": "Grupo MEU: forms a MEU group from the divisions of this army (or disbands it). A cornered quad sprite with an explicit size, like the role dropdown buttons of the Division Designer (a plain spriteType button added to a screen was neither hoverable nor clickable). Plugin amphibious-ops (meu_armyui.inc). Dynamic tooltip.",
+     "sample": " "
     },
     {
      "id": "s4hp8low",
