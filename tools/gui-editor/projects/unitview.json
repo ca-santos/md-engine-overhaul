@@ -4102,7 +4102,7 @@
          "k": "x",
          "v": {
           "t": "s",
-          "v": "208",
+          "v": "219",
           "q": false
          }
         },
@@ -4117,7 +4117,7 @@
        ]
       }
      },
-     "comment": "Moved 52 px to the left (was x=260) to make room for mk_meu_btn; same sprite and size as before."
+     "comment": "Moved left (was x=260) to make room for mk_meu_btn, keeping the game spacing (45 px to the next button)."
     },
     {
      "id": "rh1ss1ss",
@@ -4138,7 +4138,7 @@
          "k": "x",
          "v": {
           "t": "s",
-          "v": "260",
+          "v": "264",
           "q": false
          }
         },
@@ -4161,8 +4161,7 @@
      "type": "icon",
      "name": "mk_meu_btn_icon",
      "props": {
-      "spriteType": "GFX_nfe_fa_solid_ship",
-      "scale": "0.3",
+      "spriteType": "sheet:role_lha_hoi4_24x24/lha",
       "alwaystransparent": "yes"
      },
      "extra": [],
@@ -4176,7 +4175,7 @@
          "k": "x",
          "v": {
           "t": "s",
-          "v": "272",
+          "v": "274",
           "q": false
          }
         },
@@ -4184,7 +4183,7 @@
          "k": "y",
          "v": {
           "t": "s",
-          "v": "79",
+          "v": "78",
           "q": false
          }
         }
@@ -4192,7 +4191,7 @@
       }
      },
      "required": true,
-     "comment": "Ship picture on mk_meu_btn (like the horse picture on the motorization button: an alwaystransparent icon over the plate)."
+     "comment": "LHA picture (editor sheet role_lha_hoi4_24x24, 24x20) centred on mk_meu_btn (44x23)."
     },
     {
      "id": "uiigpgfc",
