@@ -45,6 +45,8 @@ Owner decisions (2026-11-26): scope = core plus a **minimal panel** (a simple bu
 
 - **Confirmed in the owner\'s game (2026-11-26, save "Teste AMPH 2")**: with the cornered quad button, hovering the button reached the badge tooltip hook (`'mk_meu_btn' (our button)`), one click formed group 1 from the two divisions of "Army 1" (roles INFANTRY/FIRES each; DEFAULT recipe: INFANTRY filled, LOGISTICS missing, so not READY), **reusing Army 1** (army key `100000035`), and a second click disbanded it ("2 division(s) stay in their army"). The badge army handle at `view+0x1f8` worked.
 
+- **Final look (owner confirmed "deu boa", 2026-11-26)**: in the army header the MEU button is the square motorization-style button (x=264) with the LHA picture on top, select all moved to x=219 (game pitch). Rule learned about adding buttons: `docs/gui-interface-guide.md` (section 6 and findings log).
+
 ## Not decided / open
 - Which army header or panel carries the button (research of the army UI pending).
 - Whether the native group of a MEU is protected from the player's own regrouping (the command guard `amph_submit` already drops commands for bound units; MEU members are not bound yet).
