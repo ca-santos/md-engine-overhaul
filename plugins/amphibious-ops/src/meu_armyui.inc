@@ -69,7 +69,8 @@ static void on_click(uintptr_t view) {
     std::vector<uintptr_t> units = army_divisions(g);
     std::string r = meu_rt::form("", units, g);
     size_t p = 0; while (p < r.size()) { size_t e = r.find('\n', p); if (e == std::string::npos) e = r.size(); if (e > p) mk_log("[amph] army badge: %s", r.substr(p, e - p).c_str()); p = e + 1; }
-    char b[512]; snprintf(b, sizeof b, "%s", r.substr(0, r.find('\n')).c_str()); amph_notify_text(b);
+    if (meu::MeuGroup *ng = group_of_army(g)) amph_notify_text(effui::loc("MK_MEU_SUM_FORMED", "Expeditionary Unit formed") + "\n\n" + effui::group_summary_text(*ng));   // localised summary instead of the log line
+    else amph_notify_text(effui::loc("MK_MEU_SUM_REFUSED", "No division of this army can join an Expeditionary Unit. Check the roles in the Division Designer.") );
 }
 
 // Dev experiment (docs/gui-interface-guide.md, "how to add a button"): test buttons mk_t_A..mk_t_F of a test unitview.gui (different sprite constructions). Each one gets a click listener and a
@@ -140,7 +141,7 @@ static bool tooltip(uintptr_t view, uintptr_t hovered, uintptr_t tooltip_obj) {
     std::string G = designer::loc_or("MK_AMPH_G", ""), R = designer::loc_or("MK_AMPH_R", ""), E = designer::loc_or("MK_AMPH_E", "");
     std::string title = designer::loc_or("MK_MEU_TT_ARMYBTN_TITLE", "Grupo MEU"), body;
     if (!g) body = R + designer::loc_or("MK_MEU_TT_ARMYBTN_NOARMY", "No army found for this header.") + E;
-    else if (meu::MeuGroup *grp = group_of_army(g)) body = G + designer::loc_or("MK_MEU_TT_ARMYBTN_IS", "This army is a MEU group.") + E + "\n" + meu_rt::describe(*grp) + "\n" + designer::loc_or("MK_MEU_TT_ARMYBTN_DISBAND", "Click to dissolve the group (the divisions stay in this army).");
+    else if (meu::MeuGroup *grp = group_of_army(g)) body = G + designer::loc_or("MK_MEU_TT_ARMYBTN_IS", "This army is a MEU group.") + E + "\n" + effui::group_summary_text(*grp) + "\n" + ships_rt::group_effects_text(*grp) + "\n" + designer::loc_or("MK_MEU_TT_ARMYBTN_DISBAND", "Click to dissolve the group (the divisions stay in this army).");
     else body = designer::loc_or("MK_MEU_TT_ARMYBTN_FORM", "Click to form a MEU group from the divisions of this army. Their roles come from their templates (Division Designer).");
     *(std::string *)tooltip_obj = title;
     *(std::string *)((uint8_t *)tooltip_obj + 0x18) = body;

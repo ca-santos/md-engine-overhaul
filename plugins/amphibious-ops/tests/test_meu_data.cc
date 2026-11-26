@@ -89,7 +89,7 @@ int main() {
     // 7. Ship typed slots via modules only (LHA without well deck vs LHD/LPD with well deck)
     {
         ShipSlots america = compute_ship_slots(cfg, "helicopter_operator_hull_3",
-            {"module_light_flight_deck_3", "module_amphib_aviation_hangar_1", "module_helipads_2"});
+            {"module_light_flight_deck_2", "module_amphib_aviation_hangar_1", "module_helipads_2"});   // Multipurpose Helicopter Assault: no well deck
         assert(america.aviation > 0);
         assert(america.troops > 0);
         assert(!america.has_well_deck);
@@ -99,6 +99,22 @@ int main() {
             {"module_light_flight_deck_1", "module_amphib_well_deck_1", "module_helipads_2"});
         assert(lpd.has_well_deck && lpd.has_vehicle_deck);
         assert(lpd.heavy > 0);
+    }
+
+    // 8. The battery slot (ship type) decides the well deck: Transport Dock, Landing Helicopter Assault and the new types have one, the Multipurpose Helicopter Assault has not
+    {
+        auto S = [&](const char *deck) { return compute_ship_slots(cfg, "helicopter_operator_hull_2", {deck}); };
+        assert(S("module_light_flight_deck_1").has_well_deck && S("module_light_flight_deck_1").heavy > 0);
+        assert(!S("module_light_flight_deck_2").has_well_deck && S("module_light_flight_deck_2").heavy == 0);
+        assert(S("module_light_flight_deck_3").has_well_deck && S("module_light_flight_deck_3").has_flight_deck);
+        ShipSlots dock = S("module_light_flight_deck_dock_1");   // Dock Landing Ship: heavy lift, no flight deck
+        assert(dock.has_well_deck && dock.has_vehicle_deck && !dock.has_flight_deck && dock.aviation >= 0 && dock.heavy > S("module_light_flight_deck_3").heavy);
+        ShipSlots as1 = S("module_light_flight_deck_assault_1");   // transitional assault ship: well deck and flight deck, between the dock and the LHD
+        assert(as1.has_well_deck && as1.has_flight_deck && as1.aviation > 0);
+        ShipSlots cv = compute_ship_slots(cfg, "carrier_hull_1", {"module_helipads_1", "module_helipads_1"});   // normal carrier with helipads is NOT an amphibious ship
+        assert(cv.aviation == 0 && cv.troops == 0 && cv.heavy == 0 && !cv.has_flight_deck);
+        ShipSlots lsd = compute_ship_slots(cfg, "helicopter_operator_hull_2", {"module_light_flight_deck_dock_1", "module_helipads_2", "module_helipads_2"});   // helipads add aviation slots but are not a flight deck: no flight deck on a Dock Landing Ship
+        assert(!lsd.has_flight_deck && lsd.has_well_deck);
     }
 
     puts("meu_data tests: ok");

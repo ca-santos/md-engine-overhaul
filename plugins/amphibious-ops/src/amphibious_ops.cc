@@ -127,7 +127,9 @@ static std::string resolve_fleet_name(uintptr_t fleet) {
 } // namespace amph
 #include "meu_designer.h"
 #include "meu_group.h"
-namespace amph { namespace armyui { static void poll(); } namespace ships_rt { static void release_group(uint64_t); static void rebuild_reservations(); } }   // defined in meu_armyui.inc / meu_ships_rt.inc
+#include "meu_effects.h"
+#include "meu_cohesion.h"
+namespace amph { namespace armyui { static void poll(); } namespace ships_rt { static void release_group(uint64_t); static void rebuild_reservations(); static void sync_deck_techs(); static void stat_snapshot_poll(); static void cohesion_poll(); static bool has_amphibious_slots(uintptr_t tf); static bool check_embark_batch(uintptr_t tf, const std::vector<uintptr_t> &new_units, meu::EmbarkMode mode, std::string &why, std::string &summary); static std::string free_slots_summary(uintptr_t tf, meu::EmbarkMode mode); static std::string tfs_meu_text(const std::vector<uintptr_t> &tfs, bool with_effects = false); static std::string group_effects_text(const meu::MeuGroup &g); static void note_landed(uintptr_t unit); static void combat_side_apply(uintptr_t side); static bool unit_combat_bonus(uintptr_t unit, double &atk, double &def); static double unit_prep_mult(uintptr_t unit); static double unit_landing_org_bonus(uintptr_t unit); static bool embarked_hold_step(uintptr_t unit, uint64_t fleet_prov, int64_t &hold, int64_t org); static std::string ship_tooltip_text(uintptr_t ship); static std::string chip_tooltip(const std::vector<uintptr_t> &u); static void row_hide_air(uintptr_t row, uintptr_t ship); static void tf_hide_air(uintptr_t entry, uintptr_t tf); } }   // defined in meu_armyui.inc / meu_ships_rt.inc
 // =============================================================================
 // Bound transfers (embarkation core, see docs/amphibious-embarkation-plan.md and docs/amphibious-engine-notes.md sections 8-10).
 // A bound transfer is a CNavalUnitTransfer whose per-tick processing (FUN_1008afbe0: arrival test, re-routing, landing) is taken over by this plugin:
@@ -192,7 +194,7 @@ __attribute__((visibility("default"))) void mk_amph_unbind_all() { mk_amph_bound
 __attribute__((visibility("default"))) int mk_amph_disembark(uint64_t unit, int beach) {
     for (int i = 0; i < mk_amph_bound_n; i++) if (mk_amph_bound[i][1] == unit) {
         int64_t org = 0, hold = (int64_t)mk_amph_bound[i][3];   // the engine lowers the organisation of a unit in a transfer every hour; the banked value is the held one
-        if (amph::rd(unit + 0x420, &org, 8)) { if (org > hold) hold = org; *(volatile int64_t *)(unit + 0x420) = beach ? hold * mk_amph_landing_org_factor / 100 : hold; if (beach) mk_amph_stat[6]++; }
+        if (amph::rd(unit + 0x420, &org, 8)) { if (org > hold) hold = org; if (beach) amph::ships_rt::note_landed(unit); { int fct = mk_amph_landing_org_factor + (int)(amph::ships_rt::unit_landing_org_bonus(unit) * 100.0 + 0.5); if (fct > 100) fct = 100; *(volatile int64_t *)(unit + 0x420) = beach ? hold * fct / 100 : hold; } if (beach) mk_amph_stat[6]++; }
         // let the engine finish the disembark itself: its arrival test fires when the unit's province id equals the transfer target (+0x50), so the target is set to the unit's province
         { uint64_t tr = mk_amph_bound[i][0], up = 0; int pid = -1; if (amph::ptr_like(tr) && amph::rd(unit + 0x1f0, &up, 8) && amph::ptr_like(up) && amph::rd(up + 0x9c, &pid, 4) && pid > 0) *(volatile int *)(tr + 0x50) = pid; }
         amph_remove_row(i); amph_sidecar_write(); return 1; }
@@ -375,7 +377,12 @@ static bool chips_real(uintptr_t cont) {   // two engine name lookups per call: 
     struct V { bool real; std::chrono::steady_clock::time_point t; }; static std::unordered_map<uintptr_t, V> cache; auto now = std::chrono::steady_clock::now(); auto it = cache.find(cont);
     if (it != cache.end() && std::chrono::duration<double>(now - it->second.t).count() < 5.0) return it->second.real;
     bool r = chips_real_uncached(cont); if (cache.size() > 4096) cache.clear(); cache[cont] = V{r, now}; return r; }
-static void chip_units_at(uint64_t arr, int n, std::vector<uintptr_t> &units) {   // list entries are task force keys, or ship keys on the port counters
+static void chip_tfs_at(uint64_t arr, int n, std::set<uintptr_t> &tfs) {   // task forces of a counter: entries are task force keys, or ship keys on the port counters
+    if (n < 1 || n > 64 || !amph::ptr_like(arr)) return;
+    for (int i = 0; i < n; i++) { uint64_t key = 0; if (!amph::rd(arr + 8 * (uint64_t)i, &key, 8) || !key) continue; uintptr_t o = amph_resolve(key); if (!amph::ptr_like(o)) continue;
+        int t = -1; amph::rd(o + 8, &t, 4); if (t == 1) tfs.insert(o); else { uint64_t ovt = 0; amph::rd(o, &ovt, 8); if (ovt != 0x10351a380ULL + mk_slide()) continue; uint64_t f = 0; if (amph::rd(o + 0x6f0, &f, 8) && amph::ptr_like(f)) tfs.insert((uintptr_t)f); } }
+}
+static void chip_units_at(uint64_t arr, int n, std::vector<uintptr_t> &units) {
     if (n < 1 || n > 64 || !amph::ptr_like(arr)) return;
     std::set<uintptr_t> tfs;
     for (int i = 0; i < n; i++) { uint64_t key = 0; if (!amph::rd(arr + 8 * (uint64_t)i, &key, 8) || !key) continue; uintptr_t o = amph_resolve(key); if (!amph::ptr_like(o)) continue;
@@ -397,14 +404,7 @@ static std::string chip_loc(const char *key) {   // localized string through the
     uint64_t str[3] = {0, 0, 0}; ((void (*)(uint64_t *, const char *, long, long))(uintptr_t)(0x10281c840ULL + mk_slide()))(str, key, 0, 0);
     bool lng = str[0] & 1; const char *d = lng ? (const char *)str[2] : (const char *)str + 1; size_t n = lng ? (size_t)str[1] : (size_t)((str[0] & 0xff) >> 1); std::string r(d ? d : "", d ? n : 0); if (lng && str[2]) ::operator delete((void *)str[2]);
     return r == key ? std::string() : r; }
-static std::string chip_tip(const std::vector<uintptr_t> &u) {   // tooltip of the single chip: the whole group (MK_AMPH_Y = yellow open, MK_AMPH_E = colour end, defined in the submod localisation)
-    std::string Y = chip_loc("MK_AMPH_Y"), E = chip_loc("MK_AMPH_E"), t = Y + "Embarked divisions" + E + " (" + std::to_string(u.size()) + ")"; char b[260]; double w = 0, minorg = 1e18; int shown = 0;
-    for (uintptr_t d : u) { double o = chip_org(d); if (o < minorg) minorg = o; w += amph::unit_weight(d);
-        if (shown < 12) { snprintf(b, sizeof b, "\n  Division %d:  strength %s%d%%%s  organisation %s%d%%%s  weight %.2f", shown + 1, Y.c_str(), (int)(chip_ratio(d, 0x168) * 100.0 + 0.5), E.c_str(), Y.c_str(), (int)(chip_ratio(d, 0x188) * 100.0 + 0.5), E.c_str(), amph::unit_weight(d)); t += b; shown++; } }
-    if ((int)u.size() > shown) { snprintf(b, sizeof b, "\n  ... and %d more", (int)u.size() - shown); t += b; }
-    double cap = 0; for (int k = 0; k < mk_amph_bound_n && k < 256 && !u.empty(); k++) if (mk_amph_bound[k][1] == u[0]) { cap = amph::tf_capacity((uintptr_t)mk_amph_bound[k][2]); break; }
-    double avs = 0, avo = 0; chip_avg_ratios(u, avs, avo);
-    snprintf(b, sizeof b, "\n--------------\nAverage strength: %s%d%%%s   average organisation: %s%d%%%s\nLift used: %s%.2f%s / %.2f\nClick to select all embarked divisions.", Y.c_str(), (int)(avs * 100.0 + 0.5), E.c_str(), Y.c_str(), (int)(avo * 100.0 + 0.5), E.c_str(), Y.c_str(), w, E.c_str(), cap); t += b; return t; }
+static std::string chip_tip(const std::vector<uintptr_t> &u) { return amph::ships_rt::chip_tooltip(u); }   // text in meu_ships_rt.inc (localised, MEU information, no transport weight)
 static bool chip_set_tip(uintptr_t cont, uintptr_t hovered, const std::vector<uintptr_t> &units, uintptr_t tooltip_obj) {   // the tooltip object is a std::string the handlers append to (FUN_100136da0 = std::string::append)
     if (!cont || units.empty() || !amph::ptr_like(tooltip_obj) || !hovered) return false;
     bool mine = amph::find_in(cont, 0x88, "mk_amph_b1") == hovered; for (const char *n : {"mk_amph_ic", "mk_amph_bs", "mk_amph_bo"}) if (amph::find_in(cont, 0xa8, n) == hovered) mine = true;
@@ -535,17 +535,20 @@ MK_HOOK(amph_cnt_tooltip, uintptr_t, (uintptr_t item, uintptr_t hovered, uintptr
     uintptr_t r = mkhook_orig_amph_cnt_tooltip(item, hovered, tooltip_obj);
     if (!amph::ptr_like(item)) return r;
     { std::string note0 = dim_note(item); if (!note0.empty() && amph::ptr_like(tooltip_obj)) *(std::string *)tooltip_obj += "\n" + note0; }
-    if (mk_amph_bound_n <= 0) return r;
     uintptr_t cont = chip_cont(item); if (!cont || !chips_real(cont)) return r;
-    std::vector<uintptr_t> units; chip_units(item, units); if (chip_set_tip(cont, hovered, units, tooltip_obj) && mk_amph_chip_log) mk_log("[amph] chip tooltip (counter item %llx): %zu divisions", (unsigned long long)item, units.size());
+    if (mk_amph_bound_n > 0) { std::vector<uintptr_t> units; chip_units(item, units); if (chip_set_tip(cont, hovered, units, tooltip_obj)) { if (mk_amph_chip_log) mk_log("[amph] chip tooltip (counter item %llx): %zu divisions", (unsigned long long)item, units.size()); return r; } }
+    if (amph::ptr_like(tooltip_obj)) { int n = 0; uint64_t arr = 0; std::set<uintptr_t> tfs; if (amph::rd(item + 0x44, &n, 4) && amph::rd(item + 0x38, &arr, 8)) chip_tfs_at(arr, n, tfs);   // the counter itself: add the MEU capacity of its task forces
+        if (!tfs.empty()) { std::string txt = amph::ships_rt::tfs_meu_text(std::vector<uintptr_t>(tfs.begin(), tfs.end())); if (!txt.empty()) *(std::string *)tooltip_obj += "\n--------------\n" + txt; } }
     return r;
 }
 MK_ORIG(amph_mis_tooltip, uintptr_t, (uintptr_t item, uintptr_t hovered, uintptr_t tooltip_obj));
 MK_HOOK(amph_mis_tooltip, uintptr_t, (uintptr_t item, uintptr_t hovered, uintptr_t tooltip_obj)) {
     uintptr_t r = mkhook_orig_amph_mis_tooltip(item, hovered, tooltip_obj);
-    if (!amph::ptr_like(item) || mk_amph_bound_n <= 0) return r;
+    if (!amph::ptr_like(item)) return r;
     uint64_t c = 0; if (!amph::rd(item + 0x970, &c, 8) || !amph::ptr_like(c)) return r;
-    std::vector<uintptr_t> units; chip_units_mis(item, units); if (chip_set_tip((uintptr_t)c, hovered, units, tooltip_obj) && mk_amph_chip_log) mk_log("[amph] chip tooltip (mission item %llx): %zu divisions", (unsigned long long)item, units.size());
+    if (mk_amph_bound_n > 0) { std::vector<uintptr_t> units; chip_units_mis(item, units); if (chip_set_tip((uintptr_t)c, hovered, units, tooltip_obj)) { if (mk_amph_chip_log) mk_log("[amph] chip tooltip (mission item %llx): %zu divisions", (unsigned long long)item, units.size()); return r; } }
+    if (amph::ptr_like(tooltip_obj)) { int n = 0; uint64_t arr = 0; std::set<uintptr_t> tfs; if (amph::rd(item + 0x3c, &n, 4) && amph::rd(item + 0x30, &arr, 8)) chip_tfs_at(arr, n, tfs);
+        if (!tfs.empty()) { std::string txt = amph::ships_rt::tfs_meu_text(std::vector<uintptr_t>(tfs.begin(), tfs.end())); if (!txt.empty()) *(std::string *)tooltip_obj += "\n--------------\n" + txt; } }
     return r;
 }
 // Organisation of an embarked division. The engine's hourly organisation update (FUN_100080bd0(unit)) clamps org to STRATEGIC_REDEPLOY_ORG_RATIO x max org (0.3 in MD) for a unit in a
@@ -582,7 +585,7 @@ MK_HOOK(amph_transfer_tick, uintptr_t, (uintptr_t transfer)) {
         if (!fleet) return 0;
         uint64_t fprov = 0, uprov = 0, vt = 0, setloc = 0;
         if (!amph::ptr_like(unit) || !amph::ptr_like(fleet) || !amph::rd(fleet + 0x1f0, &fprov, 8) || !amph::rd(unit + 0x1f0, &uprov, 8) || !amph::ptr_like(fprov)) return 0;
-        int64_t org = 0; if (amph::rd(unit + 0x420, &org, 8)) { int64_t hold = (int64_t)mk_amph_bound[i][3]; if (org < hold) { *(volatile int64_t *)(unit + 0x420) = hold; mk_amph_stat[4]++; } else mk_amph_bound[i][3] = (uint64_t)org; }
+        int64_t org = 0; if (amph::rd(unit + 0x420, &org, 8)) { int64_t hold = (int64_t)mk_amph_bound[i][3]; if (amph::ships_rt::embarked_hold_step(unit, fprov, hold, org)) { mk_amph_bound[i][3] = (uint64_t)hold; *(volatile int64_t *)(unit + 0x420) = hold; } else if (org < hold) { *(volatile int64_t *)(unit + 0x420) = hold; mk_amph_stat[4]++; } else mk_amph_bound[i][3] = (uint64_t)org; }
         if (fprov != uprov) {
             if (amph::rd(unit, &vt, 8) && amph::rd(vt + 0x138, &setloc, 8) && amph::ptr_like(setloc)) { ((void (*)(uintptr_t, uint64_t))setloc)(unit, fprov); mk_amph_stat[2]++; }
             else mk_amph_stat[3]++;
@@ -646,8 +649,9 @@ static uintptr_t design_of_ship(uintptr_t ship) { uint64_t data = rq(ship + 0x60
 static std::unordered_map<uint64_t, double> g_design_lift;
 static double design_lift(uintptr_t D) {
     auto it = g_design_lift.find(D); if (it != g_design_lift.end()) return it->second;
-    init_lift(); double deck = 0, extra = 0; uint64_t h = rq(D + 0x3e0); std::string hull = ptr_like(h) ? read_std_string(h + 0x10) : ""; uint64_t P = rq(D + 0xa8);
-    for (int e = 0; e < 64 && ptr_like(P); e++) { uint64_t kv[2] = {0, 0}; if (!rd(P + 16 * (uint64_t)e, kv, 16) || !ptr_like(kv[1])) break; std::string id = read_std_string(kv[1] + 0x10);
+    init_lift(); double deck = 0, extra = 0; uint64_t h = rq(D + 0x3e0); std::string hull = ptr_like(h) ? read_std_string(h + 0x10) : "";
+    uint64_t P = rq(D + 0xa8); int cnt = 0; rd(D + 0xb4, &cnt, 4); if (cnt < 0 || cnt > 64) cnt = 0;
+    for (int e = 0; e < cnt && ptr_like(P); e++) { uint64_t kv[2] = {0, 0}; if (!rd(P + 16 * (uint64_t)e, kv, 16) || !ptr_like(kv[1])) continue; std::string id = read_std_string(kv[1] + 0x10);
         auto d = g_lift_deck.find(id); if (d != g_lift_deck.end()) deck += d->second; auto x = g_lift_extra.find(id); if (x != g_lift_extra.end()) extra += x->second; }
     double lift = 0; if (deck > 0) { auto hh = g_lift_hull.find(hull); lift = deck + extra + (hh != g_lift_hull.end() ? hh->second : 0); }
     g_design_lift[D] = lift; return lift;
@@ -695,23 +699,64 @@ static bool embark_one(uintptr_t unit, uintptr_t tf, const std::vector<int> &des
 }  // namespace amph
 
 extern "C" {
+__attribute__((visibility("default"))) volatile int mk_amph_embark_admin = 0;   // 0 = combat mode (75%, requires amphibious + within width cap); 1 = administrative mode (100%, friendly ports)
+static std::string g_embark_toast;   // formatted, localised player message of the last embark attempt (shown by the embark mode)
 static void embark_core(const std::vector<uintptr_t> &forced, char *out, int n) {
+    g_embark_toast.clear(); std::string toast;
     std::string msg; std::vector<uintptr_t> sel, tfs; amph::selection(sel); amph::player_tfs(tfs); int player = mk::player_country();
     std::vector<uintptr_t> divs, sel_tfs = forced; for (uintptr_t u : sel) { int t = amph::unit_type(u); if (t == 0) divs.push_back(u); else if (t == 1 && forced.empty()) sel_tfs.push_back(u); }
     bool from_memory = false; if (divs.empty()) { for (uint64_t k : amph::g_remembered_keys) { uintptr_t u = amph::resolve_key(k); if (amph::ptr_like(u) && amph::unit_type(u) == 0) divs.push_back(u); } from_memory = !divs.empty(); }
     if (divs.empty()) { snprintf(out, n, "Select the divisions to embark first (they must stand in a port with an amphibious task force), then select the task force."); return; }
-    int done = 0; for (uintptr_t u : divs) {
+
+    // Filter candidate divisions by ownership, transfer status, and port; group by port province
+    std::map<uint64_t, std::vector<uintptr_t>> by_prov;
+    for (uintptr_t u : divs) {
         int owner = -1; amph::rd(u + 0x1e0, &owner, 4); char nm[64]; snprintf(nm, sizeof nm, "division %llx", (unsigned long long)u);
         if (owner != player) { msg += std::string(nm) + ": not yours\n"; continue; }
         if (amph::ptr_like(amph::rq(u + 0x2f0))) { msg += std::string(nm) + ": already in a transfer\n"; continue; }
-        uint64_t prov = amph::rq(u + 0x1f0); int pid = amph::pid_of(prov); if (!amph::is_land(prov) || !amph::is_port(prov)) { msg += std::string(nm) + ": province " + std::to_string(pid) + " is not a port\n"; continue; }
-        uintptr_t best = 0; double bestfree = -1; const std::vector<uintptr_t> &cand = sel_tfs.empty() ? tfs : sel_tfs;
-        for (uintptr_t tf : cand) { if (amph::rq(tf + 0x1f0) != prov) continue; double cap = amph::tf_capacity(tf); if (cap <= 0) continue; double fr = cap - amph::tf_used(tf); if (fr > bestfree) { bestfree = fr; best = tf; } }
-        if (!best) { msg += std::string(nm) + ": no amphibious task force in province " + std::to_string(pid) + "\n"; continue; }
-        double w = amph::unit_weight(u); if (bestfree + 1e-9 < w) { char b[160]; snprintf(b, sizeof b, "%s: not enough capacity (needs %.2f, free %.2f)\n", nm, w, bestfree); msg += b; continue; }
-        std::vector<int> dests; for (uintptr_t tf : tfs) { int d = amph::pid_of(amph::rq(tf + 0x1f0)); if (d > 0 && d != pid) dests.push_back(d); }
-        std::string why; if (amph::embark_one(u, best, dests, why)) { done++; char b[160]; snprintf(b, sizeof b, "%s embarked (weight %.2f, task force now %.2f / %.2f)\n", nm, w, amph::tf_used(best), amph::tf_capacity(best)); msg += b; } else msg += std::string(nm) + ": " + why + "\n";
+        uint64_t prov = amph::rq(u + 0x1f0); int pid = amph::pid_of(prov);
+        if (!amph::is_land(prov) || !amph::is_port(prov)) { msg += std::string(nm) + ": province " + std::to_string(pid) + " is not a port\n"; toast += "\n" + chip_loc("MK_AMPH_R") + (chip_loc("MK_AMPH_ERR_NOT_PORT").empty() ? std::string("A selected division is not in a friendly port") : chip_loc("MK_AMPH_ERR_NOT_PORT")) + chip_loc("MK_AMPH_E"); continue; }
+        by_prov[prov].push_back(u);
     }
+
+    amph::meu::EmbarkMode mode = mk_amph_embark_admin ? amph::meu::EmbarkMode::ADMIN : amph::meu::EmbarkMode::COMBAT;
+    const std::vector<uintptr_t> &cand = sel_tfs.empty() ? tfs : sel_tfs;
+    int done = 0;
+
+    for (auto &pkv : by_prov) {
+        uint64_t prov = pkv.first; int pid = amph::pid_of(prov);
+        std::vector<uintptr_t> &pdivs = pkv.second;
+        std::vector<uintptr_t> amph_tfs;
+        for (uintptr_t tf : cand) {
+            if (amph::rq(tf + 0x1f0) != prov) continue;
+            if (amph::ships_rt::has_amphibious_slots(tf) || amph::tf_capacity(tf) > 0) amph_tfs.push_back(tf);
+        }
+        if (amph_tfs.empty()) {
+            msg += "province " + std::to_string(pid) + ": no amphibious task force in port\n"; toast += "\n" + chip_loc("MK_AMPH_R") + (chip_loc("MK_AMPH_ERR_NO_TF_PORT").empty() ? std::string("No amphibious task force in port") : chip_loc("MK_AMPH_ERR_NO_TF_PORT")) + chip_loc("MK_AMPH_E");
+            continue;
+        }
+        uintptr_t chosen = 0; std::string first_why, chosen_sum;
+        for (uintptr_t tf : amph_tfs) {
+            std::string why, sum;
+            if (amph::ships_rt::check_embark_batch(tf, pdivs, mode, why, sum)) {
+                chosen = tf; chosen_sum = sum; break;
+            }
+            if (first_why.empty()) first_why = why;
+        }
+        if (!chosen) {
+            msg += first_why + "\n"; toast += "\n" + first_why;
+            continue;
+        }
+        std::vector<int> dests;
+        for (uintptr_t tf : tfs) { int d = amph::pid_of(amph::rq(tf + 0x1f0)); if (d > 0 && d != pid) dests.push_back(d); }
+        for (uintptr_t u : pdivs) {
+            char nm[64]; snprintf(nm, sizeof nm, "division %llx", (unsigned long long)u);
+            std::string why;
+            if (amph::embark_one(u, chosen, dests, why)) { done++; msg += std::string(nm) + " embarked (" + chosen_sum + ")\n"; }
+            else msg += std::string(nm) + ": " + why + "\n";
+        }
+    }
+    if (!toast.empty()) { std::string t0 = chip_loc(done ? "MK_AMPH_MSG_EMBARK_PARTIAL" : "MK_AMPH_MSG_EMBARK_REFUSED"); if (t0.empty()) t0 = done ? "Some divisions did not embark:" : "Embarkation refused - no division embarked:"; g_embark_toast = chip_loc("MK_AMPH_Y") + t0 + chip_loc("MK_AMPH_E") + toast; }
     char head[96]; snprintf(head, sizeof head, "Embarked %d of %zu division(s)%s.\n", done, divs.size(), from_memory ? " (the divisions of your last selection)" : ""); snprintf(out, n, "%s%s", head, msg.c_str());
 }
 __attribute__((visibility("default"))) void mk_amph_do_embark(char *out, int n) { embark_core(std::vector<uintptr_t>(), out, n); }
@@ -763,19 +808,19 @@ static void mode_tick() {
     { static uint64_t last_sig = 0; static std::chrono::steady_clock::time_point last_change; uint64_t sig = sel.size() * 1469598103934665603ULL; for (uintptr_t u : sel) sig = (sig ^ (uint64_t)u) * 1099511628211ULL; auto nw = std::chrono::steady_clock::now();
       if (sig != last_sig) { last_sig = sig; last_change = nw; return; } if (std::chrono::duration<double>(nw - last_change).count() < 0.6) return; }
     char b[4096]; std::vector<uintptr_t> f(1, g_mode_tf); uintptr_t tf = g_mode_tf; g_mode_tf = 0; g_mode_armed = false; embark_core(f, b, sizeof b); mk_log("[amph] embark mode: %s", b);
-    { std::string all = b; size_t nl = all.find('\n'); std::string detail = nl == std::string::npos ? "" : all.substr(nl + 1), why; int lines = 0;   // tell the player why a division was not embarked (capacity, not in port, engine refusal)
-      for (size_t pos = 0; pos < detail.size() && lines < 3;) { size_t e = detail.find('\n', pos); if (e == std::string::npos) e = detail.size(); std::string ln = detail.substr(pos, e - pos); pos = e + 1; if (ln.find(" embarked (weight") != std::string::npos || ln.empty()) continue; size_t c = ln.find(": "); why += (c == std::string::npos ? ln : ln.substr(c + 2)) + "\n"; lines++; }
-      if (!why.empty()) amph_notify_text("Not every division was embarked:\n" + why); }
+    if (!g_embark_toast.empty()) { amph_notify_text(g_embark_toast); g_embark_toast.clear(); }   // why a division was not embarked: formatted and localised in embark_core
     { uint64_t g = amph::rq(0x10372be88ULL + mk_slide());   // back to the ship screen: selection = the task force only (the same calls a map click makes)
       if (amph::ptr_like(g)) { uintptr_t sl = mk_slide(); ((void (*)(uint64_t))(uintptr_t)(0x1006bd0e0ULL + sl))(g); ((void (*)(uint64_t, uint64_t, int, char))(uintptr_t)(0x1006bce50ULL + sl))(g, tf, 0, 0); } }
 }
 __attribute__((visibility("default"))) void mk_amph_embark_mode_start(uintptr_t tf, char *out, int n) {
-    uint64_t prov = amph::rq(tf + 0x1f0); if (!amph::is_land(prov) || !amph::is_port(prov)) { snprintf(out, n, "The task force must be docked in a port."); return; }
-    if (amph::tf_capacity(tf) <= 0) { snprintf(out, n, "This task force has no amphibious deck."); return; }
+    uint64_t prov = amph::rq(tf + 0x1f0); if (!amph::is_land(prov) || !amph::is_port(prov)) { std::string m = chip_loc("MK_AMPH_ERR_NOT_DOCKED"); snprintf(out, n, "%s", m.empty() ? "The task force must be docked in a port." : m.c_str()); return; }
+    if (!amph::ships_rt::has_amphibious_slots(tf) && amph::tf_capacity(tf) <= 0) { std::string m = chip_loc("MK_AMPH_ERR_NO_AMPH_SHIPS"); snprintf(out, n, "%s", m.empty() ? "This task force has no amphibious deck." : m.c_str()); return; }
     g_mode_tf = tf; g_mode_prov = prov; g_mode_saw_tf = false; g_mode_t0 = std::chrono::steady_clock::now(); amph::center_on(amph::pid_of(prov));
     g_mode_armed = false; g_mode_prev_view = mk_amph_get_mapmode(); if (g_mode_prev_view < 0 || g_mode_prev_view > 3) g_mode_prev_view = 2;
     if (mk_amph_embark_armyview) mk_amph_set_mapmode(0);   // army view: the army counters are not faded
-    snprintf(out, n, "Embark mode: pick the divisions on the map (province %d). Free capacity %.2f.", amph::pid_of(prov), amph::tf_capacity(tf) - amph::tf_used(tf));
+    amph::meu::EmbarkMode mode = mk_amph_embark_admin ? amph::meu::EmbarkMode::ADMIN : amph::meu::EmbarkMode::COMBAT;
+    std::string free_s = amph::ships_rt::free_slots_summary(tf, mode);
+    snprintf(out, n, "Embark mode: pick the divisions on the map (province %d). Free slots: %s.", amph::pid_of(prov), free_s.c_str()); std::string ms = chip_loc("MK_AMPH_TT_EMBARK_MODE_START"), ps = chip_loc("MK_AMPH_TT_PICK_PORT"), fs = chip_loc("MK_AMPH_TT_FREE_SLOTS"); if (!ms.empty() && !ps.empty() && !fs.empty()) snprintf(out, n, "%s%s%s\n%s\n%s%s%s: %s", chip_loc("MK_AMPH_Y").c_str(), ms.c_str(), chip_loc("MK_AMPH_E").c_str(), ps.c_str(), chip_loc("MK_AMPH_Y").c_str(), fs.c_str(), chip_loc("MK_AMPH_E").c_str(), free_s.c_str());
 }
 __attribute__((visibility("default"))) void mk_amph_embark_mode_cancel() {
     // the Embark button is replaced by the cancel button at the same spot; a second click that lands on it right after the first one (double click, release on the new button) must not cancel
@@ -1091,16 +1136,16 @@ static void amph_wings_sync() {
 // Ship row tooltip (called through dlsym by the missile plugin's ship row tooltip hook): the amphibious lift of the ship in the current model (weight of the embarked divisions it can carry, from its real modules).
 // The colours come from localisation keys (raw section signs are not interpreted in a tooltip string).
 extern "C" __attribute__((visibility("default"))) bool mk_amph_append_ship_tooltip(uintptr_t ship, void *tooltip_str) {
-    if (!amph::ptr_like(ship) || !tooltip_str) return false; uintptr_t D = amph::design_of_ship(ship); if (!D) return false; double lift = amph::design_lift(D); if (lift <= 0) return false;
-    std::string Y = chip_loc("MK_AMPH_Y"), E = chip_loc("MK_AMPH_E"), G = chip_loc("MK_AMPH_G"); char b[200]; snprintf(b, sizeof b, "\n%sAmphibious lift:%s %s+%.2f%s (transport weight of embarked divisions)", Y.c_str(), E.c_str(), G.c_str(), lift, E.c_str());
-    std::string *t = (std::string *)((uint8_t *)tooltip_str + 0x18); t->append(b); return true; }   // the caller passes the tooltip object: its text is a std::string at +0x18 (the caller itself writes its own texts there)
+    if (!amph::ptr_like(ship) || !tooltip_str) return false;
+    std::string txt = amph::ships_rt::ship_tooltip_text(ship); if (txt.empty()) return false;
+    ((std::string *)((uint8_t *)tooltip_str + 0x18))->append(txt); return true; }   // the caller passes the tooltip object: its text is a std::string at +0x18
 __attribute__((visibility("default"))) void mk_amph_poll() {
     if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_mis_sig.clear(); g_dim_state.clear(); g_dim_pending.clear(); g_tf_army.clear(); g_wing_claimed.clear(); /* designer state is kept: its setup runs during the load, before this poll (see des_ensure) */ amph_land_reset(); amph::g_remembered_keys.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
-    if (!g_amph_roles_loaded && g_amph_load_finished && mk::hours() > 0) { amph_roles_load(); amph_meu_groups_load(); amph::ships_rt::rebuild_reservations(); }
+    if (!g_amph_roles_loaded && g_amph_load_finished && mk::hours() > 0) { amph_roles_load(); amph_meu_groups_load(); amph::ships_rt::rebuild_reservations(); amph::ships_rt::sync_deck_techs(); }
     { static auto tr0 = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
       if (!g_amph_rebound && !g_amph_load_flag && g_amph_load_finished && std::chrono::duration<double>(nw - g_amph_load_done).count() > 1.5 && std::chrono::duration<double>(nw - tr0).count() > 0.5 && mk::hours() > 0) { tr0 = nw; amph_rebind_from_sidecar(); } }   // right after a load, from the poll: a paused game has no transfer ticks to do it
     PerfScope _all(PF_POLL_ALL);
-    { PerfScope p(PF_POLL_OTHER); amph::remember_selection(); mode_tick(); amph::designer::des_poll(); amph::armyui::poll(); }
+    { PerfScope p(PF_POLL_OTHER); amph::remember_selection(); mode_tick(); amph::designer::des_poll(); amph::armyui::poll(); amph::ships_rt::stat_snapshot_poll(); amph::ships_rt::cohesion_poll(); }
     { PerfScope p(PF_POLL_CHIP); chip_poll(); }
     { PerfScope p(PF_POLL_DIM); dim_poll(); }
     { PerfScope p(PF_POLL_ROWS); amph_army_sync(); amph_wings_sync(); amph_origin_refresh(); amph_pick_tick(); amph_land_poll(); amph_rows_poll(); amph_process_losses(); amph_toast_poll(); }
@@ -1112,12 +1157,13 @@ __attribute__((visibility("default"))) void mk_amph_poll() {
 __attribute__((visibility("default"))) void mk_amph_tf_state(uintptr_t tf, double *cap, double *used, int *count) {   // called by the task force list refresh of the missile UI for every entry: cached for a moment (module scans are not cheap)
     struct E { double cap, used; int count; std::chrono::steady_clock::time_point t; }; static std::map<uintptr_t, E> cache; auto now = std::chrono::steady_clock::now(); auto it = cache.find(tf);
     if (it != cache.end() && std::chrono::duration<double>(now - it->second.t).count() < 1.5 && it->second.count == amph::tf_bound_count(tf)) { *cap = it->second.cap; *used = it->second.used; *count = it->second.count; return; }
-    *cap = amph::tf_capacity(tf); *used = amph::tf_used(tf); *count = amph::tf_bound_count(tf); if (cache.size() > 512) cache.clear(); cache[tf] = E{*cap, *used, *count, now}; }
+    double c = amph::tf_capacity(tf); if (c <= 0 && amph::ships_rt::has_amphibious_slots(tf)) c = 1.0;
+    *cap = c; *used = amph::tf_used(tf); *count = amph::tf_bound_count(tf); if (cache.size() > 512) cache.clear(); cache[tf] = E{*cap, *used, *count, now}; }
 // ---- Beach landing through the engine's own mover (docs/amphibious-landing-research.md, option A) ----
 // A landing job waits the preparation time (plugin timer: the engine formula of 1008fafe0 without an order), then converts the bound transfer of each unit in place into an invasion transfer
 // (+0x5c = 1, target +0x50 = beach, path [sea, beach]) and gives the unit the one-hop path [beach]. The engine mover 1019231c0 then runs the landing hop (AMPHIBIOUS_INVADE_MOVEMENT_COST, speed
 // AMPHIBIOUS_INVADE_SPEED_BASE), the combat modifiers and on_naval_invasion by itself. A unit that ends up at sea without a transfer is put on the beach with SetLocation (never stranded).
-struct LandJob { uint64_t ukey, fkey; int P, L; long ready_hour, conv_hour; bool conv; int64_t org; long last_log; };
+struct LandJob { uint64_t ukey, fkey; int P, L; long ready_hour, conv_hour; bool conv; int64_t org; long last_log; double org_bonus = 0.0; };   // org_bonus: fraction of the held organisation kept on landing (Expeditionary Unit effects), read before the bound row is dropped
 static std::vector<LandJob> g_land_jobs;
 __attribute__((visibility("default"))) volatile int mk_amph_land_engine = 1;   // 0: old instant teleport (lab fallback)
 __attribute__((visibility("default"))) volatile int mk_amph_land_prep = 1;
@@ -1145,6 +1191,7 @@ static bool amph_land_convert(LandJob &j, uintptr_t unit, std::string &why) {
     amph_land_log_unit("before", unit, tr);
     int64_t org = 0, hold = (int64_t)mk_amph_bound[bi][3]; amph::rd(unit + 0x420, &org, 8); if (org > hold) hold = org; j.org = hold;
     *(volatile int64_t *)(unit + 0x420) = hold;   // the engine itself takes almost all organisation when the unit comes ashore (observed 21% -> 1%), so the plugin factor is not applied on top
+    j.org_bonus = amph::ships_rt::unit_landing_org_bonus(unit);
     amph_remove_row(bi); amph_sidecar_write();
     *(volatile uint8_t *)(tr + 0x5c) = 1; *(volatile uint8_t *)(tr + 0x5d) = 0; *(volatile uint8_t *)(tr + 0x5e) = 0; *(volatile int *)(tr + 0x50) = j.L;
     { uint64_t data = amph::rq(tr + 0x68); int cap = 0; amph::rd(tr + 0x70, &cap, 4); if (amph::ptr_like(data) && cap >= 2) { *(volatile int *)(data) = j.P; *(volatile int *)(data + 4) = j.L; *(volatile int *)(tr + 0x74) = 2; } }
@@ -1166,10 +1213,10 @@ static void amph_land_poll() {
         } else {
             int pid = amph::pid_of(amph::rq(unit + 0x1f0)); uint64_t tr = amph::rq(unit + 0x2f0);
             if (hr != j.last_log) { j.last_log = hr; amph_land_log_unit("tick", unit, tr); }
-            if (pid == j.L && !amph::ptr_like(tr)) { drop = true; note = "Division landed."; mk_log("[amph] land: unit %llx landed in %d after %ld hours", (unsigned long long)j.ukey, j.L, hr - j.conv_hour); }
+            if (pid == j.L && !amph::ptr_like(tr)) { drop = true; note = "Division landed."; amph::ships_rt::note_landed(unit); if (j.org_bonus > 0) { int64_t cur = 0, want = (int64_t)((double)j.org * j.org_bonus); amph::rd(unit + 0x420, &cur, 8); if (cur < want) *(volatile int64_t *)(unit + 0x420) = want; } mk_log("[amph] land: unit %llx landed in %d after %ld hours", (unsigned long long)j.ukey, j.L, hr - j.conv_hour); }
             else if (!amph::ptr_like(tr) && pid != j.L) {   // stranded at sea without a transfer: put it on the beach
                 uint64_t lp = amph_province(j.L), vt = amph::rq(unit), setloc = amph::rq(vt + 0x138); mk_log("[amph] land: unit %llx stranded in %d without a transfer, placed on the beach %d", (unsigned long long)j.ukey, pid, j.L);
-                if (amph::ptr_like(lp) && amph::ptr_like(setloc)) ((void (*)(uintptr_t, uint64_t))setloc)(unit, lp); drop = true; note = "Division landed."; }
+                if (amph::ptr_like(lp) && amph::ptr_like(setloc)) ((void (*)(uintptr_t, uint64_t))setloc)(unit, lp); drop = true; note = "Division landed."; amph::ships_rt::note_landed(unit); if (j.org_bonus > 0) { int64_t cur = 0, want = (int64_t)((double)j.org * j.org_bonus); amph::rd(unit + 0x420, &cur, 8); if (cur < want) *(volatile int64_t *)(unit + 0x420) = want; } }
             else if (hr - j.conv_hour > 24 * 10) { drop = true; note = "Landing timed out."; mk_log("[amph] land: unit %llx timed out in %d (transfer %llx)", (unsigned long long)j.ukey, pid, (unsigned long long)tr); } }
         if (drop) { if (!note.empty() && note != "Division landed.") amph_notify_text(note); g_land_jobs.erase(g_land_jobs.begin() + k); } else k++; }
 }
@@ -1195,16 +1242,16 @@ static void amph_land_units(const std::vector<uintptr_t> &units, int target, cha
               uint64_t vtu = amph::rq(u), setloc = amph::rq(vtu + 0x138); if (!amph::ptr_like(setloc)) continue;
               ((void (*)(uintptr_t, uint64_t))setloc)(u, tprov); if (mk_amph_disembark(u, 1)) { done++; msg += std::string(nm) + " landed in province " + std::to_string(target) + "\n"; } continue; }
           if (!adjacent) { std::string ids; for (int id : adj) { uint64_t pp = amph_province(id); if (amph::is_land(pp)) ids += " " + std::to_string(id); } msg += std::string(nm) + ": province " + std::to_string(target) + " is not next to the task force's sea province " + std::to_string(P) + ". Coastal land provinces there:" + ids + "\n"; continue; }
-          LandJob j{amph_key_of(u), mk_amph_bound[bi][4], P, target, ready, 0, false, 0, 0}; g_land_jobs.push_back(j); queued++; msg += std::string(nm) + ": landing in province " + std::to_string(target) + " ordered\n"; }
+          long ready_u = (long)mk::hours() + (long)(prep * amph::ships_rt::unit_prep_mult(u) + 0.999); LandJob j{amph_key_of(u), mk_amph_bound[bi][4], P, target, ready_u, 0, false, 0, 0}; g_land_jobs.push_back(j); queued++; msg += std::string(nm) + ": landing in province " + std::to_string(target) + " ordered\n"; }
         next_unit:; }
     char head[160]; if (queued) snprintf(head, sizeof head, "%d division(s) will land in province %d after %.0f hours of preparation (the engine landing: amphibious speed, penalties and combat apply). %d landed at once.\n", queued, target, prep, done); else snprintf(head, sizeof head, "Landed %d of %zu division(s).\n", done, units.size());
     snprintf(out, n, "%s%s", head, msg.c_str());
 }
 __attribute__((visibility("default"))) void mk_amph_do_report(char *out, int n) {
-    std::vector<uintptr_t> tfs; amph::player_tfs(tfs); std::string msg; int shown = 0; char b[256];
-    for (uintptr_t tf : tfs) { double cap = amph::tf_capacity(tf); if (cap <= 0) continue; shown++; double used = amph::tf_used(tf);
-        snprintf(b, sizeof b, "Task force %llx in province %d: capacity %.2f, embarked %.2f (%d division(s)), free %.2f\n", (unsigned long long)tf, amph::pid_of(amph::rq(tf + 0x1f0)), cap, used, amph::tf_bound_count(tf), cap - used); msg += b; }
-    if (!shown) msg = "No amphibious task force (a helicopter operator hull with an Amphibious Transport Dock, Multipurpose Helicopter Assault or Landing Helicopter Assault deck).\n";
+    std::vector<uintptr_t> tfs; amph::player_tfs(tfs); std::string msg; int shown = 0; char b[160];
+    for (uintptr_t tf : tfs) { std::string t = amph::ships_rt::tfs_meu_text(std::vector<uintptr_t>(1, tf)); if (t.empty()) continue; shown++;
+        snprintf(b, sizeof b, "Task force %llx in province %d (%d division(s) embarked):\n", (unsigned long long)tf, amph::pid_of(amph::rq(tf + 0x1f0)), amph::tf_bound_count(tf)); msg += b; msg += t; }
+    if (!shown) msg = "No amphibious task force (a helicopter operator hull with an amphibious deck module from meu_config.json).\n";
     snprintf(out, n, "%s", msg.c_str());
 }
 }  // extern "C"
@@ -1248,7 +1295,7 @@ MK_COMMAND(meu_config, "mk_meu_config", "Reload or inspect the Grupo MEU configu
 
 // ---- Integration with the shared plugin dispatcher (idle_tick, task-force header UI, ship row tooltip)
 namespace {
-static std::unordered_map<uintptr_t, uintptr_t> g_amph_tf_embark_btn, g_amph_tf_disembark_btn, g_amph_tf_cancel_btn, g_amph_row_ship;
+static std::unordered_map<uintptr_t, uintptr_t> g_amph_tf_embark_btn, g_amph_tf_disembark_btn, g_amph_tf_cancel_btn, g_amph_row_ship, g_amph_tf_meu_icon;   // g_amph_tf_meu_icon: task force header entry -> its MEU information icon
 static uintptr_t amph_tf_of_entry(uintptr_t entry) {
     uint32_t key[2] = {0, 0};
     if (!amph::rd(entry + 0x18, key, 8) || (!key[0] && !key[1])) return 0;
@@ -1259,6 +1306,7 @@ static void amph_btn_embark_click(uintptr_t entry) {
     uintptr_t tf = amph_tf_of_entry(entry); if (!tf) return;
     char b[4096]; mk_amph_embark_mode_start(tf, b, sizeof b);
     mk_log("[amph] embark button: %s", b);
+    if (mk_amph_embark_mode_tf() != tf) amph_notify_text(chip_loc("MK_AMPH_R") + std::string(b) + chip_loc("MK_AMPH_E"));   // the mode did not start: tell the player why
 }
 static void amph_btn_cancel_click(uintptr_t) {
     mk_amph_embark_mode_cancel();
@@ -1274,14 +1322,17 @@ static void amph_tf_ctor_cb(uintptr_t entry, uintptr_t cont) {
     uintptr_t be = nf::shared::bind_button(cont, entry, "mk_amph_embark", (uintptr_t)amph_btn_embark_click);
     uintptr_t bd = nf::shared::bind_button(cont, entry, "mk_amph_disembark", (uintptr_t)amph_btn_disembark_click);
     uintptr_t bc = nf::shared::bind_button(cont, entry, "mk_amph_cancel", (uintptr_t)amph_btn_cancel_click);
+    { uintptr_t ic = nf::shared::find_in(cont, 0xa8, "mk_amph_meu_info", 0); if (ic) { uintptr_t own = amph::vf(ic, 0x240); if (own) ((void (*)(uintptr_t, uintptr_t))own)(ic, entry); g_amph_tf_meu_icon[entry] = ic; } }   // tooltip owner = the entry itself (CTaskForceViewEntry registers its own widgets that way)
     if (be) g_amph_tf_embark_btn[entry] = be;
     if (bd) g_amph_tf_disembark_btn[entry] = bd;
     if (bc) g_amph_tf_cancel_btn[entry] = bc;
 }
 static void amph_tf_refresh_cb(uintptr_t entry) {
-    auto ie = g_amph_tf_embark_btn.find(entry), id = g_amph_tf_disembark_btn.find(entry), ic = g_amph_tf_cancel_btn.find(entry);
-    if (ie == g_amph_tf_embark_btn.end() && id == g_amph_tf_disembark_btn.end() && ic == g_amph_tf_cancel_btn.end()) return;
+    auto ie = g_amph_tf_embark_btn.find(entry), id = g_amph_tf_disembark_btn.find(entry), ic = g_amph_tf_cancel_btn.find(entry), im = g_amph_tf_meu_icon.find(entry);
+    if (ie == g_amph_tf_embark_btn.end() && id == g_amph_tf_disembark_btn.end() && ic == g_amph_tf_cancel_btn.end() && im == g_amph_tf_meu_icon.end()) return;   // the entry skin has none of our widgets
     uintptr_t tf = amph_tf_of_entry(entry);
+    if (im != g_amph_tf_meu_icon.end()) nf::shared::set_visible(im->second, tf && amph::ships_rt::has_amphibious_slots(tf));
+    if (tf) amph::ships_rt::tf_hide_air(entry, tf);
     double cap = 0, used = 0; int cnt = 0; bool mode = false;
     if (tf) { mk_amph_tf_state(tf, &cap, &used, &cnt); mode = (mk_amph_embark_mode_tf() == tf); }
     if (ie != g_amph_tf_embark_btn.end()) nf::shared::set_visible(ie->second, cap > 0 && !mode);
@@ -1294,6 +1345,7 @@ static void amph_row_refresh_cb(uintptr_t row, uintptr_t ship) {
         g_amph_row_ship[row] = ship;
     }
 }
+static void amph_row_refresh_late_cb(uintptr_t row, uintptr_t ship) { if (row && ship) amph::ships_rt::row_hide_air(row, ship); }
 static bool amph_row_tooltip_post_cb(uintptr_t row, uintptr_t, void *tooltip_obj) {
     auto it = g_amph_row_ship.find(row);
     if (it == g_amph_row_ship.end() || !it->second) return false;
@@ -1304,13 +1356,16 @@ __attribute__((constructor)) static void amph_shared_reg() {
     nf::shared::on_tf_ctor(amph_tf_ctor_cb);
     nf::shared::on_tf_refresh(amph_tf_refresh_cb);
     nf::shared::on_row_refresh(amph_row_refresh_cb);
+    nf::shared::on_row_refresh_late(amph_row_refresh_late_cb);
     nf::shared::on_row_tooltip_post(amph_row_tooltip_post_cb);
 }
 }  // namespace
 
+#include "meu_effects_ui.inc"
 #include "meu_designer_ui.inc"
 #include "meu_runtime.inc"
 #include "meu_armyui.inc"
+#include "meu_ships_rt.inc"
 #include "../dev/meu_designer_dev.inc"   // Division Designer lab entry points (kept on purpose, see dev/README.md)
 
 

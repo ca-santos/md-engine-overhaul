@@ -29,7 +29,9 @@ inline CohesionTickResult update_cohesion_tick(
     MeuGroup &grp,
     double distance_km,
     double delta_days,
-    bool has_active_anchor)
+    bool has_active_anchor,
+    double gain_mult = 1.0,     // 1 + the cohesion_gain effect of the group
+    double decay_mult = 1.0)    // 1 + the cohesion_decay effect of the group
 {
     CohesionTickResult res;
     res.previous_cohesion = grp.cohesion;
@@ -37,7 +39,7 @@ inline CohesionTickResult update_cohesion_tick(
 
     if (!has_active_anchor) {
         // No anchor at all -> decay at full rate immediately
-        double loss = cfg.decay_per_day * delta_days;
+        double loss = cfg.decay_per_day * delta_days * decay_mult;
         grp.cohesion = std::clamp(grp.cohesion - loss, 0.0, 100.0);
         res.new_cohesion = grp.cohesion;
         res.net_change = grp.cohesion - res.previous_cohesion;
@@ -48,7 +50,7 @@ inline CohesionTickResult update_cohesion_tick(
         // <= 50 km: gain cohesion up to 100
         grp.away_hours = 0.0;
         res.in_grace_period = false;
-        double gain = cfg.gain_per_day * delta_days;
+        double gain = cfg.gain_per_day * delta_days * gain_mult;
         grp.cohesion = std::clamp(grp.cohesion + gain, 0.0, 100.0);
     } else if (distance_km <= cfg.mid_km) {
         // 50–150 km: stable (no gain, no decay)
@@ -64,7 +66,7 @@ inline CohesionTickResult update_cohesion_tick(
             res.in_grace_period = false;
             double decay_hours = grp.away_hours - grace_hours;
             double decay_days = decay_hours / 24.0;
-            double loss = cfg.decay_per_day * decay_days;
+            double loss = cfg.decay_per_day * decay_days * decay_mult;
             // Command losses multiplier if COMMAND role missing or leader killed
             bool has_command = false;
             for (const auto &m : grp.members) {

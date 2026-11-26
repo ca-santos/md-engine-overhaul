@@ -31,6 +31,7 @@ struct ShipCapacity {
     double speed_knots = 20.0;
     ShipSlots slots;
     uint64_t reserved_meu_id = 0;   // 0 = free; otherwise reserved exclusively for this MeuGroup id
+    std::string name;
 };
 
 struct ArgReservationMap {
@@ -85,8 +86,11 @@ struct PoolUsage {
     bool has_flight_deck = false;
 };
 
+enum class EmbarkFail { NONE = 0, NO_ROLE, NOT_AMPHIB, OVER_WIDTH, NO_UNRESERVED, NO_WELL_DECK, NO_VEHICLE_DECK, NO_FLIGHT_DECK, INSUFF_HEAVY, INSUFF_AVIATION, INSUFF_TROOPS, INSUFF_RAID };
+
 struct EmbarkSolution {
     bool ok = false;
+    EmbarkFail fail = EmbarkFail::NONE;
     std::vector<EmbarkAssignment> assignments;
     PoolUsage totals;
     std::string failure_reason;
@@ -119,15 +123,22 @@ inline EmbarkSolution solve_embark(
     double mode_pct = (mode == EmbarkMode::COMBAT) ? cfg.combat_capacity_pct : cfg.admin_capacity_pct;
     if (mode_pct <= 0.0) mode_pct = 1.0;
 
-    // 1. Validate per-division assault gates when in COMBAT mode
-    if (mode == EmbarkMode::COMBAT) {
-        for (const auto &d : divisions) {
+    // 1. Validate per-division role and assault gates
+    for (const auto &d : divisions) {
+        if (d.role == Role::NONE) {
+            sol.failure_reason = "Division has no primary Expeditionary Unit role (assign one in the Division Designer).";
+            sol.fail = EmbarkFail::NO_ROLE;
+            return sol;
+        }
+        if (mode == EmbarkMode::COMBAT) {
             if (!d.amphibious_capable) {
                 sol.failure_reason = "Division is not amphibious-capable (non-amphibious line battalion).";
+                sol.fail = EmbarkFail::NOT_AMPHIB;
                 return sol;
             }
             if (!d.within_width_cap) {
                 sol.failure_reason = "Division exceeds landing craft combat width cap for assault embarkation.";
+                sol.fail = EmbarkFail::OVER_WIDTH;
                 return sol;
             }
         }
@@ -167,18 +178,27 @@ inline EmbarkSolution solve_embark(
 
     if (pool.empty()) {
         sol.failure_reason = "No unreserved amphibious ships available in this task force.";
+        sol.fail = EmbarkFail::NO_UNRESERVED;
         return sol;
     }
 
-    // 3. Check structural deck requirements for ARMOR
+    // 3. Check structural deck requirements for ARMOR and AVIATION
     for (const auto &d : divisions) {
         if (d.role == Role::ARMOR) {
             if (cfg.requires_well_deck_for_armor && !sol.totals.has_well_deck) {
                 sol.failure_reason = "ARMOR embarkation requires a ship with a well deck module.";
+                sol.fail = EmbarkFail::NO_WELL_DECK;
                 return sol;
             }
             if (cfg.requires_vehicle_deck_for_armor && !sol.totals.has_vehicle_deck) {
                 sol.failure_reason = "ARMOR embarkation requires a ship with a vehicle deck module.";
+                sol.fail = EmbarkFail::NO_VEHICLE_DECK;
+                return sol;
+            }
+        } else if (d.role == Role::AVIATION) {
+            if (!sol.totals.has_flight_deck) {
+                sol.failure_reason = "AVIATION embarkation requires a ship with a flight deck module.";
+                sol.fail = EmbarkFail::NO_FLIGHT_DECK;
                 return sol;
             }
         }
@@ -198,77 +218,105 @@ inline EmbarkSolution solve_embark(
         return division_slot_demand(a, model) > division_slot_demand(b, model);
     });
 
-    // 5. Assign each division to the best-fit ship slot pool
-    for (const auto &d : sorted) {
-        double need = division_slot_demand(d, model);
-        int picked = -1;
-        SlotPool picked_pool = SlotPool::TROOPS;
+    // 5. Assign each division to its role-specific ship pool, preferring a single ship and splitting across compatible ships of the task force when needed
+    auto allocate_pool = [&](uint64_t unit_key, double need, SlotPool ptype, auto ship_ok, auto get_free, auto sub_free) -> bool {
+        double total_avail = 0.0;
+        for (size_t i = 0; i < pool.size(); i++) {
+            if (ship_ok(pool[i]) && get_free(pool[i]) > 1e-9) total_avail += get_free(pool[i]);
+        }
+        if (total_avail + 1e-6 < need) return false;
 
-        if (d.role == Role::ARMOR) {
-            double best_rem = 1e18;
+        // Best-fit onto a single ship first
+        int single = -1;
+        double best_rem = 1e18;
+        for (size_t i = 0; i < pool.size(); i++) {
+            if (ship_ok(pool[i]) && get_free(pool[i]) + 1e-6 >= need && get_free(pool[i]) < best_rem) {
+                best_rem = get_free(pool[i]);
+                single = (int)i;
+            }
+        }
+        if (single >= 0) {
+            sub_free(pool[single], need);
+            sol.assignments.push_back({unit_key, pool[single].ship_key, ptype, need});
+            return true;
+        }
+
+        // Split across compatible ships (largest remaining space first)
+        double rem = need;
+        while (rem > 1e-6) {
+            int best = -1;
+            double most = 0.0;
             for (size_t i = 0; i < pool.size(); i++) {
-                if ((!cfg.requires_well_deck_for_armor || pool[i].well_deck) &&
-                    (!cfg.requires_vehicle_deck_for_armor || pool[i].vehicle_deck) &&
-                    pool[i].heavy_free + 1e-6 >= need && pool[i].heavy_free < best_rem) {
-                    best_rem = pool[i].heavy_free;
-                    picked = (int)i;
-                    picked_pool = SlotPool::HEAVY;
+                if (ship_ok(pool[i]) && get_free(pool[i]) > most + 1e-9) {
+                    most = get_free(pool[i]);
+                    best = (int)i;
                 }
             }
-            if (picked < 0) {
-                sol.failure_reason = "Insufficient heavy/well-deck slots for ARMOR division.";
+            if (best < 0) return false;
+            double take = std::min(rem, get_free(pool[best]));
+            sub_free(pool[best], take);
+            sol.assignments.push_back({unit_key, pool[best].ship_key, ptype, take});
+            rem -= take;
+        }
+        return true;
+    };
+
+    auto is_armor_ship = [&](const LiveShip &s) {
+        return (!cfg.requires_well_deck_for_armor || s.well_deck) &&
+               (!cfg.requires_vehicle_deck_for_armor || s.vehicle_deck);
+    };
+    auto is_flight_ship = [&](const LiveShip &s) { return s.flight_deck; };
+    auto any_ship = [&](const LiveShip &) { return true; };
+
+    auto get_heavy = [](const LiveShip &s) { return s.heavy_free; };
+    auto sub_heavy = [&](LiveShip &s, double v) { s.heavy_free -= v; sol.totals.heavy_used += v; };
+    auto get_avn = [](const LiveShip &s) { return s.aviation_free; };
+    auto sub_avn = [&](LiveShip &s, double v) { s.aviation_free -= v; sol.totals.aviation_used += v; };
+    auto get_trp = [](const LiveShip &s) { return s.troops_free; };
+    auto sub_trp = [&](LiveShip &s, double v) { s.troops_free -= v; sol.totals.troops_used += v; };
+
+    for (const auto &d : sorted) {
+        double need = division_slot_demand(d, model);
+
+        if (d.role == Role::ARMOR) {
+            if (!allocate_pool(d.unit_key, need, SlotPool::HEAVY, is_armor_ship, get_heavy, sub_heavy)) {
+                sol.failure_reason = "Insufficient heavy/well-deck slots for ARMOR.";
+                sol.fail = EmbarkFail::INSUFF_HEAVY;
                 return sol;
             }
         } else if (d.role == Role::AVIATION) {
-            double best_rem = 1e18;
-            for (size_t i = 0; i < pool.size(); i++) {
-                if (pool[i].aviation_free + 1e-6 >= need && pool[i].aviation_free < best_rem) {
-                    best_rem = pool[i].aviation_free;
-                    picked = (int)i;
-                    picked_pool = SlotPool::AVIATION;
-                }
+            if (!allocate_pool(d.unit_key, need, SlotPool::AVIATION, is_flight_ship, get_avn, sub_avn)) {
+                sol.failure_reason = "Insufficient aviation flight-deck slots for AVIATION.";
+                sol.fail = EmbarkFail::INSUFF_AVIATION;
+                return sol;
             }
-            if (picked < 0) {
-                sol.failure_reason = "Insufficient aviation deck slots for AVIATION division.";
+        } else if (d.role == Role::RAID) {
+            // RAID uses troop berths first, and can spill into spare flight-deck aviation slots (MV-22 / heliborne)
+            double trp_avail = 0.0, avn_avail = 0.0;
+            for (const auto &s : pool) {
+                trp_avail += s.troops_free;
+                if (s.flight_deck) avn_avail += s.aviation_free;
+            }
+            if (trp_avail + 1e-6 >= need) {
+                allocate_pool(d.unit_key, need, SlotPool::TROOPS, any_ship, get_trp, sub_trp);
+            } else if (trp_avail + avn_avail + 1e-6 >= need) {
+                double from_trp = trp_avail;
+                if (from_trp > 1e-6) allocate_pool(d.unit_key, from_trp, SlotPool::TROOPS, any_ship, get_trp, sub_trp);
+                double from_avn = need - from_trp;
+                if (from_avn > 1e-6) allocate_pool(d.unit_key, from_avn, SlotPool::AVIATION, is_flight_ship, get_avn, sub_avn);
+            } else {
+                sol.failure_reason = "Insufficient troop/aviation slots for RAID.";
+                sol.fail = EmbarkFail::INSUFF_RAID;
                 return sol;
             }
         } else {
-            // INFANTRY, COMMAND, FIRES, LOGISTICS, RAID -> troops pool first
-            double best_rem = 1e18;
-            for (size_t i = 0; i < pool.size(); i++) {
-                if (pool[i].troops_free + 1e-6 >= need && pool[i].troops_free < best_rem) {
-                    best_rem = pool[i].troops_free;
-                    picked = (int)i;
-                    picked_pool = SlotPool::TROOPS;
-                }
-            }
-            // RAID can spill into spare aviation deck capacity (heliborne / MV-22) if troops berths are full
-            if (picked < 0 && d.role == Role::RAID) {
-                for (size_t i = 0; i < pool.size(); i++) {
-                    if (pool[i].aviation_free + 1e-6 >= need && pool[i].aviation_free < best_rem) {
-                        best_rem = pool[i].aviation_free;
-                        picked = (int)i;
-                        picked_pool = SlotPool::AVIATION;
-                    }
-                }
-            }
-            if (picked < 0) {
-                sol.failure_reason = "Insufficient troop transport slots for division.";
+            // INFANTRY, COMMAND, FIRES, LOGISTICS -> troops pool across amphibious ships of the task force
+            if (!allocate_pool(d.unit_key, need, SlotPool::TROOPS, any_ship, get_trp, sub_trp)) {
+                sol.failure_reason = "Insufficient troop transport slots for force.";
+                sol.fail = EmbarkFail::INSUFF_TROOPS;
                 return sol;
             }
         }
-
-        if (picked_pool == SlotPool::HEAVY) {
-            pool[picked].heavy_free -= need;
-            sol.totals.heavy_used += need;
-        } else if (picked_pool == SlotPool::AVIATION) {
-            pool[picked].aviation_free -= need;
-            sol.totals.aviation_used += need;
-        } else {
-            pool[picked].troops_free -= need;
-            sol.totals.troops_used += need;
-        }
-        sol.assignments.push_back({d.unit_key, pool[picked].ship_key, picked_pool, need});
     }
 
     sol.ok = true;

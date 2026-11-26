@@ -65,6 +65,15 @@ int main() {
     assert(l3.ready_to_reembark);
     assert(!test_m.is_zeroed_shell);
 
+    // multipliers (cohesion_gain / cohesion_decay effects)
+    {
+        grp->cohesion = 50.0; grp->away_hours = 0.0;
+        update_cohesion_tick(cfg, *grp, 10.0, 1.0, true, 1.5, 1.0);
+        assert(std::abs(grp->cohesion - (50.0 + cfg.gain_per_day * 1.5)) < 1e-6);
+        grp->cohesion = 50.0; grp->away_hours = 0.0;
+        update_cohesion_tick(cfg, *grp, 10.0, 1.0, false, 1.0, 1.5);   // no anchor: full decay, scaled
+        assert(std::abs(grp->cohesion - (50.0 - cfg.decay_per_day * 1.5)) < 1e-6);
+    }
     puts("meu_cohesion tests: ok");
     return 0;
 }

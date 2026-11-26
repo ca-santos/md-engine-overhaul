@@ -71,7 +71,15 @@ static bool prune() {
     for (auto it = g_reg.groups.begin(); it != g_reg.groups.end();) {
         meu::MeuGroup &g = it->second;
         for (size_t i = 0; i < g.members.size();) {
-            if (!ptr_like(amph_resolve(g.members[i].unit_key))) { mk_log("[amph] meu: group %llu '%s': division %llx is gone, removed", (unsigned long long)g.id, g.name.c_str(), (unsigned long long)g.members[i].unit_key); g.members.erase(g.members.begin() + (long)i); changed = true; }
+            uintptr_t mu = amph_resolve(g.members[i].unit_key);
+            if (ptr_like(mu) && g.army_group_key && amph_group_ptr(g.army_group_key)) {   // a division the player moved to another army leaves the group (same rule as mk_meu_detach: the group loses cohesion)
+                uint64_t cg = rq(mu + 0xc0), ck = ptr_like(cg) ? rq(cg + 8) : 0;
+                if (ck && ck != g.army_group_key) {
+                    mk_log("[amph] meu: group %llu '%s': division %llx was moved to another army (%llx), removed from the group", (unsigned long long)g.id, g.name.c_str(), (unsigned long long)g.members[i].unit_key, (unsigned long long)ck);
+                    meu::detach_member(g_reg, meu_cfg(), g.id, g.members[i].unit_key); changed = true; continue;
+                }
+            }
+            if (!ptr_like(mu)) { mk_log("[amph] meu: group %llu '%s': division %llx is gone, removed", (unsigned long long)g.id, g.name.c_str(), (unsigned long long)g.members[i].unit_key); g.members.erase(g.members.begin() + (long)i); changed = true; }
             else i++;
         }
         if (g.army_group_key && !amph_group_ptr(g.army_group_key)) { g.army_group_key = 0; changed = true; }

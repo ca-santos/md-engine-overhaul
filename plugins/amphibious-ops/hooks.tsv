@@ -24,3 +24,10 @@ amph_des_tooltip	0x101caf7d0
 amph_des_select	0x101cbe370
 amph_badge_setup	0x101fad4e0
 amph_badge_tooltip	0x101fb0e70
+amph_tf_tooltip	0x101e15430
+amph_theater_tf_tooltip	0x101f50cb0
+amph_combat_side	0x1001079b0
+amph_army_item_tooltip	0x101f616d0
+amph_army_card_tooltip	0x102280a90
+amph_stat_eval	0x10007a1f0
+amph_org_regain	0x100077200

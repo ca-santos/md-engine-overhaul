@@ -97,6 +97,22 @@ struct ModuleSlotSpec {
     double legacy_lift = 0.0;
 };
 
+// ---- Expeditionary Unit effects (buffs / debuffs per role and from support ships), data-driven by meu_config.json "effects"
+typedef std::map<std::string, double> EffectMap;   // stat key -> value
+struct StatInfo { std::string unit = "pct"; bool good_up = true; bool implemented = false; };
+struct RoleEffects { EffectMap present, missing; };
+struct SupportRule { std::string prefix; int max_ships = 3; double tier_scale = 0.5; EffectMap per_ship; };
+struct EffectsCfg {
+    std::map<std::string, StatInfo> stats;
+    std::vector<std::string> stat_order;
+    std::map<Role, RoleEffects> roles;
+    std::vector<SupportRule> support;
+    double secondary_weight = 0.5, extra_unit_factor = 0.35, recipe_incomplete_mult = 0.5, support_without_role_mult = 0.5;
+    double beachhead_hours = 72.0, landing_window_hours = 48.0;
+    int max_units = 3;
+    Role support_needs_role = Role::LOGISTICS;
+};
+
 struct Config {
     bool loaded = false;
     std::string loaded_from;
@@ -132,6 +148,7 @@ struct Config {
     double command_loss_decay_mult = 1.5;
     double present_strength_threshold = 0.50;
     std::map<Role, double> role_loss_weights;
+    EffectsCfg effects;
     std::map<Role, int> role_unlock_level;   // minimum landing craft tech level that unlocks a role (1 when missing)
 
     // Assault
@@ -139,6 +156,7 @@ struct Config {
     double combat_capacity_pct = 0.75;
     double launch_distance_nm = 25.0;
     double sea_sustainment_days = 15.0;
+    double sea_attrition_per_day = 0.08;   // fraction of the maximum organisation an embarked division loses per day beyond the sea sustainment
     std::map<Role, int> wave_assignment;
     double mv22_hours_base = 6.0;
     double lcac_hours_base = 12.0;
@@ -316,6 +334,7 @@ inline bool load_config_from_file(const std::string &path, Config &cfg) {
         next.combat_capacity_pct = as->get_double("combat_capacity_pct", 0.75);
         next.launch_distance_nm = as->get_double("launch_distance_nm", 25.0);
         next.sea_sustainment_days = as->get_double("sea_sustainment_days", 15.0);
+        next.sea_attrition_per_day = as->get_double("sea_attrition_per_day", 0.08);
         if (const json::Value *wa = as->get("wave_assignment")) {
             for (const auto &kv : wa->obj) {
                 Role r = parse_role(kv.first);
@@ -326,6 +345,32 @@ inline bool load_config_from_file(const std::string &path, Config &cfg) {
             next.mv22_hours_base = cn->get_double("mv22_hours_base", 6.0);
             next.lcac_hours_base = cn->get_double("lcac_hours_base", 12.0);
             next.aav_acv_hours_base = cn->get_double("aav_acv_hours_base", 16.0);
+        }
+    }
+
+    if (const json::Value *ef = root.get("effects")) {
+        EffectsCfg &E = next.effects;
+        E.secondary_weight = ef->get_double("secondary_weight", 0.5);
+        E.extra_unit_factor = ef->get_double("extra_unit_factor", 0.35);
+        E.max_units = ef->get_int("max_units", 3);
+        E.recipe_incomplete_mult = ef->get_double("recipe_incomplete_mult", 0.5);
+        E.support_without_role_mult = ef->get_double("support_without_role_mult", 0.5);
+        E.beachhead_hours = ef->get_double("beachhead_hours", 72.0);
+        E.landing_window_hours = ef->get_double("landing_window_hours", 48.0);
+        E.support_needs_role = parse_role(ef->get_string("support_needs_role", "LOGISTICS"));
+        auto read_map = [](const json::Value *v, EffectMap &m) { if (v && v->is_object()) for (const auto &kv : v->obj) if (kv.second.is_number()) m[kv.first] = kv.second.nval; };
+        if (const json::Value *so = ef->get("stat_order")) for (const auto &e : so->arr) if (e.is_string()) E.stat_order.push_back(e.sval);
+        if (const json::Value *st = ef->get("stats")) for (const auto &kv : st->obj) {
+            StatInfo si; si.unit = kv.second.get_string("unit", "pct"); si.good_up = kv.second.get_string("good", "up") != "down"; si.implemented = kv.second.get_bool("implemented", false);
+            E.stats[kv.first] = si; if (std::find(E.stat_order.begin(), E.stat_order.end(), kv.first) == E.stat_order.end()) E.stat_order.push_back(kv.first);
+        }
+        if (const json::Value *rl = ef->get("roles")) for (const auto &kv : rl->obj) {
+            Role r = parse_role(kv.first); if (r == Role::NONE) continue;
+            RoleEffects re; read_map(kv.second.get("present"), re.present); read_map(kv.second.get("missing"), re.missing); E.roles[r] = re;
+        }
+        if (const json::Value *sp = ef->get("support_ships")) for (const auto &e : sp->arr) {
+            SupportRule sr; sr.prefix = e.get_string("prefix", ""); sr.max_ships = e.get_int("max_ships", 3); sr.tier_scale = e.get_double("tier_scale", 0.5); read_map(e.get("per_ship"), sr.per_ship);
+            if (!sr.prefix.empty()) E.support.push_back(sr);
         }
     }
 
@@ -506,6 +551,16 @@ struct ShipSlots {
 
 inline ShipSlots compute_ship_slots(const Config &cfg, const std::string &hull_id, const std::vector<std::string> &module_ids) {
     ShipSlots out;
+    bool is_amphib_ship = cfg.hull_bonus.count(hull_id) > 0;
+    if (!is_amphib_ship) {
+        for (const std::string &mid : module_ids) {
+            auto it = cfg.modules.find(mid);
+            if (it == cfg.modules.end()) continue;
+            const ModuleSlotSpec &m = it->second;
+            if (m.troops > 0 || m.well_deck || m.vehicle_deck) { is_amphib_ship = true; break; }
+        }
+    }
+    if (!is_amphib_ship) return out;
     bool any_amphib_module = false;
     for (const std::string &mid : module_ids) {
         auto it = cfg.modules.find(mid);

@@ -54,6 +54,7 @@ inline bool on_tf_refresh_pre(tf_refresh_cb_t cb) { auto f = sym<void (*)(tf_ref
 inline bool on_tf_refresh(tf_refresh_cb_t cb) { auto f = sym<void (*)(tf_refresh_cb_t)>("nf_shared_on_tf_refresh"); if (!f) return false; f(cb); return true; }
 inline bool on_row_ctor(row_ctor_cb_t cb) { auto f = sym<void (*)(row_ctor_cb_t)>("nf_shared_on_row_ctor"); if (!f) return false; f(cb); return true; }
 inline bool on_row_refresh(row_refresh_cb_t cb) { auto f = sym<void (*)(row_refresh_cb_t)>("nf_shared_on_row_refresh"); if (!f) return false; f(cb); return true; }
+inline bool on_row_refresh_late(row_refresh_cb_t cb) { auto f = sym<void (*)(row_refresh_cb_t)>("nf_shared_on_row_refresh_late"); if (!f) return false; f(cb); return true; }
 inline bool on_row_tooltip_pre(row_tooltip_cb_t cb) { auto f = sym<void (*)(row_tooltip_cb_t)>("nf_shared_on_row_tooltip_pre"); if (!f) return false; f(cb); return true; }
 inline bool on_row_tooltip_post(row_tooltip_cb_t cb) { auto f = sym<void (*)(row_tooltip_cb_t)>("nf_shared_on_row_tooltip_post"); if (!f) return false; f(cb); return true; }
 inline bool on_mapmode(mapmode_cb_t cb) { auto f = sym<void (*)(mapmode_cb_t)>("nf_shared_on_mapmode"); if (!f) return false; f(cb); return true; }

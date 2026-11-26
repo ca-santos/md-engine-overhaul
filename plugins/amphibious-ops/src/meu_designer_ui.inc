@@ -479,6 +479,7 @@ static bool des_handle_tooltip(uintptr_t view, uintptr_t hovered, uintptr_t tool
             auto vit = st.eval.verdicts.find(r);
             body = role_label(r);
             if (vit != st.eval.verdicts.end()) body += "\n" + (vit->second.eligible ? G + loc_or("MK_MEU_ELIGIBLE", "Eligible") : Y + loc_or("MK_MEU_INELIGIBLE", "Ineligible")) + E + ": " + vit->second.reason;
+            { std::string fx = effui::role_effects_text(r); if (!fx.empty()) body += "\n\n" + fx; }
             body += "\n" + loc_or("MK_MEU_TT_ROLE_CLICK", "Click to choose the role.");
         }
     } else if (nm.compare(0, 17, "mk_amph_comp_ico_") == 0 || nm.compare(0, 17, "mk_amph_comp_txt_") == 0) {
@@ -488,6 +489,7 @@ static bool des_handle_tooltip(uintptr_t view, uintptr_t hovered, uintptr_t tool
         title = role_label(r);
         auto vit = st.eval.verdicts.find(r);
         if (vit != st.eval.verdicts.end()) body = (vit->second.eligible ? G + loc_or("MK_MEU_ELIGIBLE", "Eligible") : Y + loc_or("MK_MEU_INELIGIBLE", "Ineligible")) + E + ": " + vit->second.reason;
+        { std::string fx = effui::role_effects_text(r); if (!fx.empty()) body += "\n\n" + fx; }
     } else if ((nm.compare(0, 14, "mk_amph_rpick_") == 0 || nm.compare(0, 14, "mk_amph_spick_") == 0) && nm.size() == 15) {
         int pidx = nm.back() - '0';
         if (pidx < 0 || pidx > 7) return false;
@@ -506,6 +508,7 @@ static bool des_handle_tooltip(uintptr_t view, uintptr_t hovered, uintptr_t tool
             if (vit != st.eval.verdicts.end()) {
                 body = (vit->second.eligible ? G + loc_or("MK_MEU_ELIGIBLE", "Eligible") : R + loc_or("MK_MEU_INELIGIBLE", "Ineligible")) + E + ": " + vit->second.reason;
             }
+            { std::string fx = effui::role_effects_text(r); if (!fx.empty()) body += "\n\n" + fx; }
         }
     } else {
         return false;

@@ -13,7 +13,7 @@ Single player, macOS build only. Needs the `shared` plugin (provides the `idle_t
 Console: `mk_embark`, `mk_disembark`, `mk_land <province id>` (own or at-war territory only), `mk_amph` (report), `mk_adopt` (repair: bind selected divisions that are in a naval transfer to the task force in their province), `mk_wings <0|1|2>`.
 
 ## Rules
-- Lift of a ship = amphibious deck (`module_light_flight_deck_1` 1.00, `_2` 1.20, `_3` 2.00, `_future_1` 1.50, `_future_2` 2.50) + 0.25 per hull generation (only on ships with such a deck), read from the real modules of the design.
+- Capacity of a ship = typed slots (troops, aviation, armor/heavy) from its real modules (`data/meu_config.json`): battery deck module + hull tier. Embarking divides the combat width of the force over the ships of the task force by primary role (armor only on ships with a well deck, aviation only with a flight deck); assault mode uses 75% of the slots (amphibious divisions within the width cap), administrative 100% (`mk_embark_admin`). If the task force cannot carry the whole selection, nothing embarks and the reason is shown. Transport weight is no longer used for embarking or shown to the player.
 - Organisation is held while embarked; the engine takes most of it when the unit comes ashore on a beach.
 - Embarked units do not use the convoy pool. Save/load: the engine keeps the transfers and the armies; the division <-> task force link and the task force <-> army link are kept in `~/Documents/Paradox Interactive/Hearts of Iron IV/amph_bound_<campaign id>.txt` and re-applied after a load (rows without a transfer after 20 s and 3 game hours are dropped).
 - Landing rules without an amphibious ship (penalties, AI bonus) are script-only, in the submod.

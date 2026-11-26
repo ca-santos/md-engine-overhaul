@@ -147,7 +147,7 @@ inline uint64_t create_group(GroupRegistry &reg, const Config &cfg, int owner_ta
     if (!name.empty()) {
         g.name = name;
     } else {
-        std::string base = (recipe_id == "CUSTOM") ? std::string("Custom MEU") : (rec ? rec->name : std::string("MEU"));
+        std::string base = (recipe_id == "CUSTOM") ? std::string("Custom Expeditionary Unit") : (rec ? rec->name : std::string("Expeditionary Unit"));
         g.name = base + " #" + std::to_string(g.id);
     }
     reg.groups[g.id] = std::move(g);
@@ -182,12 +182,12 @@ inline MeuGroup *find_group_of_tf(GroupRegistry &reg, uint64_t tf_key) {
 inline bool assign_member(GroupRegistry &reg, const Config &cfg, uint64_t group_id, const GroupMember &candidate, std::string *reason_out = nullptr, const std::set<Role> *unlocked = nullptr) {
     auto set_reason = [&](const std::string &r) { if (reason_out) *reason_out = r; };
     MeuGroup *grp = find_group(reg, group_id);
-    if (!grp) { set_reason("MEU group not found"); return false; }
+    if (!grp) { set_reason("Expeditionary Unit not found"); return false; }
     if (!candidate.unit_key) { set_reason("Invalid division key"); return false; }
 
     if (MeuGroup *cur = find_group_of_unit(reg, candidate.unit_key)) {
         if (cur->id != group_id) {
-            set_reason("Division already belongs to another MEU group (" + cur->name + ")");
+            set_reason("Division already belongs to another Expeditionary Unit (" + cur->name + ")");
             return false;
         }
     }

@@ -28,6 +28,7 @@ static std::vector<tf_refresh_cb_t> g_tf_refresh_pre_cbs;
 static std::vector<tf_refresh_cb_t> g_tf_refresh_post_cbs;
 static std::vector<row_ctor_cb_t> g_row_ctor_cbs;
 static std::vector<row_refresh_cb_t> g_row_refresh_cbs;
+static std::vector<row_refresh_cb_t> g_row_refresh_late_cbs;   // run after all the others: a plugin that hides a widget another plugin shows
 static std::vector<row_tooltip_cb_t> g_row_tt_pre_cbs;
 static std::vector<row_tooltip_cb_t> g_row_tt_post_cbs;
 static std::vector<mapmode_cb_t> g_mapmode_cbs;
@@ -68,6 +69,7 @@ __attribute__((visibility("default"))) void nf_shared_on_tf_refresh_pre(tf_refre
 __attribute__((visibility("default"))) void nf_shared_on_tf_refresh(tf_refresh_cb_t cb) { add_unique(g_tf_refresh_post_cbs, cb); }
 __attribute__((visibility("default"))) void nf_shared_on_row_ctor(row_ctor_cb_t cb) { add_unique(g_row_ctor_cbs, cb); }
 __attribute__((visibility("default"))) void nf_shared_on_row_refresh(row_refresh_cb_t cb) { add_unique(g_row_refresh_cbs, cb); }
+__attribute__((visibility("default"))) void nf_shared_on_row_refresh_late(row_refresh_cb_t cb) { add_unique(g_row_refresh_late_cbs, cb); }
 __attribute__((visibility("default"))) void nf_shared_on_row_tooltip_pre(row_tooltip_cb_t cb) { add_unique(g_row_tt_pre_cbs, cb); }
 __attribute__((visibility("default"))) void nf_shared_on_row_tooltip_post(row_tooltip_cb_t cb) { add_unique(g_row_tt_post_cbs, cb); }
 __attribute__((visibility("default"))) void nf_shared_on_mapmode(mapmode_cb_t cb) { add_unique(g_mapmode_cbs, cb); }
@@ -202,6 +204,7 @@ MK_HOOK(ui_row_refresh, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintp
     uintptr_t r = mkhook_orig_ui_row_refresh(a, b, c, d, e, f);
     if (!a || !b) return r;
     for (row_refresh_cb_t cb : snapshot(g_row_refresh_cbs)) cb(a, b);
+    for (row_refresh_cb_t cb : snapshot(g_row_refresh_late_cbs)) cb(a, b);
     return r;
 }
 

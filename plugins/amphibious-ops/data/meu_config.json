@@ -402,11 +402,11 @@
     },
     "modules": {
       "module_light_flight_deck_1": {
-        "aviation": 4,
-        "troops": 6,
-        "heavy": 4,
-        "well_deck": false,
-        "vehicle_deck": false,
+        "aviation": 2,
+        "troops": 8,
+        "heavy": 8,
+        "well_deck": true,
+        "vehicle_deck": true,
         "flight_deck": true,
         "legacy_lift": 1.00
       },
@@ -422,29 +422,47 @@
       "module_light_flight_deck_3": {
         "aviation": 10,
         "troops": 10,
-        "heavy": 4,
-        "well_deck": false,
-        "vehicle_deck": false,
+        "heavy": 6,
+        "well_deck": true,
+        "vehicle_deck": true,
         "flight_deck": true,
         "legacy_lift": 2.00
       },
       "module_light_flight_deck_future_1": {
         "aviation": 8,
         "troops": 10,
-        "heavy": 6,
-        "well_deck": false,
-        "vehicle_deck": false,
+        "heavy": 8,
+        "well_deck": true,
+        "vehicle_deck": true,
         "flight_deck": true,
         "legacy_lift": 1.50
       },
       "module_light_flight_deck_future_2": {
         "aviation": 12,
         "troops": 12,
-        "heavy": 6,
-        "well_deck": false,
-        "vehicle_deck": false,
+        "heavy": 8,
+        "well_deck": true,
+        "vehicle_deck": true,
         "flight_deck": true,
         "legacy_lift": 2.50
+      },
+      "module_light_flight_deck_dock_1": {
+        "aviation": 0,
+        "troops": 6,
+        "heavy": 12,
+        "well_deck": true,
+        "vehicle_deck": true,
+        "flight_deck": false,
+        "legacy_lift": 1.20
+      },
+      "module_light_flight_deck_assault_1": {
+        "aviation": 6,
+        "troops": 9,
+        "heavy": 5,
+        "well_deck": true,
+        "vehicle_deck": true,
+        "flight_deck": true,
+        "legacy_lift": 1.60
       },
       "module_amphib_well_deck_1": {
         "aviation": 0,
@@ -488,7 +506,7 @@
         "heavy": 0,
         "well_deck": false,
         "vehicle_deck": false,
-        "flight_deck": true,
+        "flight_deck": false,
         "legacy_lift": 0.00
       },
       "module_helipads_2": {
@@ -497,7 +515,7 @@
         "heavy": 0,
         "well_deck": false,
         "vehicle_deck": false,
-        "flight_deck": true,
+        "flight_deck": false,
         "legacy_lift": 0.00
       },
       "module_helipads_3": {
@@ -506,10 +524,61 @@
         "heavy": 0,
         "well_deck": false,
         "vehicle_deck": false,
-        "flight_deck": true,
+        "flight_deck": false,
         "legacy_lift": 0.00
       }
     }
+  },
+  "effects": {
+    "_comment": "Buffs and debuffs of an Expeditionary Unit. Values are fractions (0.08 = +8%) unless the stat unit says days/hours. A role gives its 'present' effects while a member with that role has at least present_strength_threshold strength (primary role counts 1, secondary secondary_weight; extra divisions of the same role add extra_unit_factor each up to max_units). Benefits are scaled by cohesion and halved while the recipe is incomplete; drawbacks never are. 'missing' applies to a role the recipe requires but nobody fills. 'implemented': false only marks stats the game layer does not apply yet (the tooltips say so).",
+    "secondary_weight": 0.5,
+    "extra_unit_factor": 0.35,
+    "max_units": 3,
+    "recipe_incomplete_mult": 0.5,
+    "beachhead_hours": 72,
+    "landing_window_hours": 48,
+    "stat_order": ["soft_attack", "hard_attack", "attack", "defense", "breakthrough", "speed", "landing_attack", "beachhead_defense", "supply_use", "org_recovery", "embarked_recovery", "prep_time", "landing_org", "sustain_days", "cohesion_gain", "cohesion_decay"],
+    "stats": {
+      "soft_attack":       {"unit": "pct",  "good": "up",   "implemented": true},
+      "hard_attack":       {"unit": "pct",  "good": "up",   "implemented": true},
+      "attack":            {"unit": "pct",  "good": "up",   "implemented": true},
+      "defense":           {"unit": "pct",  "good": "up",   "implemented": true},
+      "breakthrough":      {"unit": "pct",  "good": "up",   "implemented": true},
+      "speed":             {"unit": "pct",  "good": "up",   "implemented": true},
+      "landing_attack":    {"unit": "pct",  "good": "up",   "implemented": true},
+      "beachhead_defense": {"unit": "pct",  "good": "up",   "implemented": true},
+      "supply_use":        {"unit": "pct",  "good": "down", "implemented": true},
+      "org_recovery":      {"unit": "pct",  "good": "up",   "implemented": true},
+      "embarked_recovery": {"unit": "pct",  "good": "up",   "implemented": true},
+      "prep_time":         {"unit": "pct",  "good": "down", "implemented": true},
+      "landing_org":       {"unit": "pct",  "good": "up",   "implemented": true},
+      "sustain_days":      {"unit": "days", "good": "up",   "implemented": true},
+      "cohesion_gain":     {"unit": "pct",  "good": "up",   "implemented": true},
+      "cohesion_decay":    {"unit": "pct",  "good": "down", "implemented": true}
+    },
+    "roles": {
+      "COMMAND":   {"present": {"cohesion_gain": 0.1, "prep_time": -0.04, "defense": 0.01, "speed": -0.01, "soft_attack": -0.01},
+                    "missing": {"cohesion_decay": 0.2, "prep_time": 0.04}},
+      "INFANTRY":  {"present": {"soft_attack": 0.055, "defense": 0.03, "beachhead_defense": 0.04, "org_recovery": 0.02, "hard_attack": -0.03, "breakthrough": -0.01},
+                    "missing": {"defense": -0.04}},
+      "ARMOR":     {"present": {"hard_attack": 0.065, "breakthrough": 0.055, "speed": 0.02, "soft_attack": -0.015, "defense": -0.01, "supply_use": 0.04, "prep_time": 0.02},
+                    "missing": {"hard_attack": -0.03}},
+      "FIRES":     {"present": {"soft_attack": 0.04, "landing_attack": 0.04, "defense": -0.015, "speed": -0.015, "supply_use": 0.015},
+                    "missing": {"landing_attack": -0.04}},
+      "AVIATION":  {"present": {"hard_attack": 0.05, "defense": 0.02, "sustain_days": -0.5, "supply_use": 0.01},
+                    "missing": {"defense": -0.015}},
+      "LOGISTICS": {"present": {"supply_use": -0.05, "org_recovery": 0.04, "sustain_days": 3, "landing_org": 0.04, "soft_attack": -0.01, "hard_attack": -0.01, "breakthrough": -0.01},
+                    "missing": {"sustain_days": -4, "supply_use": 0.06}},
+      "RAID":      {"present": {"landing_attack": 0.05, "prep_time": -0.06, "speed": 0.025, "soft_attack": 0.025, "defense": -0.025, "hard_attack": -0.025},
+                    "missing": {"prep_time": 0.04}}
+    },
+    "support_needs_role": "LOGISTICS",
+    "support_without_role_mult": 0.5,
+    "support_ships": [
+      {"prefix": "support_ship_",              "max_ships": 4, "tier_scale": 0.5, "per_ship": {"sustain_days": 1.5, "supply_use": -0.02}},
+      {"prefix": "repair_ship_",               "max_ships": 3, "tier_scale": 0.5, "per_ship": {"embarked_recovery": 0.04, "org_recovery": 0.03}},
+      {"prefix": "floating_harbor_equipment_", "max_ships": 2, "tier_scale": 0.5, "per_ship": {"landing_org": 0.08, "prep_time": -0.05}}
+    ]
   },
   "cohesion": {
     "initial": 100.0,
@@ -535,6 +604,7 @@
     "combat_capacity_pct": 0.75,
     "launch_distance_nm": 25.0,
     "sea_sustainment_days": 15.0,
+    "sea_attrition_per_day": 0.08,
     "wave_assignment": {
       "AVIATION": 1,
       "RAID": 1,
