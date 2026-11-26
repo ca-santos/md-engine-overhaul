@@ -17,3 +17,10 @@ Facts to remember
 - Test: open the raid window once on a target, then `tools/inject/autoraid.cc`, unpause, click the red Launch button.
 
 Open items: per-ship range, refund and ship-loss paths, the 17 new raids, panel size, submarines.
+
+## Added 2026-11-26 (details: `docs/missile-raids.md`, `docs/raid-engine-notes-ui.md`)
+- A reserved raid's requirement is satisfied by a fake composition built from the missiles really reserved (`g_resv[..].takes`), not from `g_last`; a wrong group made the game cancel raids 2 to 5 s after creation (`raid_canceled_no_unit`).
+- `raid_valid` logs the failing sub-check for any raid with a reservation. `raid_slot11` logs the salvo ratio; its "NO salvo" lines are other raids evaluated by the UI.
+- Map icons and targets: an icon is a province record (`*(M+0x160)`), a target has its own list of raid types (`*(M+0x148)`); `building` targets are one per province, `state` targets one per state. Raid types of the mod without a base counterpart (rail_way, infrastructure, internet_station, industrial_complex, arms_factory, fuel_silo, dockyard) therefore use `state = { <building> > 0 }`; they share the state row (window `raid_map_details_window.gui` has 9 slots per row, the submod copy) and have their own icons (`make_raid_icons.sh`).
+- Tools: `dev/inject/raidicons.cc` (dump icons and targets, mod-only targets, lone icons), `dev/inject/raidchance.cc` (success chance factor by factor of a live raid; written, not yet run).
+- Open: the success chance dropped from 75% to 11% once after creating a raid (not reproduced; salvo key ruled out).

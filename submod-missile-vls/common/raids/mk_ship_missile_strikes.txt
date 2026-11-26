@@ -1265,8 +1265,8 @@ types = {
 		target_icon = GFX_other_target_icon
 
 		target_type = {
-			building = {
-				type = fuel_silo
+			state = {
+				fuel_silo > 0
 			}
 		}
 
@@ -1673,8 +1673,8 @@ types = {
 		target_icon = GFX_other_target_icon
 
 		target_type = {
-			building = {
-				type = rail_way
+			state = {
+				rail_way > 0
 			}
 		}
 
@@ -2081,8 +2081,8 @@ types = {
 		target_icon = GFX_other_target_icon
 
 		target_type = {
-			building = {
-				type = industrial_complex
+			state = {
+				industrial_complex > 0
 			}
 		}
 
@@ -2285,8 +2285,8 @@ types = {
 		target_icon = GFX_other_target_icon
 
 		target_type = {
-			building = {
-				type = arms_factory
+			state = {
+				arms_factory > 0
 			}
 		}
 
@@ -2489,8 +2489,8 @@ types = {
 		target_icon = GFX_other_target_icon
 
 		target_type = {
-			building = {
-				type = dockyard
+			state = {
+				dockyard > 0
 			}
 		}
 
@@ -2693,8 +2693,8 @@ types = {
 		target_icon = GFX_other_target_icon
 
 		target_type = {
-			building = {
-				type = infrastructure
+			state = {
+				infrastructure > 0
 			}
 		}
 
@@ -3305,8 +3305,8 @@ types = {
 		target_icon = GFX_other_target_icon
 
 		target_type = {
-			building = {
-				type = internet_station
+			state = {
+				internet_station > 0
 			}
 		}
 

@@ -110,3 +110,9 @@ See `docs/missile-system.md` section 11.
 | The written `country_raids_view.gui` parses strictly, its other 13 windows equal the old file's, and all 59 names the plugin looks up exist exactly once | script over the file in the submod (not the JSON); names taken from `mk_raidui.h` | `docs/missile-raids.md` Layout v2 |
 | All 48 sprites it names are known; one has no texture file in this install | `GFX_mk_active_tile` -> `button_121x38_green.dds` (also in the old file) | same |
 | Not verified | behaviour in the running game (visibility per raid type, clicks on the new buttons, tooltips, the taller window for the other raid types) | owner's test |
+
+| Reserved raid of `divisions_cruise_missile_strike` no longer canceled; raid launched and ended | `P53 reserved requirement ... -> 1; old g_last fake -> 0`, then `P51 raid launch`, `P53 raid end outcome 2` (2026-11-26) | `build/game/modkit/modkit.log` of that run |
+| Submarine in an owned port refills a wing by itself | Boise emptied, full after about 40 game hours (variant C instead of D) (2026-11-26) | `docs/missile-ship-logistics.md` section 8 |
+| After moving 7 raid types to state targets: 0 mod-only targets, 0 lone icons (before 211 and 68), 540 icons, `rail_way > 0` / `internet_station > 0` hold in state scope (146 / 117 targets) | `raidicons.cc` before and after (2026-11-26) | `docs/missile-raids.md` |
+| Plan Raid window (9 slots per row) and the seven new icons look right | owner's check in game (2026-11-26) | owner |
+| Not verified | the crash after a load is gone (the fix rejects owner ids outside 1..4095; the crash was not reproduced); the 75% -> 11% drop (not reproduced) | |

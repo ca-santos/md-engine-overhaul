@@ -34,3 +34,8 @@ Lab scripts and injector snippets are not temporary: they stay in `plugins/<plug
 
 ## Before and after a run (2026-11-26)
 Read `Documents/Paradox Interactive/Hearts of Iron IV/logs/error.log` of the last start: it lists every `.gui` and `.yml` parse error of the mod (the cause of invisible widgets and missing localisation). Restart the game only when the owner says so each time, after the static checks (`docs/division-designer-panel.md`). Window capture (`screencapture -l <id>`) of the game window only; it can fail while the window is not on screen.
+
+## Learned 2026-11-26
+- Before a run and after a start: `ls build/game/modkit` must show `plugins`, `mods`, `modkit.log`; another session or the owner running `./hoi4nf build` recreates the folder (log lost, or the game starts without plugins). After a `build` run `install`. Ask that nobody builds during a test.
+- A paused game proves nothing about time: log `mk::hours()`, unpause with `tools/inject/unpause.mm` (space key to the game window, no mouse), pause again at the end.
+- Wait for `a game was loaded` in the log before injecting; do not load another save in the same run when a crash is being investigated.

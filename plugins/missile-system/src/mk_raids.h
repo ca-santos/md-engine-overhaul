@@ -190,6 +190,13 @@ MK_HOOK(raid_amt, uintptr_t, (uintptr_t req, uintptr_t comp, uintptr_t c, uintpt
         if (reserved) {   // missiles were already taken at creation: the requirement is met by definition (a fake composition with exactly the minimum)
             mag::rd(req + 0xe0, &minv, 4); mag::rd(req + 0xe4, &minf, 1); long mn = (long)(minf ? minv : 1) * 100000L; raids::Fake fk2; std::map<uintptr_t, long> none; raids::build_fake(fk2, none, mn);
             if (fk2.l2[0]) { fk2.l2[1] = (uint64_t)mn; fk2.l1[2] = (uint64_t)mn; }
+            // The composition is built from the missiles really reserved for this raid (their variants and archetype groups). The old fake used the last variant any pooled call had seen (g_last), which after a restart
+            // can be a variant of another group than the one this raid type asks for (requirement false -> raid_canceled_no_unit, seen 2026-11-26 with divisions_cruise_missile_strike).
+            std::map<uintptr_t, long> rpool; { std::lock_guard<std::mutex> l(raids::g_rmx); for (auto &kv : raids::g_resv) if (kv.second.wing == wp) for (auto &t : kv.second.takes) if (t.equip && t.n > 0) rpool[t.equip] += t.n; }
+            if (!rpool.empty()) { long tot = 0; for (auto &kv : rpool) tot += kv.second; long need_n = (long)(minf ? minv : 1); if (tot < need_n) rpool.begin()->second += need_n - tot;
+                raids::Fake fk3; raids::build_fake(fk3, rpool, mn); uintptr_t r3 = mkhook_orig_raid_amt(req, (uintptr_t)fk3.comp, c, d, e, f);
+                static int rl2 = 20; if (rl2-- > 0) { uintptr_t r2 = mkhook_orig_raid_amt(req, (uintptr_t)fk2.comp, c, d, e, f); mk_log("P53 reserved requirement of wing %p: min %d(%d), reserved variants %zu (lists %d/%d) -> %d; old g_last fake -> %d", (void *)wp, minv, (int)minf, rpool.size(), *(int *)(fk3.comp + 0x14), *(int *)(fk3.comp + 0x2c), (int)(r3 & 0xff), (int)(r2 & 0xff)); }
+                if ((r3 & 0xff) != 0) return r3; }
             return mkhook_orig_raid_amt(req, (uintptr_t)fk2.comp, c, d, e, f);
         }
         if (use) {
@@ -278,6 +285,9 @@ MK_HOOK(raid_slot11, uintptr_t, (uintptr_t mod, uintptr_t country, uintptr_t typ
     int kind = 0; if (!raids::g_salvo.empty() && mag::rd(mod + 8, &kind, 4)) {
         raids::SalvoKey k; k.type = type; bool ok = true; for (int i = 0; i < 5; i++) ok = ok && mag::rd(target + 8 * i, &k.t[i], 8);
         auto it = ok ? raids::g_salvo.find(k) : raids::g_salvo.end();
+        { static int nf = 30; if (nf > 0 && it == raids::g_salvo.end() && (kind == 0x2eb6 || kind == 0x2fce || kind == 0x317c)) { nf--;   // diagnostic 2026-11-26: success chance 75% in the setup window but 11% after creation
+              mk_log("P57 slot11 kind 0x%x: NO salvo for type %p target %llx %llx %llx %llx %llx (read ok %d); %zu salvo key(s):", kind, (void *)type, (unsigned long long)k.t[0], (unsigned long long)k.t[1], (unsigned long long)k.t[2], (unsigned long long)k.t[3], (unsigned long long)k.t[4], (int)ok, raids::g_salvo.size());
+              int n = 0; for (auto &kv : raids::g_salvo) { if (n++ >= 3) break; mk_log("P57   key type %p target %llx %llx %llx %llx %llx ratio %.2f", (void *)kv.first.type, (unsigned long long)kv.first.t[0], (unsigned long long)kv.first.t[1], (unsigned long long)kv.first.t[2], (unsigned long long)kv.first.t[3], (unsigned long long)kv.first.t[4], kv.second); } } }
         if (it != raids::g_salvo.end()) {
             int64_t w = 0, ref = 0, sref = 0, sw = 0; mag::rd(mod + 0x10, &w, 8); mag::rd(mod + 0x18, &ref, 8); mag::rd(mod + 0x20, &sref, 8); mag::rd(mod + 0x28, &sw, 8);
             // which success factor this is: by its weight and reference (the values of the success_factors of mk_ship_missile_strikes.txt); the kind ids are logged to hard code them later
@@ -288,6 +298,7 @@ MK_HOOK(raid_slot11, uintptr_t, (uintptr_t mod, uintptr_t country, uintptr_t typ
             if (term == 1) {
                 double tn = (w != sw) ? (0.0 - (double)sw) / (double)(w - sw) : 0.5; if (tn < 0) tn = 0; if (tn > 1) tn = 1;
                 double R = it->second; double t = R >= 1.0 ? tn + (1.0 - tn) * std::min(1.0, (R - 1.0) / (strike::FULL_RATIO - 1.0)) : tn * (R < 0 ? 0 : R);   // 0 = full penalty, 1 = neutral, FULL_RATIO = full bonus
+                { static double lastR = -1; static int fl = 30; if (fl > 0 && fabs(R - lastR) > 1e-6) { fl--; lastR = R; mk_log("P57 slot11 salvo term: ratio %.2f -> t %.2f, tn %.2f, result %.2f (sref %.2f, ref %.2f)", R, t, tn, ((double)sref + t * (double)(ref - sref)) / 1e5, sref / 1e5, ref / 1e5); } }
                 return (uintptr_t)(int64_t)((double)sref + t * (double)(ref - sref));
             }
             if (ss && ss->agi > 0 && term == 2) return (uintptr_t)(int64_t)ss->agi;
@@ -314,7 +325,8 @@ extern "C" {
 MK_ORIG(raid_valid, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
 MK_HOOK(raid_valid, uintptr_t, (uintptr_t raid, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
     uintptr_t r = mkhook_orig_raid_valid(raid, b, c, d, e, f);
-    static int vl = 12; if ((r & 0xff) == 0 && vl > 0 && raids::g_pending.valid) { vl--; uintptr_t sl = mk_slide(); typedef uintptr_t (*f1)(uintptr_t); typedef uintptr_t (*f2)(uintptr_t, uintptr_t);
+    static int vl = 30; bool ours = false; if ((r & 0xff) == 0 && vl > 0) { std::lock_guard<std::mutex> l(raids::g_rmx); ours = raids::g_resv.count(raid) > 0; }   // g_pending is cleared at creation, so the old test never fired: a raid with a reservation is ours
+    if ((r & 0xff) == 0 && vl > 0 && (ours || raids::g_pending.valid)) { vl--; uintptr_t sl = mk_slide(); typedef uintptr_t (*f1)(uintptr_t); typedef uintptr_t (*f2)(uintptr_t, uintptr_t);
         uintptr_t src = raid + 0xd0, unit = raid + 0xc0, type = 0; mag::rd(raid + 0x90, &type, 8);
         int a_src = (int)(((f1)(0x10153e1a0 + sl))(src) & 0xff); uintptr_t loc = ((f1)(0x10153e7a0 + sl))(src); int owner = -1, actor = -1; if (loc) mag::rd(loc + 0x188, &owner, 4); uint64_t ac = 0; if (mag::rd(raid + 0x58, &ac, 8) && ac) mag::rd(ac + 8, &actor, 4);
         int a_tgt = (int)(((f1)(0x101546c60 + sl))(raid + 0x98) & 0xff), a_unit = (int)(((f1)(0x101551290 + sl))(unit) & 0xff), a_bound = (int)(((f2)(0x101551430 + sl))(unit, raid) & 0xff), a_req = type ? (int)(((f2)(0x101523090 + sl))(type, unit) & 0xff) : -1;
@@ -381,7 +393,8 @@ MK_HOOK(raid_create, uintptr_t, (uintptr_t data, uintptr_t type, uintptr_t targe
 namespace raids {
 static inline bool ship_in_port(uintptr_t ship) {   // the fleet sits in a land province (a port) owned by us or by a country of our faction; at sea the province has no owner
     uint64_t fl = 0, prov = 0; int owner = 0; if (!mag::rd(ship + 0x6f0, &fl, 8) || !mag::ptr_like(fl) || !mag::rd(fl + 0x1f0, &prov, 8) || !mag::ptr_like(prov) || !mag::rd(prov + 0x188, &owner, 4)) return true;
-    if (owner == 0) return false; int pc = mk::player_country(); if (owner == pc) return true;
+    if (owner == 0) return false; if (owner < 0 || owner > 4095) return false;   /* stale fleet/province right after a load: the game's country lookup has no bounds check and crashed on a garbage id (2026-11-26) */
+    int pc = mk::player_country(); if (owner == pc) return true;
     typedef void *(*cf)(const int *); typedef uint8_t (*sf)(void *, const int *); void *oc = ((cf)(uintptr_t)(0x101277ac0 + mk_slide()))(&owner); if (!oc) return false;
     return ((sf)(uintptr_t)(0x1012560c0 + mk_slide()))(oc, &pc) != 0;   // same faction
 }

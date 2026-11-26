@@ -31,3 +31,4 @@ Every important interface finding (a format rule, a native call, a draw-order ef
 3. add the check to `tools/gui_check.py` when a script can catch it;
 4. say so in the commit message.
 Do not leave a discovery only in the chat.
+- Raid map icon window ("Plan Raid", `raid_map_details_window.gui`): the game sets its height to the sum of ALL target rows (list box is fixed at 275); the grid `max_slots` limits icons per row. Many rows in one icon = blank space. Keep targets per icon low (state targets instead of one building target per province). Details in `docs/gui-interface-guide.md` section 7.

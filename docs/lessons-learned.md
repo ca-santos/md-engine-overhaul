@@ -59,3 +59,21 @@ A scan that reads thousands of fields with `mach_vm_read_overwrite` (0.5 us each
 
 ## Keep the diagnostics (owner decision, 2026-11-23)
 Diagnostics, lab scripts and injector snippets written to find a problem are kept in `plugins/<plugin>/dev/` instead of being removed when the feature works: the next feature (here: army per task force, landing picker, origin hooks) reused the flow injector, the sea probe, the war flag and the lab skeleton and saved a day of work. The cost is a few exported functions in a separate `.inc` file; production code keeps only `volatile int` switches. See `plugins/amphibious-ops/dev/README.md` and `CLAUDE.md`.
+
+## A diagnostic gated by transient state never fires (2026-11-26)
+The `raid_valid` diagnostic (which sub-check of a canceled raid failed) only ran while `g_pending.valid` was set, but `g_pending` is cleared at raid creation, so the diagnostic was silent in exactly the case it was written for. Gate a diagnostic on state that survives until the event (here: the raid has a reservation in `g_resv`). When a diagnostic prints nothing, check its gate before concluding "nothing failed".
+
+## Compare the old and the new method in the same run (2026-11-26)
+For the canceled reserved raid the fix and the old code were both evaluated once and logged side by side (`P53 reserved requirement ... -> 1; old g_last fake -> 0`). One run then proved the cause and the fix; no second run was needed. Do this whenever a fix replaces a computation: keep the old one as a logged fallback for a while.
+
+## A paused game proves nothing about time (2026-11-26)
+A reload test that waits real seconds while the game is paused says nothing. Log the game hour (`mk::hours()`) in every probe; the injector `tools/inject/unpause.mm` toggles the pause by posting the space key to the game window (no mouse), so time-based tests can be run and the game paused again.
+
+## Another session can wipe the build directory (2026-11-26)
+Two Claude sessions (or the owner) working in this folder can run `./hoi4nf build` while a test is running: it recreates `build/game/modkit`, the plugins folder and `modkit.log` vanish (the running game keeps writing to a deleted file, nothing can be read) or the game starts without plugins. Before and after a start check `ls build/game/modkit` (needs `plugins`, `mods`, `modkit.log`), the plugin load lines (`1 dylib(s)` / `loaded (N hook(s))`) and the hook count; run `./hoi4nf install` after a `build`. Ask the owner that nobody builds during a test.
+
+## Game functions that index tables by id have no bounds check (2026-11-26)
+`FUN_101277ac0` (country by id) reads `table[id]` with no check; an id read through a stale pointer right after loading a save crashed the game (SIGSEGV at `0x101277bf7`, about 5 s after the load). Validate every id that comes from memory (`ship_in_port` now rejects owners outside 1..4095) before passing it to a game lookup.
+
+## Fix the data before writing a hook (2026-11-26)
+The blank space in the "Plan Raid" window, the lone map icons and the repeated rows had one cause in the data: raid types with `target_type = building` create a target per province. Moving seven raid types to `state = { ... }` removed 68 lone icons with no native code. Before hooking the window, count what the data produces (dump tool `plugins/missile-system/dev/inject/raidicons.cc`) and see whether the data can be changed.

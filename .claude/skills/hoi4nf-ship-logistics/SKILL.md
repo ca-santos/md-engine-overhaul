@@ -12,3 +12,8 @@ Read `docs/missile-ship-logistics.md`. Summary of what is true:
 - Do not: undo increases in a loop, send manual move orders to ships on a mission, call mission commands with invented ids, use "idle" heuristics based on positions, hold a lock while calling an original.
 - Switches: `MK_IDLE_RETURN`, `MK_IDLE_RETURN_BELOW`, `MK_GUARD_REVERT`, `MK_RETURN`.
 - Test with `tools/inject/drainnamed.cc`, `emptyone.cc`, `missionid.cc`, `portcheck.cc` and game time; see `hoi4nf-test-in-game`.
+
+## Submarines and tools (2026-11-26)
+- A missile submarine in an owned port refills a wing by itself in about 40 game hours (Confirmed with USS Boise; the game may choose another variant than the wing had). Details in `docs/missile-ship-logistics.md` section 8.
+- Probes in `plugins/missile-system/dev/inject/`: `subreload.cc` (ship state, wings, capacity, game hour), `stockdump.cc` (stockpile), `draininport.cc` (empty a wing to test a reload).
+- A time-based test needs the game running: log `mk::hours()` and unpause with `tools/inject/unpause.mm` (posts the space key, no mouse).

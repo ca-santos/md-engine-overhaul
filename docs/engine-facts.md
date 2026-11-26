@@ -72,3 +72,6 @@ Raids (see `missile-raids.md` for the full list)
 
 Interface (new)
 - Find a child by name: button `vfn +0x88`, text box `vfn +0x98`, signature `(container, name, len, 1)`; show/hide = clear/set flag `0x10` at `+0x65` plus `vfn +0x78/+0x80`.
+
+- Country by id `FUN_101277ac0(&id)` indexes a table with `id` and has no bounds check (Confirmed by disassembly and a crash 2026-11-26); validate ids read from memory.
+- Raid targets and map icons: see `docs/raid-engine-notes-ui.md` section "Map icons and raid targets" (icon = province, target records, `state` vs `building` targets).

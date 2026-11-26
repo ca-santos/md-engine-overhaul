@@ -26,7 +26,7 @@ spriteTypes = {
 	}
 	spriteType = {
 		name = "GFX_raid_type_icon_mk_ship_strike_fuel_silo"
-		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_strike_fuel_silo.dds"
 	}
 	spriteType = {
 		name = "GFX_raid_type_icon_mk_ship_strike_supply_node"
@@ -34,7 +34,7 @@ spriteTypes = {
 	}
 	spriteType = {
 		name = "GFX_raid_type_icon_mk_ship_strike_rail_way"
-		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_strike_rail_way.dds"
 	}
 	spriteType = {
 		name = "GFX_raid_type_icon_mk_ship_strike_fossil_powerplant"
@@ -42,19 +42,19 @@ spriteTypes = {
 	}
 	spriteType = {
 		name = "GFX_raid_type_icon_mk_ship_strike_industrial_complex"
-		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_strike_industrial_complex.dds"
 	}
 	spriteType = {
 		name = "GFX_raid_type_icon_mk_ship_strike_arms_factory"
-		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_strike_arms_factory.dds"
 	}
 	spriteType = {
 		name = "GFX_raid_type_icon_mk_ship_strike_dockyard"
-		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_strike_dockyard.dds"
 	}
 	spriteType = {
 		name = "GFX_raid_type_icon_mk_ship_strike_infrastructure"
-		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_strike_infrastructure.dds"
 	}
 	spriteType = {
 		name = "GFX_raid_type_icon_mk_ship_strike_coastal_bunker"
@@ -66,6 +66,6 @@ spriteTypes = {
 	}
 	spriteType = {
 		name = "GFX_raid_type_icon_mk_ship_strike_internet_station"
-		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds"
+		texturefile = "gfx/interface/military_raids/map_icons/raid_mk_ship_strike_internet_station.dds"
 	}
 }
