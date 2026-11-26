@@ -27,7 +27,7 @@ Owner decisions (2026-11-26): scope = core plus a **minimal panel** (a simple bu
 1. ~~Runtime core, registry, persistence~~ done.
 2. ~~Console commands and flow/lab commands~~ done.
 3. ~~Army creation and assignment~~ done.
-4. Panel button (needs the army header UI research).
+4. ~~Panel button~~ done (army header, 2026-11-26).
 5. Map icon at sea.
 6. Test with a real save made after forming a group (key of the native army after load), and the recipes of other countries.
 
@@ -42,6 +42,8 @@ Owner decisions (2026-11-26): scope = core plus a **minimal panel** (a simple bu
 - The lab (`dev/labs/amph_lab_meu_badge.sh`) loaded fine, installed the hooks and showed **0 badges: the badge setup runs only when the army list window is built**, so it needs the army list opened by hand. Lab commands `badgelist` and `badgeclick` work once a badge exists.
 
 - First in-game look (owner screenshot): the label "MEU" appeared in the header but no button plate and no tooltip. Findings: the army is kept by the badge as a handle `{0x35, id}` at `view+0x1f8` (the first version scanned for a pointer and hid the button); the button object was identical to the game's `select_all_button` in flags/state/position but drew nothing: changed to a cornered quad with an explicit size (see `gui-interface-guide.md`); the tooltip is matched by widget name as well as pointer.
+
+- **Confirmed in the owner\'s game (2026-11-26, save "Teste AMPH 2")**: with the cornered quad button, hovering the button reached the badge tooltip hook (`'mk_meu_btn' (our button)`), one click formed group 1 from the two divisions of "Army 1" (roles INFANTRY/FIRES each; DEFAULT recipe: INFANTRY filled, LOGISTICS missing, so not READY), **reusing Army 1** (army key `100000035`), and a second click disbanded it ("2 division(s) stay in their army"). The badge army handle at `view+0x1f8` worked.
 
 ## Not decided / open
 - Which army header or panel carries the button (research of the army UI pending).
