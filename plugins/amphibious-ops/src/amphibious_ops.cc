@@ -126,6 +126,7 @@ static std::string resolve_fleet_name(uintptr_t fleet) {
 
 } // namespace amph
 #include "meu_designer.h"
+#include "meu_group.h"
 // =============================================================================
 // Bound transfers (embarkation core, see docs/amphibious-embarkation-plan.md and docs/amphibious-engine-notes.md sections 8-10).
 // A bound transfer is a CNavalUnitTransfer whose per-tick processing (FUN_1008afbe0: arrival test, re-routing, landing) is taken over by this plugin:
@@ -243,6 +244,7 @@ static void amph_roles_save() {
     fclose(f);
     rename(tmp.c_str(), p.c_str());
 }
+static void amph_meu_groups_load();   // defined in meu_runtime.inc
 static void amph_roles_load() {
     g_amph_roles_loaded = true;
     amph::designer::g_tpl_roles_by_id.clear();
@@ -1093,7 +1095,7 @@ extern "C" __attribute__((visibility("default"))) bool mk_amph_append_ship_toolt
     std::string *t = (std::string *)((uint8_t *)tooltip_str + 0x18); t->append(b); return true; }   // the caller passes the tooltip object: its text is a std::string at +0x18 (the caller itself writes its own texts there)
 __attribute__((visibility("default"))) void mk_amph_poll() {
     if (g_amph_load_flag) { g_amph_load_flag = false; g_mode_tf = 0; g_mode_armed = false; g_all_items.clear(); g_chip_items.clear(); g_mis_items.clear(); g_mis_sig.clear(); g_dim_state.clear(); g_dim_pending.clear(); g_tf_army.clear(); g_wing_claimed.clear(); /* designer state is kept: its setup runs during the load, before this poll (see des_ensure) */ amph_land_reset(); amph::g_remembered_keys.clear(); g_dim_active = false; { std::lock_guard<std::mutex> g(g_loss_mu); g_losses.clear(); } mk_log("[amph] a game was loaded: bindings and map-counter registries reset"); }
-    if (!g_amph_roles_loaded && g_amph_load_finished && mk::hours() > 0) amph_roles_load();
+    if (!g_amph_roles_loaded && g_amph_load_finished && mk::hours() > 0) { amph_roles_load(); amph_meu_groups_load(); }
     { static auto tr0 = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
       if (!g_amph_rebound && !g_amph_load_flag && g_amph_load_finished && std::chrono::duration<double>(nw - g_amph_load_done).count() > 1.5 && std::chrono::duration<double>(nw - tr0).count() > 0.5 && mk::hours() > 0) { tr0 = nw; amph_rebind_from_sidecar(); } }   // right after a load, from the poll: a paused game has no transfer ticks to do it
     PerfScope _all(PF_POLL_ALL);
@@ -1306,6 +1308,7 @@ __attribute__((constructor)) static void amph_shared_reg() {
 }  // namespace
 
 #include "meu_designer_ui.inc"
+#include "meu_runtime.inc"
 #include "../dev/meu_designer_dev.inc"   // Division Designer lab entry points (kept on purpose, see dev/README.md)
 
 

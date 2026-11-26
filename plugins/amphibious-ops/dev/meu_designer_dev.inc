@@ -47,6 +47,27 @@ __attribute__((visibility("default"))) void mk_amph_test_unitroles() {
         mk_log("[amph] unitroles: unit %llx template '%s' id %llx primary=%s secondary=%s", (unsigned long long)u, name.c_str(), (unsigned long long)id, amph::meu::role_key(rp.primary), amph::meu::role_key(rp.secondary));
     }
 }
+// Phase 4 lab entry points (flow commands meuroles, meuform, meulist, meudetach, meudisband). They log the same text the console commands print.
+static void meu_say(const std::string &t) { size_t p = 0; while (p < t.size()) { size_t e = t.find('\n', p); if (e == std::string::npos) e = t.size(); if (e > p) mk_log("[amph] meu-test: %s", t.substr(p, e - p).c_str()); p = e + 1; } }
+// Gives the templates of the selected divisions roles IN MEMORY ONLY (nothing is saved): unit i gets the required roles of the recipe in turn (primary), the next one as secondary.
+__attribute__((visibility("default"))) void mk_amph_test_meuroles(const char *recipe) {
+    std::vector<uintptr_t> units; amph::selection(units);
+    const amph::meu::Recipe *rec = amph::meu::find_recipe(amph::meu_cfg(), recipe && *recipe ? recipe : "DEFAULT");
+    if (!rec || rec->required.empty()) { meu_say("no recipe"); return; }
+    std::vector<amph::meu::Role> rr = rec->required; for (auto r : rec->optional) rr.push_back(r);
+    size_t i = 0;
+    for (uintptr_t u : units) {
+        uint64_t id = amph::designer::unit_template_id(u); if (!id) continue;
+        amph::designer::RolePair rp{rr[i % rr.size()], rr[(i + 1) % rr.size()]};
+        amph::designer::set_template_roles(id, 0, "", rp);
+        mk_log("[amph] meu-test: template id %llx of division %llx gets primary=%s secondary=%s (memory only)", (unsigned long long)id, (unsigned long long)u, amph::meu::role_key(rp.primary), amph::meu::role_key(rp.secondary));
+        i++;
+    }
+}
+__attribute__((visibility("default"))) void mk_amph_test_meuform(const char *recipe) { std::vector<uintptr_t> sel; amph::selection(sel); meu_say(amph::meu_rt::form(recipe ? recipe : "", sel)); }
+__attribute__((visibility("default"))) void mk_amph_test_meulist() { meu_say(amph::meu_rt::list_text()); }
+__attribute__((visibility("default"))) void mk_amph_test_meudetach() { std::vector<uintptr_t> sel; amph::selection(sel); meu_say(amph::meu_rt::detach(sel)); }
+__attribute__((visibility("default"))) void mk_amph_test_meudisband(int id) { meu_say(amph::meu_rt::disband((uint64_t)id)); }
 __attribute__((visibility("default"))) void mk_amph_test_desrefresh() {
     std::vector<uintptr_t> views; for (const auto &kv : amph::designer::g_des) views.push_back(kv.first);
     for (uintptr_t v : views) { amph::designer::des_refresh_ui(v); mk_log("[amph] desrefresh: view %llx done", (unsigned long long)v); }
