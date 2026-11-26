@@ -12,3 +12,9 @@ Kept on purpose (owner decision 2026-11-23): diagnostics and probes are reused b
 | `make_raid_icons.sh` | builds the 32x32 DDS icons of the seven ship strikes that share a state row (glyph of a base raid icon or a drawn one plus a badge of the mod's missile icon); needs ImageMagick; usage `make_raid_icons.sh <out dir> [preview dir]` |
 
 Files of other work in this folder (`aiscan.cc`, `mapmode.cc`, `wingwin_dump.cc`) are described by their own headers.
+
+## Raid map view probes (2026-11-26, `docs/missile-system.md`)
+- `inject/mapmode.cc` (read only): current map mode id from the dispatcher and from `FUN_1025871d0`.
+- `inject/ctrlvfn.cc` (read only): address of the controller test `vfn +0x3b0` ("unit counters visible").
+- `inject/shipunits.cc` (read only): every missile ship with its fleet key, province and the units listed in that province.
+- `inject/raidmap_set.cc` (writes four exported switches): `mk_raidmap_filter`, `mk_raidmap_show`, `mk_raidmap_silo`, `mk_raidmap_port`; `mk_raidmap_probe = 1` turns on the `P61`, `P62`, `P63`, `P64` logs.

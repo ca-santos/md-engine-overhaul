@@ -54,3 +54,7 @@ repair_tick	0x100ad1ca0
 loc_lookup	0x10281c840
 ui_unit_list	0x1015089a0
 tip_format	0x101039a90
+map_prov	0x101b4ec90
+map_units	0x101b54000
+ctr_visible	0x1007b4eb0
+icon_groups	0x101b1bb20

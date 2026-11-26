@@ -7,7 +7,10 @@
 #pragma once
 #include "mk_raids.h"
 #include <set>
+#include <atomic>
+#include <memory>
 #include <functional>
+#include <utility>
 
 namespace rui {
 typedef uintptr_t (*find_fn)(uintptr_t self, const char *name, int len, int flag);
@@ -65,6 +68,18 @@ static inline uintptr_t bind(uintptr_t cont, const char *name, uintptr_t handler
     ((sig_ctor)(uintptr_t)(0x101e1b900 + mk_slide()))(sig, cont, handler, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     uintptr_t vt70 = 0, add = 0; if (!mag::rd(btn + 0x70, &vt70, 8) || !vt70 || !mag::rd(vt70 + 0x10, &add, 8) || !add) return 0; ((add_listener_fn)add)(btn + 0x70, sig); return btn;
 }
+// Right click: same signal object, handler in slot 17 (the slot the game fills with OnRightClick in CGlobalAlertIcon and the two OnLeftClick / OnRightClick widgets of FUN_101f6cbe0 / FUN_101f72630; slot 15 is OnLeftClick there).
+static inline uintptr_t bind_rc(uintptr_t cont, const char *name, uintptr_t handler) {
+    uintptr_t btn = find_btn(cont, name); if (!btn) return 0; uintptr_t sig = (uintptr_t)calloc(1, 0x500); if (!sig) return 0;
+    ((sig_ctor)(uintptr_t)(0x101e1b900 + mk_slide()))(sig, cont, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, handler, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    uintptr_t vt70 = 0, add = 0; if (!mag::rd(btn + 0x70, &vt70, 8) || !vt70 || !mag::rd(vt70 + 0x10, &add, 8) || !add) return 0; ((add_listener_fn)add)(btn + 0x70, sig); return btn;
+}
+// Move the camera to a province: same virtual call as the console command goto_province (camera controller global 0x10372be80, vfn +0x1d8(controller, province id)), see docs/amphibious-engine-notes.md.
+static void center_on_province(int pid) {
+    uint64_t gp = 0, vt = 0, fn = 0, gs = 0; int pc = 0; uintptr_t sl = mk_slide();
+    if (!mag::rd(0x10372be80ULL + sl, &gp, 8) || !mag::ptr_like(gp) || !mag::rd(gp, &vt, 8) || !mag::rd(vt + 0x1d8, &fn, 8) || !mag::ptr_like(fn) || !mag::rd(0x10372bf00ULL + sl, &gs, 8) || !mag::rd(gs + 0x284, &pc, 4)) return;
+    if (pid > 0 && pid < pc) ((void (*)(uint64_t, int))fn)(gp, pid);
+}
 
 struct Row { uintptr_t equip; std::string name; long stock; };
 struct Model { std::vector<mag::Ship> ships; std::vector<std::pair<bool, double>> dist; std::vector<std::string> loc; std::vector<Row> rows; long need = 0; uintptr_t req = 0; };   // dist[i] = (known, internal distance) from ship i to the target
@@ -80,6 +95,9 @@ static inline void refresh_defs() {
 
 static std::map<uintptr_t, int> g_qty; static std::set<uintptr_t> g_off;     // selection: missiles per variant, switched-off ships
 static Model g_model; static int g_log = 60;
+struct Snap { std::set<uintptr_t> fleets; std::set<int> silo, port; };   // what the map hooks need, immutable once published (fleet objects of the listed launchers, provinces of land launchers, land provinces of ships = ports)
+static std::shared_ptr<const Snap> g_snap;   // published with std::atomic_store by snapshot_fleets (UI thread), read with std::atomic_load by the map hooks (no lock, no copy of the sets)
+static inline std::shared_ptr<const Snap> snap() { return std::atomic_load(&g_snap); }
 
 // First equipment requirement of the raid type that has a minimum (type+0x8f8: groups of 0x58 bytes; group+0 = array of requirements (0xf0 bytes each), count at group+0xc).
 static inline bool first_req(uintptr_t type, uintptr_t *req, int *minv) {
@@ -178,7 +196,15 @@ static inline std::string flt_tip(const Model &m) {
     g_tip_flt[2] = std::string("\x11""HMissile type\x11""!\nShowing: ") + (g_mflt < 0 ? "all missiles" : FAM_LABEL[g_mflt]) + "\nClick to change (only the types you have are offered).";
     g_tip_flt[3] = std::string("\x11""HMissile order\x11""!\n") + (g_mrev ? "Smallest stock first." : "Largest stock first.") + "\nClick to reverse."; (void)m; return std::string();
 }
-static void render() {
+static void snapshot_fleets() {
+    auto n = std::make_shared<Snap>();
+    if (g_active) for (auto &sh : g_model.ships) {
+        if (sh.fleet) { n->fleets.insert(sh.fleet); n->fleets.insert(sh.fleet + 0x10); n->fleets.insert(sh.fleet - 0x10); }
+        uintptr_t pv = strike::base_province(sh.base); int id = -1; if (!pv || !mag::rd(pv + 0x9c, &id, 4) || id <= 0) continue;
+        if (sh.land) n->silo.insert(id); else { uint64_t b = 0; uint8_t fl = 0; if (mag::rd(pv + 0xb8, &b, 8) && mag::ptr_like(b) && mag::rd(b + 0xca, &fl, 1) && (fl & 1)) n->port.insert(id); } }
+    std::atomic_store(&g_snap, std::shared_ptr<const Snap>(n));
+}
+static void render() { snapshot_fleets();
     if (!g_win) return; Model &m = g_model; char nm[48];
     make_views(m); { std::lock_guard<std::mutex> l(g_tipmx); flt_tip(m); }
     long sel = selected_total(m); int nsh = (int)g_sv.size(), nrw = (int)g_rv.size();
@@ -216,7 +242,7 @@ static void render() {
             snprintf(nm, sizeof nm, "mk_rs%d_cnt", j); set_text(find_txt(g_win, nm), "[" + std::to_string(ship_have(m, idx)) + "]"); snprintf(nm, sizeof nm, "mk_rs%d_loc", j); set_text(find_txt(g_win, nm), idx < m.loc.size() ? m.loc[idx] : std::string());
             { char db[40] = "?"; if (idx < m.dist.size() && m.dist[idx].first && strike::g_k > 0) snprintf(db, sizeof db, "%.0f km", m.dist[idx].second / strike::g_k); snprintf(nm, sizeof nm, "mk_rs%d_dist", j); set_text(find_txt(g_win, nm), db); }
             std::map<uintptr_t, long> bv; for (auto &w : m.ships[idx].wings) if (usable(m, idx, w)) bv[w.equip] += w.count;
-            tip = "\x11""H" + m.ships[idx].name + "\x11""!\nClass: " + (m.ships[idx].land ? std::string("land launcher") : pretty(rd_str(m.ships[idx].ship + 0x90))) + "\n" + (g_off.count(m.ships[idx].ship) ? "Switched OFF (click to use it)" : "Switched ON (click to leave it out)") + "\n";
+            tip = "\x11""H" + m.ships[idx].name + "\x11""!\nClass: " + (m.ships[idx].land ? std::string("land launcher") : pretty(rd_str(m.ships[idx].ship + 0x90))) + "\n" + (g_off.count(m.ships[idx].ship) ? "Switched OFF (click to use it)" : "Switched ON (click to leave it out)") + "\nRight-click: go to this launcher on the map\n";
             for (auto &kv : bv) tip += "\n" + mag::variant_name(kv.first) + ": " + std::to_string(kv.second);
             bool off = g_off.count(m.ships[idx].ship) > 0; strike::Totals tt; int slot = strike::primary_slot(g_type); for (auto &kv : bv) strike::add(tt, kv.first, kv.second, slot);
             tip += contribution(m, off ? 0 : ship_have(m, idx), off ? 0.0 : ship_have(m, idx) * surv_frac(m), off ? "Missiles from this ship (switched off, not counted)" : "Missiles this ship can supply"); }
@@ -272,6 +298,18 @@ template <int... Ks> uintptr_t Tab<Ks...>::fn[sizeof...(Ks)] = {(uintptr_t)&hand
 template <int N, int... Ks> struct Gen { typedef typename Gen<N - 1, N - 1, Ks...>::type type; };
 template <int... Ks> struct Gen<0, Ks...> { typedef Tab<Ks...> type; };
 typedef Gen<NT * NOPS + NS + NEXTRA>::type Handlers;
+// right click on a launcher row: camera to where the launcher is (the province of its air base: the sea province of a ship, the base province of a land launcher)
+template <int J> static void rc_handler(uintptr_t) {
+    if (!g_active) return; int vj = g_scroll + J; if (vj < 0 || vj >= (int)g_sv.size()) return; if (g_sv[vj] < 0 || g_sv[vj] >= (int)g_model.ships.size()) return; const mag::Ship &sh = g_model.ships[g_sv[vj]];
+    uintptr_t prov = strike::base_province(sh.base); int pid = -1; if (prov) mag::rd(prov + 0x9c, &pid, 4);
+    if (g_log-- > 0) mk_log("P65 right click on launcher '%s': province %d", sh.name.c_str(), pid);
+    center_on_province(pid);
+}
+template <int... Js> static void bind_rc_rows(uintptr_t cont, std::integer_sequence<int, Js...>) {
+    char nm[48]; const char *ic[] = {"", "_hov", "_on"}; (void)nm; (void)ic;
+    ((void)([&] { uintptr_t h = (uintptr_t)&rc_handler<Js>; snprintf(nm, sizeof nm, "mk_rs%d", Js); bind_rc(cont, nm, h); snprintf(nm, sizeof nm, "mk_rs%d_hov", Js); bind_rc(cont, nm, h); snprintf(nm, sizeof nm, "mk_rs%d_on", Js); bind_rc(cont, nm, h);
+        for (int c = 0; c < NCLS; c++) { snprintf(nm, sizeof nm, "mk_rs%d_ic_%s", Js, CLSN[c]); bind_rc(cont, nm, h); } }()), ...);
+}
 
 
 // Dynamic tooltips. The game's `tooltip = "KEY"` is a static localisation key, so the text cannot change. The game's own dynamic tooltips (e.g. CRepairOrderItem::BindWidgets) build a CButtonWrapper with
@@ -321,6 +359,7 @@ static void bind_all() {
     for (int i = 0; i < NT; i++) for (int s = 0; s < NOPS; s++, k++) { snprintf(nm, sizeof nm, "mk_rt%d_%s", i, suf[s]); bind(g_win, nm, Handlers::fn[k]); }
     for (int j = 0; j < NS; j++, k++) { snprintf(nm, sizeof nm, "mk_rs%d", j); bind(g_win, nm, Handlers::fn[k]); snprintf(nm, sizeof nm, "mk_rs%d_on", j); bind(g_win, nm, Handlers::fn[k]); snprintf(nm, sizeof nm, "mk_rs%d_hov", j); bind(g_win, nm, Handlers::fn[k]); for (int c = 0; c < NCLS; c++) { snprintf(nm, sizeof nm, "mk_rs%d_ic_%s", j, CLSN[c]); bind(g_win, nm, Handlers::fn[k]); } }
     bind(g_win, "mk_rp_auto", Handlers::fn[k++]); bind(g_win, "mk_rp_ok", Handlers::fn[k++]); bind(g_win, "mk_rp_dn", Handlers::fn[k++]); bind(g_win, "mk_rp_up", Handlers::fn[k++]); bind(g_win, "mk_rp_mdn", Handlers::fn[k++]); bind(g_win, "mk_rp_mup", Handlers::fn[k++]); bind(g_win, "mk_rp_sflt", Handlers::fn[k++]); { uintptr_t h = Handlers::fn[k++]; bind(g_win, "mk_rp_ssort", h); bind(g_win, "mk_rp_ssort_alt", h); } bind(g_win, "mk_rp_mflt", Handlers::fn[k++]); { uintptr_t h = Handlers::fn[k++]; bind(g_win, "mk_rp_msort", h); bind(g_win, "mk_rp_msort_alt", h); }
+    bind_rc_rows(g_win, std::make_integer_sequence<int, NS>());
     bind_tips(g_win);
 }
 
@@ -374,5 +413,72 @@ MK_HOOK(tip_format, uintptr_t, (uintptr_t out, uintptr_t keystr)) {
 // FUN_1015089a0 = CRaidSetupView unit-tab fill (clear list, add one raid_unit_entry per eligible unit, set tab frames, set prompt). While the salvo panel is up the vanilla list must stay empty.
 MK_ORIG(ui_unit_list, void, (uintptr_t));
 MK_HOOK(ui_unit_list, void, (uintptr_t view)) { if (rui::g_active && view == rui::g_mgr + 0x130) return; mkhook_orig_ui_unit_list(view); }
+
+// Raid map mode (id 0x26 = 38, set by FUN_1014f0e60) draws no unit counters: the province updater FUN_101b4ec90(gfx, province, settings, flag) leaves gfx+0x1054 (counter kinds mask) at 0 for it.
+// While the salvo panel is up the settings copy is patched so that counters are drawn: byte 0x23 = counters allowed, 0xe = not suppressed, 0xa set = mask 2 (variant 2), else mask 7 (variant 7). settings+0 = map mode id.
+// mk_raidmap_show: 0 off (vanilla), 2 or 7 = mask variant. Export so the injector can switch it.
+__attribute__((visibility("default"))) volatile int mk_raidmap_show = 7;
+__attribute__((visibility("default"))) volatile int mk_raidmap_silo = 1;
+__attribute__((visibility("default"))) volatile int mk_raidmap_port = 1;   // 1 = port icons (ships in port) of the listed launchers shown in the raid view   // 1 = icons of land launchers shown in the raid view
+
+// mk_raidmap_probe: 1 = log the icon flags of the launcher provinces (P63) and the filter per launcher province (P64); dev use, off by default.
+__attribute__((visibility("default"))) volatile int mk_raidmap_probe = 0;
+static inline uint32_t map_mode_now() { uintptr_t mp = ((uintptr_t (*)())(uintptr_t)(0x1025871d0ULL + mk_slide()))(); uint32_t m = 0xffffffff; if (mp) mag::rd(mp, &m, 4); return m; }
+static void silo_probe(uint32_t mode, uintptr_t gfx, int id, const uint8_t *st) {
+    static std::mutex mx; static std::map<uint32_t, int> seen; { std::lock_guard<std::mutex> l(mx); if (seen[mode]++ >= 10) return; }
+    uint8_t g[0x20]; char gb[100] = "", sb[100] = ""; if (mag::rd(gfx + 0x1050, g, 0x17)) { int o = 0; for (int i = 0; i < 0x17; i++) o += snprintf(gb + o, sizeof gb - o, "%02x", g[i]); } int o = 0; for (int i = 0; i < 0x2c; i++) o += snprintf(sb + o, sizeof sb - o, "%02x", st[i]);
+    mk_log("P63 launcher province %d map mode %u: gfx+0x1050.. %s settings %s", id, mode, gb, sb);
+}
+// Province icon flags. FUN_101b4ec90(gfx, province, settings, flag) writes gfx+0x1050..0x1066 from the settings struct (settings+0 = map mode id). In the raid view (mode 16) it leaves the counter mask gfx+0x1054 at 0 and the icon flags of launcher provinces off.
+// While the salvo panel is up in mode 16: the settings copy allows counters (byte 0x23 counters allowed, 0xe not suppressed, 0xa set = mask 2 (variant 2) else mask 7 (variant 7)), and the icon flags that the army / naval / air views set are forced on for the provinces of the listed launchers.
+MK_ORIG(map_prov, void, (uintptr_t, uintptr_t, uintptr_t, uintptr_t));
+MK_HOOK(map_prov, void, (uintptr_t gfx, uintptr_t prov, uintptr_t st, uintptr_t flag)) {
+    int v = mk_raidmap_show; uint8_t s[0x40]; uint32_t mode = 0;
+    if (rui::g_active && v && st && mag::rd(st, s, sizeof s) && (memcpy(&mode, s, 4), mode == 16)) {
+        s[0x23] = 1; s[0xe] = 1; s[0xa] = (v == 2) ? 1 : 0; s[9] = 0; s[6] = 0;
+        mkhook_orig_map_prov(gfx, prov, (uintptr_t)s, 1);
+        int id = -1; auto sn = rui::snap(); if (sn && prov && mag::rd(prov + 0x9c, &id, 4)) {
+            if (mk_raidmap_silo && sn->silo.count(id)) { *(volatile uint8_t *)(gfx + 0x1051) = 1; *(volatile uint8_t *)(gfx + 0x105d) = 1; *(volatile uint8_t *)(gfx + 0x1065) = 1; }   // silo: 1 in modes 1 and 2, 0 in mode 16 (P63)
+            if (mk_raidmap_port && sn->port.count(id)) { *(volatile uint8_t *)(gfx + 0x1051) = 1; *(volatile uint8_t *)(gfx + 0x1061) = 1; *(volatile uint8_t *)(gfx + 0x1062) = 1; *(volatile uint8_t *)(gfx + 0x1065) = 1; }   // port: naval base icon
+            if (mk_raidmap_probe && (sn->silo.count(id) || sn->port.count(id))) silo_probe(mode, gfx, id, s); }
+        static std::atomic<int> nl(6); if (mk_raidmap_probe && nl.load() > 0 && nl.fetch_sub(1) > 0) { uint32_t mask = 0; mag::rd(gfx + 0x1054, &mask, 4); mk_log("P61 map mode %u with the salvo panel up: counter mask %u (variant %d)", mode, mask, v); }
+        return;
+    }
+    mkhook_orig_map_prov(gfx, prov, st, flag);
+}
+
+// Counters of the listed launchers only. FUN_101b54000(float dt, gfx, province, owner, flags, flag6, reps, prio) sorts the units of one province into buckets (counts uint16[0x26] at 0x1037f6ce0, units 8 bytes each at 0x1037f6d30 + bucket*0x400*8; reps[b] = unit shown by the stack icon (8 bytes each), prio[b] (4 bytes each)). The first argument is a float in xmm0, the integer arguments start at gfx. It runs serially on shared globals, so the filter runs right after it on the same thread.
+// mk_raidmap_filter: 1 = keep only the fleets of the listed launchers (while the panel is up in mode 16), 0 = all counters.
+__attribute__((visibility("default"))) volatile int mk_raidmap_filter = 1;
+MK_ORIG(map_units, void, (float, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
+MK_HOOK(map_units, void, (float dt, uintptr_t gfx, uintptr_t prov, uintptr_t owner, uintptr_t flags, uintptr_t flag6, uintptr_t reps, uintptr_t prio)) {
+    mkhook_orig_map_units(dt, gfx, prov, owner, flags, flag6, reps, prio);
+    if (!rui::g_active || !mk_raidmap_filter || !reps || !prio || map_mode_now() != 16) return;
+    auto sn = rui::snap(); if (!sn) return; const std::set<uintptr_t> &fl = sn->fleets;
+    uintptr_t sl = mk_slide(); uint16_t *cnt = (uint16_t *)(0x1037f6ce0ULL + sl); uintptr_t *un = (uintptr_t *)(0x1037f6d30ULL + sl); int kept_all = 0, dropped = 0, total_units = 0;
+    int pid = -1; if (mk_raidmap_probe && prov) mag::rd(prov + 0x9c, &pid, 4); bool lp = mk_raidmap_probe && (sn->port.count(pid) || sn->silo.count(pid));
+    for (int bk = 0; bk < 0x26; bk++) { int n = cnt[bk]; if (n <= 0 || n > 0x400) continue; int keep = 0;
+        for (int i = 0; i < n; i++) { uintptr_t u = un[(size_t)bk * 0x400 + i]; total_units++; if (lp && i < 8) mk_log("P64 launcher province %d: bucket %d unit %p listed %d", pid, bk, (void *)u, (int)fl.count(u)); if (fl.count(u)) un[(size_t)bk * 0x400 + keep++] = u; else dropped++; }
+        cnt[bk] = (uint16_t)keep; kept_all += keep; uintptr_t rep = ((uintptr_t *)reps)[bk]; if (rep && !fl.count(rep)) { if (keep > 0) ((uintptr_t *)reps)[bk] = un[(size_t)bk * 0x400]; else { ((uintptr_t *)reps)[bk] = 0; ((int *)prio)[bk] = 0; } } }
+    static std::atomic<int> nl(6); if (mk_raidmap_probe && total_units > 0 && nl.load() > 0 && nl.fetch_sub(1) > 0) mk_log("P62 counter filter: province units %d, kept %d, dropped %d, listed fleet keys %zu", total_units, kept_all, dropped, fl.size());
+}
+
+// The two tests that keep the raid view (map mode 16) empty of launchers (Confirmed in the code, docs/missile-system.md):
+// 1. FUN_1007b4eb0 (controller vfn +0x3b0, "unit counters visible"): false for modes 8, 16 and 27 (mask 0x8010100), otherwise zoom <= DAT_103721318 / DAT_102e9c2ec. The naval base icon empties its ship list when it is false, the province settings take their counters flag from it.
+// 2. FUN_101b1bb20 draws the icon groups of a map mode: groups 5, 6, 7 (air bases) only in mode 1 (air view).
+// While the salvo panel is up the first returns the zoom test alone, and the second runs with the mode value switched to 1 (only provinces whose air icon flags were forced above have such icons).
+MK_ORIG(ctr_visible, uintptr_t, (uintptr_t, uintptr_t));
+MK_HOOK(ctr_visible, uintptr_t, (uintptr_t self, uintptr_t state)) {
+    uintptr_t r = mkhook_orig_ctr_visible(self, state);
+    if ((r & 0xff) || !rui::g_active || !mk_raidmap_show || !state) return r;
+    uintptr_t sl = mk_slide(); if (map_mode_now() != 16) return r;
+    float zoom = 0, den = 0; int th = 0; if (!mag::rd(state + 0x184, &zoom, 4) || !mag::rd(0x103721318ULL + sl, &th, 4) || !mag::rd(0x102e9c2ecULL + sl, &den, 4) || den == 0) return r;
+    float lim = (float)th / den; return (zoom <= lim && lim != zoom) ? 1 : 0;
+}
+MK_ORIG(icon_groups, void, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
+MK_HOOK(icon_groups, void, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
+    uintptr_t mp = 0; uint32_t mode = 0xffffffff; if (rui::g_active && mk_raidmap_silo) { mp = ((uintptr_t (*)())(uintptr_t)(0x1025871d0ULL + mk_slide()))(); if (mp && mag::rd(mp, &mode, 4) && mode == 16) { *(volatile uint32_t *)mp = 1; mkhook_orig_icon_groups(a, b, c, d, e, f); *(volatile uint32_t *)mp = 16; return; } }
+    mkhook_orig_icon_groups(a, b, c, d, e, f);
+}
 MK_ORIG(ui_raid_refresh, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t));
 MK_HOOK(ui_raid_refresh, uintptr_t, (uintptr_t mgr, uintptr_t b, uintptr_t c, uintptr_t d)) { uintptr_t r = mkhook_orig_ui_raid_refresh(mgr, b, c, d); rui::after_refresh(mgr); return r; } }

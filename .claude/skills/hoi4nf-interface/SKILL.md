@@ -31,4 +31,5 @@ Every important interface finding (a format rule, a native call, a draw-order ef
 3. add the check to `tools/gui_check.py` when a script can catch it;
 4. say so in the commit message.
 Do not leave a discovery only in the chat.
+- Right click on a button: same signal constructor `0x101e1b900`, handler in argument 17 (OnRightClick slot; argument 15 is OnLeftClick). Example `bind_rc` in `plugins/missile-system/src/mk_raidui.h`; camera move `vfn +0x1d8` of global `0x10372be80` (confirmed in game, details in `docs/gui-interface-guide.md` section 9).
 - Raid map icon window ("Plan Raid", `raid_map_details_window.gui`): the game sets its height to the sum of ALL target rows (list box is fixed at 275); the grid `max_slots` limits icons per row. Many rows in one icon = blank space. Keep targets per icon low (state targets instead of one building target per province). Details in `docs/gui-interface-guide.md` section 7.
