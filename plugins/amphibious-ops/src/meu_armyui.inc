@@ -9,7 +9,7 @@ namespace armyui {
 struct Badge {
     uintptr_t vt = 0;
     uintptr_t cont = 0;
-    uintptr_t btn = 0, txt = 0;
+    uintptr_t btn = 0, txt = 0, ico = 0;
     int off = -1;           // view offset where the army pointer was found
     int shown = -1;         // visibility last applied
     std::string label;
@@ -97,6 +97,7 @@ static void on_setup(uintptr_t view) {
     b.cont = rq(view + 0x20);
     if (!ptr_like(b.cont)) return;
     b.btn = nf::shared::bind_button(b.cont, view, "mk_meu_btn", (uintptr_t)on_click, false);   // click listener only
+    b.ico = find_real(b.cont, 0xa8, "mk_meu_btn_icon");   // ship picture on the button (alwaystransparent)
     if (b.btn) {   // the badge view is its own tooltip owner (the game does the same for its buttons: btn->vfn 0x240(btn, view))
         uintptr_t own = vf(b.btn, 0x240);
         if (own) ((void (*)(uintptr_t, uintptr_t))own)(b.btn, view);
@@ -122,7 +123,7 @@ static void poll() {
         int owner = 0; if (g) rd(g + 0x3c, &owner, 4);
         bool show = g && owner == pc;
         int sv = show ? 1 : 0;
-        if (b.shown != sv) { nf::shared::show_widget(b.btn, show); b.shown = sv; }
+        if (b.shown != sv) { nf::shared::show_widget(b.btn, show); if (b.ico) nf::shared::show_widget(b.ico, show); b.shown = sv; }
         if (!show) continue;
         bool is_meu = group_of_army(g) != nullptr;   // the label is the static buttonText "MEU"; the button is tinted green while the army is a MEU group
         std::string want = is_meu ? "1" : "0";

@@ -4102,7 +4102,7 @@
          "k": "x",
          "v": {
           "t": "s",
-          "v": "260",
+          "v": "208",
           "q": false
          }
         },
@@ -4116,16 +4116,15 @@
         }
        ]
       }
-     }
+     },
+     "comment": "Moved 52 px to the left (was x=260) to make room for mk_meu_btn; same sprite and size as before."
     },
     {
      "id": "rh1ss1ss",
      "type": "button",
      "name": "mk_meu_btn",
      "props": {
-      "spriteType": "GFX_select_all_armylist_short_btn",
-      "buttonText": "MK_MEU_BTN",
-      "buttonFont": "hoi_16mbs",
+      "spriteType": "GFX_motorization_level_toggle_btn",
       "clicksound": "click_default"
      },
      "extra": [],
@@ -4139,7 +4138,7 @@
          "k": "x",
          "v": {
           "t": "s",
-          "v": "206",
+          "v": "260",
           "q": false
          }
         },
@@ -4155,7 +4154,45 @@
       }
      },
      "required": true,
-     "comment": "Grupo MEU: forms a MEU group from the divisions of this army (or disbands it). Same construction as the game's select_all_button (plain spriteType, NO size, label through buttonText, nothing drawn on top of it). Green tint when the army is a MEU. Plugin amphibious-ops (meu_armyui.inc). Dynamic tooltip."
+     "comment": "Grupo MEU button: the square button of the motorization toggle (same sprite, 44x23), left of the horse button, with a ship icon on top (mk_meu_btn_icon). Plain spriteType, NO size, like the game button. Forms a MEU group from the divisions of this army (or disbands it); green plate while the army is a MEU. Plugin amphibious-ops (meu_armyui.inc). Dynamic tooltip."
+    },
+    {
+     "id": "4cll7j3g",
+     "type": "icon",
+     "name": "mk_meu_btn_icon",
+     "props": {
+      "spriteType": "GFX_nfe_fa_solid_ship",
+      "scale": "0.3",
+      "alwaystransparent": "yes"
+     },
+     "extra": [],
+     "children": [],
+     "offGrid": true,
+     "raw": {
+      "position": {
+       "t": "b",
+       "e": [
+        {
+         "k": "x",
+         "v": {
+          "t": "s",
+          "v": "272",
+          "q": false
+         }
+        },
+        {
+         "k": "y",
+         "v": {
+          "t": "s",
+          "v": "79",
+          "q": false
+         }
+        }
+       ]
+      }
+     },
+     "required": true,
+     "comment": "Ship picture on mk_meu_btn (like the horse picture on the motorization button: an alwaystransparent icon over the plate)."
     },
     {
      "id": "uiigpgfc",
@@ -21342,7 +21379,8 @@
  "guiExtra": [],
  "fileExtra": [],
  "requiredNames": [
-  "mk_meu_btn"
+  "mk_meu_btn",
+  "mk_meu_btn_icon"
  ],
  "spritePrefix": "GFX_nfe_"
 }
