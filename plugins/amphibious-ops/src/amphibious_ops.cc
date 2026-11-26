@@ -127,6 +127,7 @@ static std::string resolve_fleet_name(uintptr_t fleet) {
 } // namespace amph
 #include "meu_designer.h"
 #include "meu_group.h"
+namespace amph { namespace armyui { static void poll(); } }   // defined in meu_armyui.inc
 // =============================================================================
 // Bound transfers (embarkation core, see docs/amphibious-embarkation-plan.md and docs/amphibious-engine-notes.md sections 8-10).
 // A bound transfer is a CNavalUnitTransfer whose per-tick processing (FUN_1008afbe0: arrival test, re-routing, landing) is taken over by this plugin:
@@ -1099,7 +1100,7 @@ __attribute__((visibility("default"))) void mk_amph_poll() {
     { static auto tr0 = std::chrono::steady_clock::now(); auto nw = std::chrono::steady_clock::now();
       if (!g_amph_rebound && !g_amph_load_flag && g_amph_load_finished && std::chrono::duration<double>(nw - g_amph_load_done).count() > 1.5 && std::chrono::duration<double>(nw - tr0).count() > 0.5 && mk::hours() > 0) { tr0 = nw; amph_rebind_from_sidecar(); } }   // right after a load, from the poll: a paused game has no transfer ticks to do it
     PerfScope _all(PF_POLL_ALL);
-    { PerfScope p(PF_POLL_OTHER); amph::remember_selection(); mode_tick(); amph::designer::des_poll(); }
+    { PerfScope p(PF_POLL_OTHER); amph::remember_selection(); mode_tick(); amph::designer::des_poll(); amph::armyui::poll(); }
     { PerfScope p(PF_POLL_CHIP); chip_poll(); }
     { PerfScope p(PF_POLL_DIM); dim_poll(); }
     { PerfScope p(PF_POLL_ROWS); amph_army_sync(); amph_wings_sync(); amph_origin_refresh(); amph_pick_tick(); amph_land_poll(); amph_rows_poll(); amph_process_losses(); amph_toast_poll(); }
@@ -1309,6 +1310,7 @@ __attribute__((constructor)) static void amph_shared_reg() {
 
 #include "meu_designer_ui.inc"
 #include "meu_runtime.inc"
+#include "meu_armyui.inc"
 #include "../dev/meu_designer_dev.inc"   // Division Designer lab entry points (kept on purpose, see dev/README.md)
 
 

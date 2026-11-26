@@ -120,6 +120,7 @@ static uintptr_t move_into_army(uintptr_t g, const std::string &name, const std:
         }
         rd(g + 0x3c, &gtag, 4); if (gtag != owner) continue;
         uint64_t old = rq(u + 0xc0);
+        if (old == g) { moved++; continue; }   // already in this army
         ((void (*)(uint64_t, uint64_t, int, int))(0x100958e30ULL + sl))(g, u, 1, 1);
         moved++;
         if (old && old != g && std::find(old_groups.begin(), old_groups.end(), (uintptr_t)old) == old_groups.end()) old_groups.push_back((uintptr_t)old);
@@ -133,7 +134,7 @@ static uintptr_t move_into_army(uintptr_t g, const std::string &name, const std:
 }
 
 // Form a MEU group from the given divisions (the selection). Divisions already in a group, of another owner, or whose roles do not fit the recipe are refused with a reason.
-static std::string form(const std::string &recipe_arg, const std::vector<uintptr_t> &sel) {
+static std::string form(const std::string &recipe_arg, const std::vector<uintptr_t> &sel, uintptr_t existing_army = 0) {   // existing_army: the army shown in the clicked header, reused as the MEU army
     prune();
     const meu::Config &cfg = meu_cfg();
     if (!cfg.loaded) return "meu_config is not loaded: " + cfg.last_error;
@@ -158,7 +159,8 @@ static std::string form(const std::string &recipe_arg, const std::vector<uintptr
     }
     if (accepted.empty()) { meu::disband_group(g_reg, gid); return "no division fits the recipe " + recipe + ":\n" + report; }
     int moved = 0;
-    uintptr_t army = move_into_army(0, grp->name, accepted, moved);
+    uintptr_t army = move_into_army(existing_army, grp->name, accepted, moved);
+    if (army && existing_army) ((std::string *)(army + 0x160))->assign(grp->name);   // the army takes the MEU name (the engine keeps its group name as a std::string at +0x160)
     grp->army_group_key = army ? rq(army + 8) : 0;
     groups_save();
     std::string head = describe(*grp);

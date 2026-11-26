@@ -74,6 +74,28 @@ __attribute__((visibility("default"))) void mk_amph_test_meuroles(const char *re
 __attribute__((visibility("default"))) void mk_amph_test_meuform(const char *recipe) { std::vector<uintptr_t> sel = meu_test_units(); meu_say(amph::meu_rt::form(recipe ? recipe : "", sel)); }
 // Reloads the registry from the sidecar file (what happens at a game load) and lists it.
 __attribute__((visibility("default"))) void mk_amph_test_meureload() { amph_meu_groups_load(); meu_say(amph::meu_rt::list_text()); }
+// Army header button (meu_armyui.inc): list the badges, and click the button of the badge whose army contains one of the picked divisions (meupick), like a mouse click would.
+__attribute__((visibility("default"))) void mk_amph_test_badgelist() {
+    mk_log("[amph] badgelist: %zu army badge(s) recorded", amph::armyui::g_badges.size());
+    int n = 0;
+    for (auto &kv : amph::armyui::g_badges) {
+        if (n++ >= 12) break;
+        uintptr_t g = amph::armyui::find_army(kv.first, &kv.second);
+        std::string nm = g ? ((std::string *)(g + 0x160))->c_str() : "";
+        mk_log("[amph] badgelist: badge %llx button=%d label=%d shown=%d army=%llx '%s' divisions=%zu army-offset=0x%x text='%s'", (unsigned long long)kv.first, !!kv.second.btn, !!kv.second.txt, kv.second.shown, (unsigned long long)g, nm.c_str(), g ? amph::armyui::army_divisions(g).size() : 0, kv.second.off, kv.second.label.c_str());
+    }
+}
+__attribute__((visibility("default"))) void mk_amph_test_badgeclick() {
+    std::vector<uintptr_t> picked = meu_test_units();
+    for (auto &kv : amph::armyui::g_badges) {
+        uintptr_t g = amph::armyui::find_army(kv.first, &kv.second); if (!g) continue;
+        bool has = false; for (uintptr_t u : amph::armyui::army_divisions(g)) for (uintptr_t p : picked) if (u == p) has = true;
+        if (!has) continue;
+        mk_log("[amph] badgeclick: clicking the button of badge %llx (army %llx)", (unsigned long long)kv.first, (unsigned long long)g);
+        amph::armyui::on_click(kv.first); return;
+    }
+    mk_log("[amph] badgeclick: no badge shows an army with a picked division");
+}
 __attribute__((visibility("default"))) void mk_amph_test_meulist() { meu_say(amph::meu_rt::list_text()); }
 __attribute__((visibility("default"))) void mk_amph_test_meudetach() { std::vector<uintptr_t> sel = meu_test_units(); if (sel.size() > 1) sel.resize(1); /* only the first picked division */ meu_say(amph::meu_rt::detach(sel)); }
 __attribute__((visibility("default"))) void mk_amph_test_meudisband(int id) { meu_say(amph::meu_rt::disband((uint64_t)id)); }

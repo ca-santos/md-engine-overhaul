@@ -110,6 +110,8 @@ extern "C" void nf_inject_main(const NfEnv *env) {
     if (!strcmp(cmd, "meuroles")) { auto fn = (void (*)(const char *))dlsym(h, "mk_amph_test_meuroles"); if (fn) fn(arg == 1 ? "USA" : "DEFAULT"); return; }
     if (!strcmp(cmd, "meuform")) { auto fn = (void (*)(const char *))dlsym(h, "mk_amph_test_meuform"); if (fn) fn(arg == 1 ? "USA" : "DEFAULT"); return; }
     if (!strcmp(cmd, "meureload")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_meureload"); if (fn) fn(); return; }
+    if (!strcmp(cmd, "badgelist")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_badgelist"); if (fn) fn(); return; }
+    if (!strcmp(cmd, "badgeclick")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_badgeclick"); if (fn) fn(); return; }
     if (!strcmp(cmd, "meulist")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_meulist"); if (fn) fn(); return; }
     if (!strcmp(cmd, "meudetach")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_meudetach"); if (fn) fn(); return; }
     if (!strcmp(cmd, "meudisband")) { auto fn = (void (*)(int))dlsym(h, "mk_amph_test_meudisband"); if (fn) fn(arg); return; }
