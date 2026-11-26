@@ -35,6 +35,18 @@ __attribute__((visibility("default"))) void mk_amph_test_destips() {
         }
     }
 }
+// Phase 4: the template, id and roles of the selected divisions (select them first, e.g. with the flow command "sel N" or on the map).
+__attribute__((visibility("default"))) void mk_amph_test_unitroles() {
+    std::vector<uintptr_t> units; amph::selection(units);
+    mk_log("[amph] unitroles: %zu selected object(s)", units.size());
+    for (uintptr_t u : units) {
+        uint64_t id = amph::designer::unit_template_id(u);
+        amph::designer::RolePair rp = amph::designer::get_template_roles(id, 0, "");
+        uintptr_t p = 0; uint64_t w = 0; std::string name = "?";
+        if (id && amph::rd(u + 0x3b0, &p, 8) && amph::ptr_like(p) && amph::rd(p + 0x8, &w, 8)) { uintptr_t obj = ((uintptr_t (*)(const void *))(0x10280ef30ULL + mk_slide()))(&w); if (amph::ptr_like(obj)) name = amph::read_std_string(obj + 0x18 + 0x8); }
+        mk_log("[amph] unitroles: unit %llx template '%s' id %llx primary=%s secondary=%s", (unsigned long long)u, name.c_str(), (unsigned long long)id, amph::meu::role_key(rp.primary), amph::meu::role_key(rp.secondary));
+    }
+}
 __attribute__((visibility("default"))) void mk_amph_test_desrefresh() {
     std::vector<uintptr_t> views; for (const auto &kv : amph::designer::g_des) views.push_back(kv.first);
     for (uintptr_t v : views) { amph::designer::des_refresh_ui(v); mk_log("[amph] desrefresh: view %llx done", (unsigned long long)v); }

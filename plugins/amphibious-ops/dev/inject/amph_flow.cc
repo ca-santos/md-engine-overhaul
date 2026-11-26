@@ -101,6 +101,7 @@ extern "C" void nf_inject_main(const NfEnv *env) {
     if (!strcmp(cmd, "tfpos")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_tfpos"); if (fn) fn(); return; }
     if (!strcmp(cmd, "desdump")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_desdump"); if (fn) fn(); return; }
     if (!strcmp(cmd, "destips")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_destips"); if (fn) fn(); return; }
+    if (!strcmp(cmd, "unitroles")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_unitroles"); if (fn) fn(); return; }
     if (!strcmp(cmd, "desrefresh")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_desrefresh"); if (fn) fn(); return; }
     if (!strcmp(cmd, "desrole") || !strcmp(cmd, "dessec")) { auto fn = (void (*)(int, int))dlsym(h, "mk_amph_test_desrole"); if (fn) fn(arg, !strcmp(cmd, "desrole") ? 1 : 2); return; }
     if (!strcmp(cmd, "meueval")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_meueval"); if (fn) fn(); return; }

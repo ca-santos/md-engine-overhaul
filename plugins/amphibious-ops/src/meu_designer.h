@@ -54,6 +54,19 @@ inline uint64_t template_object_id(uintptr_t obj) {
     return 0;
 }
 
+// A division unit keeps the handle of its template at *(unit+0x3b0)+0x8 (Confirmed 2026-11-26: all 146 player divisions of the test save resolve through it, and the independent path
+// *(unit+0x338)+0x50 gives the same template for every one). Returns 0 when the unit has no valid template handle.
+inline uint64_t unit_template_id(uintptr_t unit) {
+    if (!ptr_like(unit)) return 0;
+    uintptr_t p = 0; uint64_t w = 0;
+    if (!rd(unit + 0x3b0, &p, 8) || !ptr_like(p) || !rd(p + 0x8, &w, 8) || !w) return 0;
+    typedef uintptr_t (*res_t)(const void *);
+    uintptr_t obj = ((res_t)(0x10280ef30ULL + mk_slide()))(&w);
+    uint64_t vp = 0;
+    if (!ptr_like(obj) || !rd(obj + 0x18, &vp, 8) || vp != 0x1034fb688ULL + mk_slide()) return 0;   // the object must be a division template
+    return w;
+}
+
 // Roles are stored by template id only (names are shared by several templates). Id 0 = no registered template (for example a new, unsaved one): no roles.
 inline RolePair get_template_roles(uint64_t tpl_id, int, const std::string &) {
     if (!tpl_id) return RolePair{};
