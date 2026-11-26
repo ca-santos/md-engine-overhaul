@@ -217,12 +217,7 @@ static void des_bind_widgets(uintptr_t view) {
         snprintf(nm, sizeof nm, "mk_amph_comp_ico_%d", i); st.comp_ico[i] = find_real(root, 0xa8, nm);   // the strip is a child of the window root (below the dropdowns), not of non_hq_view
         snprintf(nm, sizeof nm, "mk_amph_comp_txt_%d", i); st.comp_txt[i] = find_real(root, 0x98, nm);
     }
-    {   // clickable picture (not transparent to the mouse) + a log-only listener on the button below it
-        uintptr_t ic = nf::shared::find_in(nhq, 0xa8, "mk_amph_equip_icon", 1);
-        if (ic && !g_bound.count(ic)) { if (nf::shared::bind_widget(nhq, view, 0xa8, "mk_amph_equip_icon", (uintptr_t)des_equip_icon_click)) g_bound.insert(ic); }
-        des_reg_tip(view, ic);
-    }
-    st.w_equip = des_bind(nhq, view, "division_equipment_btn", (uintptr_t)des_equip_click_log);   // an extra listener that only logs: tells whether a mouse click reaches the button
+    st.w_equip = des_bind(nhq, view, "division_equipment_btn", (uintptr_t)des_equip_click_log);   // an extra listener that only logs: tells whether a mouse click reaches the button (the game's own handler opens the equipment view)
     st.strip_shown = -1;
     st.pri_prio = find_real(nhq, 0xa8, "mk_amph_pri_prio_icon");
     st.sec_prio = find_real(nhq, 0xa8, "mk_amph_sec_prio_icon");

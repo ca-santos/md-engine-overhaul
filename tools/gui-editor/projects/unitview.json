@@ -4123,7 +4123,9 @@
      "type": "button",
      "name": "mk_meu_btn",
      "props": {
-      "quadTextureSprite": "GFX_mini_tooltip",
+      "spriteType": "GFX_select_all_armylist_short_btn",
+      "buttonText": "MK_MEU_BTN",
+      "buttonFont": "hoi_16mbs",
       "clicksound": "click_default"
      },
      "extra": [],
@@ -4150,101 +4152,10 @@
          }
         }
        ]
-      },
-      "size": {
-       "t": "b",
-       "e": [
-        {
-         "k": "width",
-         "v": {
-          "t": "s",
-          "v": "52",
-          "q": false
-         }
-        },
-        {
-         "k": "height",
-         "v": {
-          "t": "s",
-          "v": "23",
-          "q": false
-         }
-        }
-       ]
       }
      },
      "required": true,
-     "comment": "Grupo MEU: forms a MEU group from the divisions of this army (or disbands it). A cornered quad sprite with an explicit size, like the role dropdown buttons of the Division Designer (a plain spriteType button added to a screen was neither hoverable nor clickable). Plugin amphibious-ops (meu_armyui.inc). Dynamic tooltip.",
-     "sample": " "
-    },
-    {
-     "id": "s4hp8low",
-     "type": "text",
-     "name": "mk_meu_btn_t",
-     "props": {
-      "font": "hoi_16mbs",
-      "text": "",
-      "format": "center",
-      "fixedsize": "yes",
-      "vertical_alignment": "center",
-      "maxWidth": "52",
-      "maxHeight": "23",
-      "alwaystransparent": "yes"
-     },
-     "extra": [
-      {
-       "k": "borderSize",
-       "v": {
-        "t": "b",
-        "e": [
-         {
-          "k": "x",
-          "v": {
-           "t": "s",
-           "v": "0",
-           "q": false
-          }
-         },
-         {
-          "k": "y",
-          "v": {
-           "t": "s",
-           "v": "0",
-           "q": false
-          }
-         }
-        ]
-       }
-      }
-     ],
-     "children": [],
-     "offGrid": true,
-     "raw": {
-      "position": {
-       "t": "b",
-       "e": [
-        {
-         "k": "x",
-         "v": {
-          "t": "s",
-          "v": "206",
-          "q": false
-         }
-        },
-        {
-         "k": "y",
-         "v": {
-          "t": "s",
-          "v": "77",
-          "q": false
-         }
-        }
-       ]
-      }
-     },
-     "required": true,
-     "sample": "MEU",
-     "comment": "Label of mk_meu_btn: \"MEU\" (white) or green when the army is a MEU group."
+     "comment": "Grupo MEU: forms a MEU group from the divisions of this army (or disbands it). Same construction as the game's select_all_button (plain spriteType, NO size, label through buttonText, nothing drawn on top of it). Green tint when the army is a MEU. Plugin amphibious-ops (meu_armyui.inc). Dynamic tooltip."
     },
     {
      "id": "uiigpgfc",
@@ -21431,8 +21342,7 @@
  "guiExtra": [],
  "fileExtra": [],
  "requiredNames": [
-  "mk_meu_btn",
-  "mk_meu_btn_t"
+  "mk_meu_btn"
  ],
  "spritePrefix": "GFX_nfe_"
 }

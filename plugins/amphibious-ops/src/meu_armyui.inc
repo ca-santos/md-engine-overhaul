@@ -72,6 +72,23 @@ static void on_click(uintptr_t view) {
     char b[512]; snprintf(b, sizeof b, "%s", r.substr(0, r.find('\n')).c_str()); amph_notify_text(b);
 }
 
+// Dev experiment (docs/gui-interface-guide.md, "how to add a button"): test buttons mk_t_A..mk_t_F of a test unitview.gui (different sprite constructions). Each one gets a click listener and a
+// tooltip owner, and its object fields are logged, so the log tells which construction is drawn, hovered and clicked.
+template <int N> static void test_click(uintptr_t) { mk_log("[amph] test button %c: CLICK arrived", 'A' + N); }
+static void bind_test_buttons(uintptr_t view, uintptr_t cont) {
+    static void (*const H[6])(uintptr_t) = {test_click<0>, test_click<1>, test_click<2>, test_click<3>, test_click<4>, test_click<5>};
+    for (int i = 0; i < 6; i++) {
+        char nm[16]; snprintf(nm, sizeof nm, "mk_t_%c", 'A' + i);
+        uintptr_t w = find_real(cont, 0x88, nm);
+        if (!w) continue;
+        nf::shared::bind_button(cont, view, nm, (uintptr_t)H[i], false);
+        uintptr_t own = vf(w, 0x240); if (own) ((void (*)(uintptr_t, uintptr_t))own)(w, view);
+        uint8_t fl[0x10]; rd(w + 0x60, fl, sizeof fl); int st = 0; rd(w + 0x9c, &st, 4); int iv[10]; rd(w + 0xe8, iv, sizeof iv);
+        uint64_t q[6]; rd(w + 0x100, q, sizeof q);
+        mk_log("[amph] test button %c: object %llx flags %02x%02x%02x%02x%02x%02x%02x%02x state %d pos %d,%d  ints+0xe8 %d %d %d %d %d %d %d %d  +0x100 %llx %llx %llx %llx", 'A' + i, (unsigned long long)w, fl[0], fl[1], fl[2], fl[3], fl[4], fl[5], fl[6], fl[7], st, iv[2], iv[3], iv[0], iv[1], iv[4], iv[5], iv[6], iv[7], iv[8], iv[9], (unsigned long long)q[0], (unsigned long long)q[1], (unsigned long long)q[2], (unsigned long long)q[3]);
+    }
+}
+
 static void on_setup(uintptr_t view) {
     if (!ptr_like(view)) return;
     Badge &b = g_badges[view];
@@ -80,12 +97,12 @@ static void on_setup(uintptr_t view) {
     b.cont = rq(view + 0x20);
     if (!ptr_like(b.cont)) return;
     b.btn = nf::shared::bind_button(b.cont, view, "mk_meu_btn", (uintptr_t)on_click, false);   // click listener only
-    b.txt = find_real(b.cont, 0x98, "mk_meu_btn_t");
     if (b.btn) {   // the badge view is its own tooltip owner (the game does the same for its buttons: btn->vfn 0x240(btn, view))
         uintptr_t own = vf(b.btn, 0x240);
         if (own) ((void (*)(uintptr_t, uintptr_t))own)(b.btn, view);
     }
-    mk_log("[amph] army badge %llx set up: button %s, label %s", (unsigned long long)view, b.btn ? "bound" : "NOT FOUND (unitview.gui not updated?)", b.txt ? "found" : "not found");
+    bind_test_buttons(view, b.cont);
+    mk_log("[amph] army badge %llx set up: button %s", (unsigned long long)view, b.btn ? "bound" : "NOT FOUND (unitview.gui not updated?)");
 }
 
 // Idle poll: drop badges that are gone, show the button only on plain armies of the player, label it.
@@ -105,13 +122,11 @@ static void poll() {
         int owner = 0; if (g) rd(g + 0x3c, &owner, 4);
         bool show = g && owner == pc;
         int sv = show ? 1 : 0;
-        if (b.shown != sv) { nf::shared::show_widget(b.btn, show); if (b.txt) nf::shared::show_widget(b.txt, show); b.shown = sv; }
-        if (!show || !b.txt) continue;
-        meu::MeuGroup *grp = group_of_army(g);
-        std::string want = grp ? (meu_rt::g_reg.groups.empty() ? "MEU" : "MEU") : "MEU";
-        std::string G = designer::loc_or("MK_AMPH_G", ""), E = designer::loc_or("MK_AMPH_E", "");
-        want = grp ? (G + "MEU" + E) : std::string("MEU");
-        if (want != b.label) { set_text(b.txt, want); b.label = want; }
+        if (b.shown != sv) { nf::shared::show_widget(b.btn, show); b.shown = sv; }
+        if (!show) continue;
+        bool is_meu = group_of_army(g) != nullptr;   // the label is the static buttonText "MEU"; the button is tinted green while the army is a MEU group
+        std::string want = is_meu ? "1" : "0";
+        if (want != b.label) { if (is_meu) set_widget_color(b.btn, 0.55f, 1.0f, 0.55f, 1.0f); else set_widget_color(b.btn, 1.0f, 1.0f, 1.0f, 1.0f); b.label = want; }
     }
 }
 

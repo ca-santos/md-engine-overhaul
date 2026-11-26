@@ -9015,69 +9015,13 @@
        "type": "button",
        "name": "division_equipment_btn",
        "props": {
-        "quadTextureSprite": "GFX_mini_tooltip",
+        "spriteType": "GFX_idea_SWE_hodgepodge_of_equipment",
+        "scale": "0.471",
         "clicksound": "click_close"
        },
        "extra": [],
        "children": [],
-       "comment": "Opens the division equipment view (the original button, kept under its picture). It is a little smaller than the picture so its dark sprite stays hidden; the picture above it is transparent to the mouse.",
-       "offGrid": true,
-       "raw": {
-        "position": {
-         "t": "b",
-         "e": [
-          {
-           "k": "x",
-           "v": {
-            "t": "s",
-            "v": "482",
-            "q": false
-           }
-          },
-          {
-           "k": "y",
-           "v": {
-            "t": "s",
-            "v": "58",
-            "q": false
-           }
-          }
-         ]
-        },
-        "size": {
-         "t": "b",
-         "e": [
-          {
-           "k": "width",
-           "v": {
-            "t": "s",
-            "v": "24",
-            "q": false
-           }
-          },
-          {
-           "k": "height",
-           "v": {
-            "t": "s",
-            "v": "28",
-            "q": false
-           }
-          }
-         ]
-        }
-       },
-       "sample": " "
-      },
-      {
-       "id": "wks15h6d",
-       "type": "icon",
-       "name": "mk_amph_equip_icon",
-       "props": {
-        "spriteType": "GFX_idea_SWE_hodgepodge_of_equipment",
-        "scale": "0.471"
-       },
-       "extra": [],
-       "children": [],
+       "comment": "Opens the division equipment view. A plain spriteType button with the idea sprite, NO size and nothing drawn over it (the same construction as test button E, which was drawn, hovered and clicked in the army list).",
        "offGrid": true,
        "raw": {
         "position": {
@@ -9101,9 +9045,7 @@
           }
          ]
         }
-       },
-       "comment": "Equipment picture, clickable: the plugin binds the click to the same handler the game binds to division_equipment_btn (which stays below it). Not transparent to the mouse on purpose.",
-       "required": true
+       }
       },
       {
        "id": "hj70388z",
@@ -20975,8 +20917,7 @@
   "mk_amph_comp_txt_3",
   "mk_amph_comp_txt_4",
   "mk_amph_comp_txt_5",
-  "mk_amph_comp_txt_6",
-  "mk_amph_equip_icon"
+  "mk_amph_comp_txt_6"
  ],
  "spritePrefix": "GFX_nfe_",
  "view": {
