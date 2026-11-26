@@ -14,13 +14,24 @@ Owner decisions (2026-11-26): scope = core plus a **minimal panel** (a simple bu
 5. **Map icon**: a single icon only at sea (`should_hide_individual_map_icon`), through the existing task-force army link; land behaviour stays native.
 6. **Minimal panel**: a button that forms the group from the selection. Location to be chosen after reading the army header UI (`CArmyBadgeView`, `interface/leadergroups.gui`); use the interface skill and `docs/gui-interface-guide.md`; the editor project and a `.gui` change come with it.
 
+## Run results (2026-11-26, lab `dev/labs/amph_lab_meu_group.sh`, own game session with the test save; Confirmed)
+- Steps 1 to 3 work in the game. Six divisions of the test save (Special Operations Battalion, Marine Regiment, Reinforced Marine Regiment, Marine Expeditionary Unit) with roles given in memory: `mk_meu_form` created the group, created the native army "Amphibious Task Group #1" (key `100000035`) and moved all six divisions into it; `mk_meu_list` shows each as "in the MEU army" and the recipe fit (required INFANTRY and LOGISTICS filled, READY).
+- A second form with the same divisions refuses all six ("already belongs to another MEU group").
+- `mk_meu_detach` on one division: it went to its own army ("Detached ...", key `200000035`) and the group dropped from 6 to 5 divisions and from cohesion 100 to 86.
+- `mk_meu_disband`: the registry entry is gone and the five divisions stay in the army.
+- Persistence: the sidecar file holds the group and the members (`GRP` / `MEM` lines); reloading it (what a game load does) restores 1 group, 6 divisions, all still in the army.
+- Not tested: pruning of a group whose division was destroyed, a save game made while a group exists (the native army key comes back at load only if the engine kept the army), the recipes other than DEFAULT.
+- The lab picks divisions through the flow command `meupick` (a file) because clicks in the lab's game window changed the game selection in the first run.
+
 ## Next steps (in order)
-1. Hook-free core: `src/meu_runtime.h` with `MeuMember from_unit(unit)` (template id, roles, width, capable), the group registry global, save/load.
-2. Console commands + flow commands, all testable by log (`desgroup`...), then ONE run.
-3. Army creation/assignment with the engine primitives, validated by log (members, group name).
-4. Panel button.
-5. Map icon.
+1. ~~Runtime core, registry, persistence~~ done.
+2. ~~Console commands and flow/lab commands~~ done.
+3. ~~Army creation and assignment~~ done.
+4. Panel button (needs the army header UI research).
+5. Map icon at sea.
+6. Test with a real save made after forming a group (key of the native army after load), and the recipes of other countries.
 
 ## Not decided / open
 - Which army header or panel carries the button (research of the army UI pending).
 - Whether the native group of a MEU is protected from the player's own regrouping (the command guard `amph_submit` already drops commands for bound units; MEU members are not bound yet).
+- A MEU member that gets embarked is pulled into the task force army by `amph_army_sync` (Phase 7 decides which army wins).

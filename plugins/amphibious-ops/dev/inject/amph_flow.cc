@@ -43,6 +43,11 @@ extern "C" void nf_inject_main(const NfEnv *env) {
         uint64_t prov = rdq(tf + 0x1f0); auto units = scan_word(0x1034ace60ULL + sl, 100000); int n = 0;
         for (uint64_t u : units) { int type = -1, owner = -1; mag::rd(u + 8, &type, 4); mag::rd(u + 0x1e0, &owner, 4); if (type == 0 && owner == 133 && rdq(u + 0x1f0) == prov && rdq(u + 0x2f0) == 0 && !selected(u) && n < arg) { add_sel(u); n++; } }
         int cnt = 0; mag::rd(sel + 0x40, &cnt, 4); mk_log("INJ FLOW | selected %d division(s) in province %d (selection now %d)", n, pid_of(prov), cnt); return; }
+    if (!strcmp(cmd, "meupick")) {   // like "sel" but does not touch the game selection: writes the unit pointers to /private/tmp/nf_meu_units for the Phase 4 lab (the owner clicking in the game cannot change them)
+        auto ships = scan_word(0x10351a380ULL + sl, 20000); uint64_t tf = 0; for (uint64_t s : ships) if (mag::ship_name(s).find("Bonhomme Richard") != std::string::npos) { tf = rdq(s + 0x6f0); break; }
+        uint64_t prov = rdq(tf + 0x1f0); auto units = scan_word(0x1034ace60ULL + sl, 100000); int n = 0; FILE *o = fopen("/private/tmp/nf_meu_units", "w");
+        for (uint64_t u : units) { int type = -1, owner = -1; mag::rd(u + 8, &type, 4); mag::rd(u + 0x1e0, &owner, 4); if (o && type == 0 && owner == 133 && rdq(u + 0x1f0) == prov && rdq(u + 0x2f0) == 0 && n < arg) { fprintf(o, "%llx\n", (unsigned long long)u); n++; } }
+        if (o) fclose(o); mk_log("INJ FLOW | meupick: %d division(s) of province %d written to /private/tmp/nf_meu_units", n, pid_of(prov)); return; }
     if (!strcmp(cmd, "orgtrace")) { auto v = (volatile int *)dlsym(h, "mk_amph_orgtrace"); if (v) *v = arg > 0 ? arg : 400; mk_log("INJ FLOW | orgtrace armed"); return; }
     if (!strcmp(cmd, "modestart")) { auto fn = (void (*)(char *, int))dlsym(h, "mk_amph_embark_mode_start_auto"); char b[512] = ""; if (fn) fn(b, sizeof b); say(b); return; }
     if (!strcmp(cmd, "modecancel")) { auto fn = (void (*)())dlsym(h, "mk_amph_embark_mode_cancel"); if (fn) fn(); mk_log("INJ FLOW | embark mode cancelled"); return; }
@@ -104,6 +109,7 @@ extern "C" void nf_inject_main(const NfEnv *env) {
     if (!strcmp(cmd, "unitroles")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_unitroles"); if (fn) fn(); return; }
     if (!strcmp(cmd, "meuroles")) { auto fn = (void (*)(const char *))dlsym(h, "mk_amph_test_meuroles"); if (fn) fn(arg == 1 ? "USA" : "DEFAULT"); return; }
     if (!strcmp(cmd, "meuform")) { auto fn = (void (*)(const char *))dlsym(h, "mk_amph_test_meuform"); if (fn) fn(arg == 1 ? "USA" : "DEFAULT"); return; }
+    if (!strcmp(cmd, "meureload")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_meureload"); if (fn) fn(); return; }
     if (!strcmp(cmd, "meulist")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_meulist"); if (fn) fn(); return; }
     if (!strcmp(cmd, "meudetach")) { auto fn = (void (*)())dlsym(h, "mk_amph_test_meudetach"); if (fn) fn(); return; }
     if (!strcmp(cmd, "meudisband")) { auto fn = (void (*)(int))dlsym(h, "mk_amph_test_meudisband"); if (fn) fn(arg); return; }

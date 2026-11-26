@@ -1,6 +1,13 @@
 // meu_designer_dev.inc: lab entry points for the Division Designer (Fase 3). Included by ../src/amphibious_ops.cc after meu_designer_ui.inc.
 // Driven by the flow injector (dev/inject/amph_flow.cc: desdump, desrefresh, desrole N, dessec N). They run the same code as the button clicks, without the UI driver.
 extern "C" {
+// Divisions chosen by the flow command meupick (a file of unit pointers, validated here); the game selection is not used so that clicks in the game cannot change the test.
+static std::vector<uintptr_t> meu_test_units() {
+    std::vector<uintptr_t> out; FILE *f = fopen("/private/tmp/nf_meu_units", "r"); if (!f) return out;
+    char line[64]; int pc = mk::player_country();
+    while (fgets(line, sizeof line, f)) { uintptr_t u = (uintptr_t)strtoull(line, nullptr, 16); if (amph::meu_rt::is_division_of(u, pc)) out.push_back(u); }
+    fclose(f); return out;
+}
 __attribute__((visibility("default"))) void mk_amph_test_desdump() {
     mk_log("[amph] desdump: %zu designer view(s), roles by id %zu / by name %zu", amph::designer::g_des.size(), amph::designer::g_tpl_roles_by_id.size(), amph::designer::g_tpl_roles_by_name.size());
     for (const auto &kv : amph::designer::g_des) {
@@ -37,7 +44,7 @@ __attribute__((visibility("default"))) void mk_amph_test_destips() {
 }
 // Phase 4: the template, id and roles of the selected divisions (select them first, e.g. with the flow command "sel N" or on the map).
 __attribute__((visibility("default"))) void mk_amph_test_unitroles() {
-    std::vector<uintptr_t> units; amph::selection(units);
+    std::vector<uintptr_t> units = meu_test_units();
     mk_log("[amph] unitroles: %zu selected object(s)", units.size());
     for (uintptr_t u : units) {
         uint64_t id = amph::designer::unit_template_id(u);
@@ -51,7 +58,7 @@ __attribute__((visibility("default"))) void mk_amph_test_unitroles() {
 static void meu_say(const std::string &t) { size_t p = 0; while (p < t.size()) { size_t e = t.find('\n', p); if (e == std::string::npos) e = t.size(); if (e > p) mk_log("[amph] meu-test: %s", t.substr(p, e - p).c_str()); p = e + 1; } }
 // Gives the templates of the selected divisions roles IN MEMORY ONLY (nothing is saved): unit i gets the required roles of the recipe in turn (primary), the next one as secondary.
 __attribute__((visibility("default"))) void mk_amph_test_meuroles(const char *recipe) {
-    std::vector<uintptr_t> units; amph::selection(units);
+    std::vector<uintptr_t> units = meu_test_units();
     const amph::meu::Recipe *rec = amph::meu::find_recipe(amph::meu_cfg(), recipe && *recipe ? recipe : "DEFAULT");
     if (!rec || rec->required.empty()) { meu_say("no recipe"); return; }
     std::vector<amph::meu::Role> rr = rec->required; for (auto r : rec->optional) rr.push_back(r);
@@ -64,9 +71,11 @@ __attribute__((visibility("default"))) void mk_amph_test_meuroles(const char *re
         i++;
     }
 }
-__attribute__((visibility("default"))) void mk_amph_test_meuform(const char *recipe) { std::vector<uintptr_t> sel; amph::selection(sel); meu_say(amph::meu_rt::form(recipe ? recipe : "", sel)); }
+__attribute__((visibility("default"))) void mk_amph_test_meuform(const char *recipe) { std::vector<uintptr_t> sel = meu_test_units(); meu_say(amph::meu_rt::form(recipe ? recipe : "", sel)); }
+// Reloads the registry from the sidecar file (what happens at a game load) and lists it.
+__attribute__((visibility("default"))) void mk_amph_test_meureload() { amph_meu_groups_load(); meu_say(amph::meu_rt::list_text()); }
 __attribute__((visibility("default"))) void mk_amph_test_meulist() { meu_say(amph::meu_rt::list_text()); }
-__attribute__((visibility("default"))) void mk_amph_test_meudetach() { std::vector<uintptr_t> sel; amph::selection(sel); meu_say(amph::meu_rt::detach(sel)); }
+__attribute__((visibility("default"))) void mk_amph_test_meudetach() { std::vector<uintptr_t> sel = meu_test_units(); if (sel.size() > 1) sel.resize(1); /* only the first picked division */ meu_say(amph::meu_rt::detach(sel)); }
 __attribute__((visibility("default"))) void mk_amph_test_meudisband(int id) { meu_say(amph::meu_rt::disband((uint64_t)id)); }
 __attribute__((visibility("default"))) void mk_amph_test_desrefresh() {
     std::vector<uintptr_t> views; for (const auto &kv : amph::designer::g_des) views.push_back(kv.first);

@@ -14,10 +14,11 @@ grep -q "\[amph\] meu_config loaded" "$LOG" || { say "game did not load"; [ "$(l
 sleep 25
 grep -E "template id field|meu groups loaded|meu_roles loaded" "$LOG" | cut -c1-200 | tee -a "$REP"
 flow() { echo "$1" > /private/tmp/nf_flow_cmd; local n; n=$(wc -l < "$LOG"); ./hoi4nf inject plugins/amphibious-ops/dev/inject/amph_flow.cc >/dev/null 2>&1; sleep "${2:-4}"; tail -n +$((n+1)) "$LOG" | grep -E "\[amph\]|INJ" | cut -c1-330 | tee -a "$REP"; }
-say "== select 6 divisions near the Bonhomme Richard and show their templates"; flow "sel 6"; flow "unitroles"
+say "== pick 6 divisions near the Bonhomme Richard (file, not the game selection) and show their templates"; flow "meupick 6"; flow "unitroles"
 say "== roles in memory (DEFAULT recipe), then form"; flow "meuroles 0"; flow "unitroles"; flow "meuform 0" 6; flow "meulist"
+say "== sidecar file with a live group, then reload it from the file (what a game load does)"; cat "$D"/amph_meu_groups_*.txt | cut -c1-200 | head -12 | tee -a "$REP"; flow "meureload"
 say "== a second form with the same divisions must refuse them"; flow "meuform 0" 6
-say "== detach the first selected division only"; flow "selclear"; flow "sel 1"; flow "meudetach" 6; flow "meulist"
+say "== detach the first selected division only"; flow "meudetach" 6; flow "meulist"
 say "== disband group 1, list"; flow "meudisband 1"; flow "meulist"
 say "== sidecar file"; ls -la "$D"/amph_meu_groups_*.txt 2>&1 | tee -a "$REP"; cat "$D"/amph_meu_groups_*.txt 2>/dev/null | head -12 | tee -a "$REP"
 sleep 10
