@@ -75,3 +75,4 @@ ui_icon_click	0x101af5800
 ww_upd	0x101c2ca40
 ww_prio	0x101bed780
 raid_range	0x101551dd0
+raid_disaster	0x101531cb0

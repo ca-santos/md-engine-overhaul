@@ -65,7 +65,7 @@ static std::set<uintptr_t> g_engaged; static std::map<uintptr_t, double> g_paylo
 static inline void engage(uintptr_t raid, uintptr_t type, const std::vector<std::pair<uintptr_t, long>> &ms, long need, bool consume) {
     if (g_engaged.count(raid)) return; g_engaged.insert(raid); if (g_engaged.size() > 500) g_engaged.clear();
     SalvoKey k; k.type = type; for (int i = 0; i < 5; i++) mag::rd(raid + 0x98 + 8 * i, &k.t[i], 8);
-    int tag = 0; std::vector<strike::Def> defs; long sam = 0, air = 0; if (strike::target_owner(raid + 0x98, &tag)) { sam = strike::enum_sam(tag, raid + 0x98, defs); air = strike::enum_interceptors(tag, raid + 0x98, defs); }
+    int tag = 0; std::vector<strike::Def> defs; long sam = 0, air = 0; if (strike::target_owner(raid + 0x98, &tag)) { sam = strike::enum_sam(tag, raid + 0x98, defs); air = strike::enum_interceptors(tag, raid + 0x98, defs); strike::apply_radar(raid + 0x98, defs); }
     strike::Duel d = strike::duel(ms, defs);
     long taken = 0; if (consume && d.shots > 0.5 && !defs.empty()) {   // consume the shots: fractional use per wing, largest remainders first
         double sumused = 0; for (double x : d.used) sumused += x; long want = (long)(sumused + 0.5); std::vector<long> u(defs.size(), 0);   /* only the SAM missiles are used up: interceptor aircraft (reuse) fire shots but are not consumed */ std::vector<std::pair<double, size_t>> rem; long given = 0;
@@ -335,6 +335,21 @@ MK_HOOK(raid_launch, uintptr_t, (uintptr_t raid, uintptr_t b, uintptr_t c, uintp
     return mkhook_orig_raid_launch(raid, b, c, d, e, f);
 } }
 
+// Disaster (critical failure) chance: FUN_101531cb0(type + 0x890, raid) = clamp(base + script factors, 0, 1) + the risk dial of the raid (0 / 0.1 / 0.25 from the defines). The dial is added after the factors, so no script factor can cancel it
+// (owner test 2026-11-28: 2000 missiles for a requirement of 10 against no defence still had 10% to be lost to a critical failure). For raids planned from the salvo panel the whole chance fades out between salvo ratio 1 and strike::DISASTER_FULL_RATIO.
+// The success chance is min(success + dial, 1 - disaster) (FUN_101538a90), so it rises by the same amount.
+extern "C" {
+MK_ORIG(raid_disaster, uintptr_t, (uintptr_t, uintptr_t));
+MK_HOOK(raid_disaster, uintptr_t, (uintptr_t tm, uintptr_t raid)) {
+    uintptr_t r = mkhook_orig_raid_disaster(tm, raid);
+    if ((long)r <= 0 || raids::g_salvo.empty() || !mag::ptr_like(raid)) return r;
+    uint64_t type = 0; raids::SalvoKey k; if (!mag::rd(raid + 0x90, &type, 8) || !mag::ptr_like(type)) return r; k.type = (uintptr_t)type; bool ok = true; for (int i = 0; i < 5; i++) ok = ok && mag::rd(raid + 0x98 + 8 * i, &k.t[i], 8);
+    auto it = ok ? raids::g_salvo.find(k) : raids::g_salvo.end(); if (it == raids::g_salvo.end()) return r;
+    strike::tune(); double R = it->second, full = strike::DISASTER_FULL_RATIO; if (R <= 1.0 || full <= 1.0) return r; double g = std::min(1.0, (R - 1.0) / (full - 1.0)); uintptr_t out = (uintptr_t)((double)(long)r * (1.0 - g));
+    { static int nl = 12; static double lastR = -1; if (nl > 0 && fabs(R - lastR) > 1e-6) { nl--; lastR = R; mk_log("P59 disaster chance %.2f%% -> %.2f%% (salvo ratio %.2f, no disaster from %.2f)", (long)r / 1000.0, (long)out / 1000.0, R, full); } }
+    return out;
+}
+}
 // Success chance (docs/raid-engine-notes-success-range.md): the "unit air defence" term of a raid is read from the wing, and a missile wing has almost none (-19% in the test). For raids planned from the salvo panel this term is
 // computed from the salvo instead: neutral (0) when the selected missiles equal the requirement, up to half of the way to the full bonus of the term when twice the requirement is sent.
 // Hook: CRaidSuccessChanceStandardModifier slot 11 (0x101533200): (modifier, country, raidType, unit, target) -> source value x1e5. Modifier: kind +8 (0x2eb6 = air_defence), weight +0x10, reference +0x18, start_reference +0x20, start_weight +0x28.

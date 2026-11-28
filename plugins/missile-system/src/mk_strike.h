@@ -23,6 +23,7 @@ static double REF_ATTACK = 30.0;     // attack stat of a "reference missile": st
 static double REF_SPEED = 5000.0;    // km/h: a faster salvo is stronger against the defences: strength x (1 + 0.25 * (speed / REF_SPEED - 1)), between 0.75 and 1.5 (see speed_bonus)
 static double SPEED_SLOPE = 0.25, SPEED_MIN = 0.75, SPEED_MAX = 1.5;
 static inline double speed_bonus(double kmh) { tune(); double f = 1.0 + SPEED_SLOPE * (kmh / REF_SPEED - 1.0); return f < SPEED_MIN ? SPEED_MIN : f > SPEED_MAX ? SPEED_MAX : f; }
+static double DISASTER_FULL_RATIO = 2.0;   // salvo ratio at which a salvo raid has no disaster (critical failure) chance left; between 1 and this value the chance fades out linearly (balance.json strike.disaster_full_ratio)
 static double OVER_RATIO_MAX = 50.0, OVER_BONUS = 0.75;   // beyond FULL_RATIO the salvo term keeps growing, on a logarithmic scale, up to OVER_BONUS extra "full bonuses" at OVER_RATIO_MAX (0 = the old cap)
 static double FULL_RATIO = 2.0;      // salvo ratio at which the salvo term of the success chance reaches its full bonus
 
@@ -95,7 +96,9 @@ static inline double payload_weight(uintptr_t equip, int slot) { tune(); double 
 static inline std::string vkey(uintptr_t v) { uint64_t arch = 0, sp = 0; char key[64] = {0}; if (mag::rd(v + 0x3e0, &arch, 8) && mag::ptr_like(arch) && mag::rd(arch + 0x20, &sp, 8) && mag::ptr_like(sp)) mag::rd(sp, key, 63); return key; }
 static inline bool is_sam(uintptr_t v) { return vkey(v).compare(0, 11, "sam_missile") == 0; }
 static inline bool is_missile(uintptr_t v) { std::string k = vkey(v); return k.compare(0, 6, "guided") == 0 || k.compare(0, 10, "hypersonic") == 0 || k.compare(0, 9, "ballistic") == 0; }
-struct Def { uintptr_t base = 0, wp = 0, equip = 0; int count = 0; double dist = 0; bool known = false; bool reuse = false; };   // reuse: interceptor aircraft (not used up, ENGAGEMENTS per aircraft per salvo)
+struct Def { uintptr_t base = 0, wp = 0, equip = 0; int count = 0; double dist = 0; bool known = false; bool reuse = false; double boost = 1.0; };   // boost: multiplies the chance per shot (radar of the target state)   // reuse: interceptor aircraft (not used up, ENGAGEMENTS per aircraft per salvo)
+static double RADAR_BONUS = 0.25;   // extra chance per shot of the defenders when the target state has a radar (balance.json strike.defence.radar_bonus)
+static double INTEL_MIN = 20.0, INTEL_FULL = 100.0, INTEL_MAX_ERR = 0.6;   // what the panel SHOWS about the defences: unknown below INTEL_MIN, exact at INTEL_FULL, in between a stable error of up to INTEL_MAX_ERR x (1 - reliability) (balance.json strike.intel_display); never used in a calculation
 static double ENGAGEMENTS = 2.0;   // missiles one interceptor aircraft can engage in a salvo (the aircraft is not lost)   // dist: internal units from the base to the target
 static inline bool dist_from_base(uintptr_t base, uintptr_t target, double *d) {
     uintptr_t sl = mk_slide(); uint32_t src[24]; memset(src, 0, sizeof src); ((void (*)(uint32_t *, uintptr_t))(uintptr_t)(0x10153dbe0 + sl))(src, base);
@@ -105,6 +108,14 @@ static inline bool dist_from_base(uintptr_t base, uintptr_t target, double *d) {
 static inline bool target_owner(uintptr_t target, int *tag) {
     typedef uintptr_t (*pf)(uintptr_t, char); uintptr_t prov = ((pf)(uintptr_t)(0x101547630 + mk_slide()))(target, 1); int t = 0; if (!mag::ptr_like(prov) || !mag::rd(prov + 0x188, &t, 4) || t <= 0 || t > 100000) return false; *tag = t; return true;
 }
+// What the game knows about the target (same calls as NRaids::CRaidSuccessChanceStandardModifier vfn10 0x101532a40, Confirmed with dev/inject/targetintel.cc: intel 39.94 = "Target Information 39").
+// radar: the country that owns the target holds the target state in the set at country+0xe90 (FUN_10097e070); intel: FUN_101546fd0(target, &actor tag) x 1e5.
+static inline bool target_radar(uintptr_t target) {
+    int owner = 0; if (!target_owner(target, &owner)) return false; uintptr_t sl = mk_slide(); typedef uintptr_t (*f_state)(uintptr_t); typedef void *(*f_country)(int *); typedef uintptr_t (*f_find)(uintptr_t, uintptr_t);
+    uintptr_t st = ((f_state)(uintptr_t)(0x101547540 + sl))(target); if (!mag::ptr_like(st)) return false; int t = owner; void *c = ((f_country)(uintptr_t)(0x101277ac0 + sl))(&t); if (!c) return false;
+    return ((f_find)(uintptr_t)(0x10097e070 + sl))((uintptr_t)c + 0xe90, st) != 0;
+}
+static inline double target_intel(uintptr_t target, int actor) { typedef long (*f_intel)(uintptr_t, int *); int a = actor; return (double)((f_intel)(uintptr_t)(0x101546fd0 + mk_slide()))(target, &a) / 1e5; }
 // All SAM wings of a country that reach the target. Returns the number of SAM missiles found in range.
 struct EnumInfo { int bases = 0; long sam_all = 0; double nearest_km = -1; int sam_bases = 0; };   // diagnostics of the last enum_sam: bases scanned, SAM missiles anywhere, nearest SAM base (km)
 static EnumInfo g_info;
@@ -186,6 +197,8 @@ static inline void land_launchers_of(int tag, std::vector<mag::Ship> &out) {
 }
 // Launchers of the player: ships (all ships with wings, empty ones when include_empty) and land air bases with missile wings.
 static inline bool player_launchers(std::vector<mag::Ship> &out, bool include_empty) { bool ok = mag::player_ships(out, include_empty); if (!ok) return false; int pc = mk::player_country(); if (pc > 0) land_launchers_of(pc, out); return true; }
+// Radar of the target state: the defenders shoot better (boost of every entry); returns whether there is one.
+static inline bool apply_radar(uintptr_t target, std::vector<Def> &defs) { bool r = target_radar(target); double b = r ? 1.0 + RADAR_BONUS : 1.0; for (auto &d : defs) d.boost = b; return r; }
 struct Duel { std::vector<std::pair<uintptr_t, double>> surv; std::vector<double> used; double incoming = 0, shots = 0, kills = 0; long sam = 0; };
 // Expected result of a salvo (missiles: variant, number) against the SAM wings in range: every SAM missile takes one shot at one incoming missile; chance per shot =
 //   reliability x air_attack / (air_attack + K x (agility / 100) x (speed / REF_SPEED)) x time, with time = sqrt(min(1, SAM speed / missile speed)) x (1 - 0.3 x distance / SAM range) (a slower or more distant SAM has less time to reach the missile).
@@ -198,7 +211,7 @@ static inline Duel duel(const std::vector<std::pair<uintptr_t, long>> &ms, const
     double S = N * f * shots_each; r.shots = S;
     for (size_t k = 0; k < ms.size(); k++) { uintptr_t e = ms[k].first; double n = (double)ms[k].second, agi = st(e, S_AGI) / 100.0, v = std::max(st(e, S_SPEED), 1.0), ev = DEF_EVASION_K * agi * (v / REF_SPEED), pbar = 0;
         for (auto &d : defs) { double A = std::max(st(d.equip, S_AIRATK), 0.0), rel = std::min(1.0, std::max(0.0, st(d.equip, S_REL))), R = std::max(st(d.equip, S_RANGE), 1.0), dkm = d.dist / g_k, tf = std::sqrt(std::min(1.0, st(d.equip, S_SPEED) / v)) * (1.0 - DEF_DIST_PENALTY * std::min(1.0, dkm / R));
-            double p = rel * (A / (A + ev + 1e-9)) * std::max(DEF_MIN_TIME, tf); if (p > DEF_MAX_SHOT_P) p = DEF_MAX_SHOT_P; pbar += cap(d) * p; }
+            double p = rel * (A / (A + ev + 1e-9)) * std::max(DEF_MIN_TIME, tf) * d.boost; if (p > DEF_MAX_SHOT_P) p = DEF_MAX_SHOT_P; pbar += cap(d) * p; }
         pbar /= D; double engaged = n * f, kills = engaged * (1.0 - std::pow(1.0 - pbar, shots_each)); r.surv[k].second = n - kills; r.kills += kills; }   // with s shots the chance that the missile is stopped is 1 - (1 - p)^s
     for (size_t j = 0; j < defs.size(); j++) r.used[j] = defs[j].reuse ? 0.0 : defs[j].count * (S / D);   // aircraft are not used up
     return r;
@@ -211,9 +224,10 @@ static void tune() {
     int n = 0; if (g_tdf.loaded) {
         if (const nf::json::Value *s = g_tdf.root.get("strike")) {
             auto num = [&](const char *k, double &v) { if (const nf::json::Value *x = s->get(k)) if (x->is_number()) { v = x->nval; n++; } };
-            num("ref_attack", REF_ATTACK); num("ref_speed", REF_SPEED); num("full_ratio", FULL_RATIO); num("over_ratio_max", OVER_RATIO_MAX); num("over_bonus", OVER_BONUS);
+            num("ref_attack", REF_ATTACK); num("ref_speed", REF_SPEED); num("full_ratio", FULL_RATIO); num("over_ratio_max", OVER_RATIO_MAX); num("disaster_full_ratio", DISASTER_FULL_RATIO); num("over_bonus", OVER_BONUS);
             if (const nf::json::Value *b = s->get("speed_bonus")) { SPEED_SLOPE = b->get_double("slope", SPEED_SLOPE); SPEED_MIN = b->get_double("min", SPEED_MIN); SPEED_MAX = b->get_double("max", SPEED_MAX); n++; }
-            if (const nf::json::Value *d = s->get("defence")) { DEF_EVASION_K = d->get_double("evasion_k", DEF_EVASION_K); SHOTS_MAX = d->get_double("shots_max", SHOTS_MAX); ENGAGEMENTS = d->get_double("engagements_per_interceptor", ENGAGEMENTS); DEF_DIST_PENALTY = d->get_double("distance_penalty", DEF_DIST_PENALTY); DEF_MIN_TIME = d->get_double("min_time_factor", DEF_MIN_TIME); DEF_MAX_SHOT_P = d->get_double("max_shot_chance", DEF_MAX_SHOT_P); n++; }
+            if (const nf::json::Value *iv = s->get("intel_display")) { INTEL_MIN = iv->get_double("min_intel", INTEL_MIN); INTEL_FULL = iv->get_double("full_intel", INTEL_FULL); INTEL_MAX_ERR = iv->get_double("max_error", INTEL_MAX_ERR); n++; }
+            if (const nf::json::Value *d = s->get("defence")) { RADAR_BONUS = d->get_double("radar_bonus", RADAR_BONUS); DEF_EVASION_K = d->get_double("evasion_k", DEF_EVASION_K); SHOTS_MAX = d->get_double("shots_max", SHOTS_MAX); ENGAGEMENTS = d->get_double("engagements_per_interceptor", ENGAGEMENTS); DEF_DIST_PENALTY = d->get_double("distance_penalty", DEF_DIST_PENALTY); DEF_MIN_TIME = d->get_double("min_time_factor", DEF_MIN_TIME); DEF_MAX_SHOT_P = d->get_double("max_shot_chance", DEF_MAX_SHOT_P); n++; }
             if (const nf::json::Value *h = s->get("hits_per_level")) { HITS_DEFAULT = h->get_double("default", HITS_DEFAULT); MAX_LEVELS = h->get_int("max_levels", MAX_LEVELS); if (const nf::json::Value *t = h->get("types")) if (t->is_object()) for (auto &kv : t->obj) if (kv.first.size() && kv.first[0] != '_' && kv.second.is_number()) { g_hits[kv.first] = kv.second.nval; n++; } }
             if (const nf::json::Value *e = s->get("economic_targets")) if (e->is_array()) { g_eco.clear(); for (auto &x : e->arr) if (x.is_string()) g_eco.push_back(x.sval); n++; }
         }

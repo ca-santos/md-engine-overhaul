@@ -29,15 +29,23 @@
     }
   },
   "strike": {
-    "_about": "Salvo strength, defence duel and building damage of the missile raids (mk_strike.h, docs/missile-raids.md). A missile counts as (its attack stat / ref_attack) reference missiles; the speed bonus is 1 + slope x (speed / ref_speed - 1) clamped to [min, max]; the success term of the salvo reaches its full bonus at full_ratio (salvo ratio = missiles that get through / required) and keeps growing beyond it on a logarithmic scale: over_bonus extra full bonuses at over_ratio_max (over_bonus 0 = no growth beyond full_ratio).",
+    "_about": "Salvo strength, defence duel and building damage of the missile raids (mk_strike.h, docs/missile-raids.md). A missile counts as (its attack stat / ref_attack) reference missiles; the speed bonus is 1 + slope x (speed / ref_speed - 1) clamped to [min, max]; the success term of the salvo reaches its full bonus at full_ratio (salvo ratio = missiles that get through / required) and keeps growing beyond it on a logarithmic scale: over_bonus extra full bonuses at over_ratio_max (over_bonus 0 = no growth beyond full_ratio). disaster_full_ratio: a raid planned from the salvo panel loses its disaster (critical failure) chance linearly between salvo ratio 1 and this value, risk dial included (hook raid_disaster); 0 or 1 turns it off.",
     "ref_attack": 30.0,
     "ref_speed": 5000.0,
     "full_ratio": 2.0,
+    "disaster_full_ratio": 2.0,
     "over_ratio_max": 50.0,
     "over_bonus": 0.75,
     "speed_bonus": { "slope": 0.25, "min": 0.75, "max": 1.5 },
+    "intel_display": {
+      "_about": "What the salvo panel SHOWS about the enemy defences (counts, expected interceptions, the effect on the salvo term, the damage payload, radar). Display only: no calculation reads it. Intelligence on the target (the \"Target Information\" of the raid window) below min_intel shows nothing; the reliability of what is shown goes from 0 at min_intel to 1 at full_intel; a shown number carries a stable error (same target, same number) of up to max_error x (1 - reliability).",
+      "min_intel": 20.0,
+      "full_intel": 100.0,
+      "max_error": 0.6
+    },
     "defence": {
       "_about": "SAM / interceptor duel: chance per shot = reliability x air_attack / (air_attack + evasion_k x agility/100 x speed/ref_speed) x time, time = sqrt(min(1, SAM speed / missile speed)) x (1 - distance_penalty x distance / SAM range), at least min_time_factor, at most max_shot_chance. With enough defenders each incoming missile gets up to shots_max shots; an interceptor aircraft engages engagements_per_interceptor missiles and is not lost.",
+      "radar_bonus": 0.25,
       "evasion_k": 10.0,
       "shots_max": 4.0,
       "engagements_per_interceptor": 2.0,
