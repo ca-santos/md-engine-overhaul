@@ -33,3 +33,8 @@ Facts and evidence levels: `docs/missile-raids.md` (section "Salvo panel: unit p
 
 ## Checks before asking the owner to test
 `./hoi4nf build` (hooks) or `install`; `gui_check.py` OK; ask before restart; after the start read `error.log` for `country_raids_view`, `mkpl`, `nfe_`.
+
+## Defences and intelligence (2026-11-28)
+- The duel has a radar boost (`Def.boost`, `strike::apply_radar`) and the success chance of the launcher raids no longer has the game's anti_air / radar / interception factors (`md-expansion/tools/raid_balance.json` `drop_success_factors`).
+- What the tooltips show about the defences is gated by the intelligence on the target (`intel_known`, `shown`, `def_line`, `contribution`): display only, never feed these values into a calculation. Parameters: `balance.json strike.intel_display`. Any new text that mentions SAMs, interceptors, radar, expected interceptions or the payload must go through `shown()` / `intel_known()`.
+
