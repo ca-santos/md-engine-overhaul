@@ -1,4 +1,0 @@
-﻿l_english:
- mk_native.1.t:0 "Native layer not running"
- mk_native.1.d:0 "The Missile VLS submod is enabled, but its native plugin (hoi4-new-features, plugin missile-system) is not running. Launcher modules work with the game's default fixed capacity, the new missile and Back buttons do nothing, and naval combat uses the vanilla rules.\n\nStart the game with the native layer to get the full feature set, or disable the submod."
- mk_native.1.a:0 "Understood"

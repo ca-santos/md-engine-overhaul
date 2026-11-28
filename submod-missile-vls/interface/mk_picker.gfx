@@ -1,8 +1,0 @@
-spriteTypes = {
-	corneredTileSpriteType = {
-		name = "GFX_mk_active_tile"
-		size = { x = 148 y = 36 }
-		texturefile = "gfx/interface/career_profile/btn_green.dds"
-		borderSize = { x = 10 y = 10 }
-	}
-}
