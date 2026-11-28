@@ -89,3 +89,30 @@ AI raids need a war. A debug on_action that reacts to a global flag set from the
 
 ## Stock is shared between land and ship launchers (2026-11-26)
 Missiles given at the start were taken by land launchers first. Giving more stock does not give ships priority; decide whether that matters before adding priority code (the owner wanted the AI to fill over time).
+
+## 2026-11-27: an injector that calls a game function with an idle raid manager crashed the game again
+`dev/inject/airmodel.cc` called `FUN_101551dd0(unit, country, type)` and `strike::dist_from_base(.., mgr+0x58)` while the raid manager was idle (step 0, type 0): SIGSEGV in `nf_inject_main`. The same rule was already in `docs/missile-raids.md` (probes that call game functions need an active raid). Rule: an injector that uses `mgr+0x50` / `mgr+0x58` must first check `step == 1` and a valid type pointer and return otherwise (done in `airmodel.cc`); do the check before the first game call, not after.
+
+## 2026-11-27: do not hand a fix to the owner before checking the window you did not mean to change
+The launcher wing window shares its gui and its hooks with the aircraft window. Four rounds were spent because each fix was tested only on the launcher side. Before asking for a run: (1) list every window that uses the same gui/hook, (2) for each hook say what it does when the window is not yours, (3) diff any copied `.gui` against the MD copy (`Millennium-Dawn/interface/`), (4) when a symptom survives a fix, bisect (remove the gui, or set `MK_WW=off`) instead of guessing again. Details: `docs/missile-wing-window-research.md` section 12.
+
+## 2026-11-27: a lookup that gates behavior must be proven, not assumed
+`builder_window` read `**builder`; the decompile showed `*builder` is the window. The wrong lookup returned 0, which silently closed the gate. Log the result of a lookup the first time it runs and compare with the decompile.
+
+## 2026-11-27: hiding a container does not hide its children
+Hide each icon/text. Test the hide on another window and look at it (the owner's screenshot showed my bars in aircraft windows).
+
+## 2026-11-27: find out where the game really loads a file from before editing it
+The salvo panel was "fixed" three times in `submod-missile-vls/` while the game loaded `/Users/caue/Workspace/md-expansion`. Check the loaded mod path (`~/Documents/Paradox Interactive/Hearts of Iron IV/mod/*.mod`) and `diff -q` the copy before claiming a UI change is done. Skill `hoi4nf-deploy-mod`.
+
+## 2026-11-27: read the owner's data field instead of guessing a rule
+The aircraft picture was guessed per archetype twice (two wrong results, four restarts). One read-only probe showed the model path at `variant+0x440`. When the owner says "per model", dump the object first.
+
+## 2026-11-27: a screenshot of the old version is not a failure of the new one
+The game showed the previous layout because it had started before the files were copied. Compare file times with the start time before analysing a screenshot.
+
+## 2026-11-27: running `install` with the game open destroys the log you need
+The running game keeps writing to an unlinked `modkit.log`. Install, restart, then read.
+
+## 2026-11-27: diff the owner's re-exported screen against the loaded one before touching code
+Names, positions, element types and parents. It found elements dropped outside the window, buttons turned into icons and stale positions before any run.

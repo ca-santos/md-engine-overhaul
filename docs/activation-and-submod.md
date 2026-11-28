@@ -27,7 +27,7 @@ Without the plugin the submod's data still loads: the modules become launchers w
 The plugin stays inactive and every hook keeps the original behaviour; the log says `required mod not enabled: "<name>"`.
 
 ## The submod folder
-`submod-missile-vls/` is the first version of the submod; see `docs/submod.md`.
+`md-expansion/` is the first version of the submod; see `docs/submod.md`.
 
 ## Testing without the submod
 Force the plugin in `local/local.json`, or run with a fake playset: create a directory with `dlc_load.json` (`{ "enabled_mods": ["mod/x.mod"] }`) and `mod/x.mod` (`name="<submod name>"`) and start with `NF_USERDIR=<dir>`. This only changes what the loader sees, not what the game loads.

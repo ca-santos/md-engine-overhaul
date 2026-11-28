@@ -41,3 +41,12 @@ A test is expensive, so a test must answer every open question at once:
 
 ## Keep what you wrote for the test (owner decision 2026-11-23)
 The batched probe, its flow-injector commands and the lab script are kept in `plugins/<plugin>/dev/` after the feature works. Reuse and extend them for the next question before writing new ones.
+
+## Rule 4 (added 2026-11-27): shared windows and the "double check" the owner asks for
+When a change touches a window, gui or hook that other features use (the aircraft "Create new Air Wing" window shares everything with the launcher one):
+1. List the other users of the same gui file and hook, and write what each hook does for them.
+2. Diff any copied `.gui` against the Millennium Dawn copy, not only the vanilla one.
+3. Prove every lookup used as a gate (log its result once; compare with the decompile).
+4. Check that a hide really hides (children, not only the container) on a window that is not yours.
+5. If a symptom survives one fix, stop fixing: bisect (remove the gui; `MK_WW=off`) or ask the owner a multiple choice question about the exact symptom.
+Cost of skipping this on 2026-11-27: five restarts and an angry owner. See `docs/missile-wing-window-research.md` section 12.

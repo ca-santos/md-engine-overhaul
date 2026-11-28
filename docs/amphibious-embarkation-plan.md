@@ -10,7 +10,7 @@ R3. Capacity is a **weight** (the engine's own division transport weight), by **
 R4. Without an amphibious ship, troops still move by **convoys with a severe penalty**.
 R5. Player strict, AI soft (AI keeps the engine limit, gets the penalty without amphibious ships and a bonus with them).
 R6. Connectors (well deck) reduce the landing penalty; aircraft/helicopter spots reduce preparation time; neither blocks.
-R7. Single player only for the native layer; MD script changes must keep working without it. MD changes live in `/Users/caue/Workspace/md-expansion` (submod); originals are read from `/Volumes/Secundario/Games/steamapps/workshop/content/394360/2777392649`.
+R7. Single player only for the native layer; MD script changes must keep working without it. MD changes live in `md-expansion/` (submod); originals are read from `/Volumes/Secundario/Games/steamapps/workshop/content/394360/2777392649`.
 
 ## 2. Key finding that shapes the design
 

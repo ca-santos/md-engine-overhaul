@@ -9,6 +9,9 @@
 | `activation-and-submod.md` | you create the submod that depends on a plugin (the two-dependency model) |
 | `engine-facts.md` | you hook game code: object layouts, calling conventions, GUI patterns, verified offsets |
 | `missile-raids.md` | raids from missile ships: pooled requirement, salvo panel, reservation, success chance, injector |
+| `raid-balance.md` | the balance of the strike raids (preparation, re-enable, AI rhythm): principles, the table, how to re-apply it after a base mod update |
+| `balance-data.md` | you add or change a balance table or tunable number: where it lives (`plugins/<id>/data/balance.json`), format, loader, defaults, reload, test |
+| `missile-air-launch-plan.md` | air-launched missile raids: plan, owner decisions, balance v3, Phase 0 results, open points |
 | `missile-ai.md` | AI support for missiles: what the AI does, files, switches, how to test, review of errors and performance |
 | `missile-ai-research.md` | the readings behind the AI support (wings, stock, production lines, deploy command, forced-war raids) with evidence levels |
 | `missile-ship-logistics.md` | no resupply at sea, trips to port, reload; what the game does and does not have |
@@ -25,7 +28,7 @@
 | `division-designer-panel.md` | the MEU panel in the Division Designer: template id and role storage, tooltip interface `view+0x38`, role dropdowns, .gui rules learned |
 | `roadmap.md` | you plan the next steps |
 | `migration-from-relab.md` | you come from `re-lab/modkit` and want to know what moved |
-| `submod.md` | you install, update or test the submod in `submod-missile-vls/` |
+| `submod.md` | you install, update or test the submod in `md-expansion/` |
 | `legal-and-distribution.md` | you think about sharing the tool |
 | `verification-log.md` | you want the evidence of what was tested |
 

@@ -15,7 +15,7 @@ Read `docs/activation-and-submod.md` and, for the missile plugin, `docs/missile-
 5. Redefinition rules: redefining a module, sub-unit or gui window replaces the whole definition; keep copies in sync with the base mod.
 6. The description of the submod must say that it needs the native layer for its behaviour and what happens without it.
 
-7. The handshake: keep `common/on_actions/zz_mk_native_on_actions.txt`, `events/mk_native_events.txt` and the localisation in the submod. The flag name must match the plugin (`mk_native_missile_vls_active` for `missile-system`); a script must mention it or the game does not know the token. `submod-missile-vls/` is the worked example; `docs/submod.md` explains install and sync.
+7. The handshake: keep `common/on_actions/zz_mk_native_on_actions.txt`, `events/mk_native_events.txt` and the localisation in the submod. The flag name must match the plugin (`mk_native_missile_vls_active` for `missile-system`); a script must mention it or the game does not know the token. `md-expansion/` is the worked example; `docs/submod.md` explains install and sync.
 
 ## Verify
 - With the submod enabled and the plugin installed: `modkit.log` says `plugin <id>: ACTIVE (all required mods enabled (...))`.

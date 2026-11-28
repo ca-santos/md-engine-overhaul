@@ -8,7 +8,10 @@ Read `docs/missile-ai.md` first (what it does, switches, review, open items), th
 
 ## Where each piece lives
 - Native: `plugins/missile-system/src/mk_aiwings.h` (wings for AI launcher ships; called from `raids::tick`; switches `mk_ai_wings`, `mk_ai_wings_max`, env `MK_AI_WINGS=off`; log `P61`). Raids of other countries reuse `world_step`, `raid_amt`, the launch debit and the SAM duel in `mk_raids.h` (logs `P51`, `P53`, `P57`, `P58`, `P59`).
-- Data: `common/ai_strategy/mk_ai_missile_production.txt`, `common/scripted_effects/mk_ai_missile_effects.txt` (+ `common/on_actions/zz_mk_ai_missile_actions.txt`), `common/raids/mk_ship_missile_strikes.txt` (`ai_will_do`). The game loads `md-expansion` (`/Users/caue/Workspace/md-expansion`), not `submod-missile-vls`: keep both copies equal.
+- Data: `common/ai_strategy/mk_ai_missile_production.txt`, `common/scripted_effects/mk_ai_missile_effects.txt` (+ `common/on_actions/zz_mk_ai_missile_actions.txt`), `common/raids/mk_ship_missile_strikes.txt` (`ai_will_do`). The game loads `md-expansion` (`md-expansion/`), not `md-expansion`: keep both copies equal.
+
+## Aircraft salvos of the AI (2026-11-27)
+Aircraft wings of other countries that can carry attack missiles work like ship launchers: snapshot `air_world_scan` in `world_step`, requirement `raid_amt`, range `raid_range`, reservation `air_ai_reserve` (stock of the country, `Take.tag`); plan and status in `docs/missile-air-launch-plan.md` (Phase 3). Read the snapshot with `dev/inject/aiairdump.cc` (`P72D`). Numbers come from `plugins/missile-system/data/balance.json` (skill `hoi4nf-balance-data`).
 
 ## Read the state (no restart, read only)
 - `./hoi4nf inject plugins/missile-system/dev/inject/aiscan.cc`: per country, launcher bases (wings, empty wings with the marked type, missiles per class, cell stats), stockpile. Tables in `/private/tmp/nf_ai_scan_<gamehour>*.tsv`. Run it twice with game time between (`tools/inject/unpause.mm` toggles the pause; at speed 5 about 6 game hours per real second).

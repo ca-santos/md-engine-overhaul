@@ -97,3 +97,24 @@ A wait loop that tests `pgrep -x hoi4` right after `./hoi4nf run` can see no pro
 
 ## A symbol of a plugin is not found with `dlsym(RTLD_DEFAULT, ...)` (2026-11-26)
 Plugin dylibs are loaded with local visibility. In an injector snippet use `dlopen("<build>/game/modkit/plugins/<plugin>/<file>.dylib", RTLD_NOLOAD | RTLD_LAZY)` and `dlsym` on that handle (`dev/inject/aiw_switch.cc`).
+
+## Launcher wing window and aircraft window (2026-11-27)
+| Symptom | Cause | Fix |
+|---|---|---|
+| Aircraft "Create new Air Wing" window shows extra grey missile filter icons, filters wrap to two rows, priority icons over the right filter | The submod `airwingreorganization.gui` was copied from the vanilla game, not from MD (MD: filter strip 740 wide, 9 slots, prio container x=750); and my added bars were hidden by hiding their container, which does not hide the children | Rebuild the gui from the MD file plus the additions; hide every icon and text of the bars one by one on every `FUN_101c2ca40` update (`bars_visibility`) |
+| Missile window: nothing can be added, right list empty | `builder_window` read `**builder`; the gate for missile types was opened only for a window it could find, so it stayed closed | `*builder` is the window; accept both readings and fall back to the window being opened |
+| Rows "Select a rocket" under a launcher ship in Air Wings by Base | `FUN_101c099e0` appends `FUN_1009e99a0(base) - rows` empty rows for kind 1 bases; filtering the pools does not remove them | Hook `comp_slots` returns 0 when the return address is inside `FUN_101c099e0` (1706 bytes) and the base is kind 1 |
+| Row says 51 missiles, creation window says 45 | Row used `wing+0x74`, window used the equipment map amounts | Right entries of single-variant wings use `wing+0x74` |
+| Priority icons still visible in the launcher window | Hid the container by name and the `FUN_101bed780` call by hook; the buttons are in the array at `*(window+0xde0)` | Hide each element of that array on every update |
+| Name lookup returns a non-null pointer for a widget that is not in the gui | The engine returns a shared fallback object | Compare with the answer for an impossible name (`find_in`) |
+| Crash on x5 click | Used the last opened window while the engine opens two | Resolve the window from `card+0x28` and keep a map window -> base |
+
+## Salvo panel: invisible or black widgets, `Unexpected token: 24`, missing icons (2026-11-27)
+- `Unexpected token: 24` near a `dropDownBoxType`: its `size` must be `{ width height }` (buttons: `{ x y }`). `Malformed token: height` near a `buttonType` is the opposite mistake.
+- Black rectangle on a button: sprite `GFX_tiled_window_thin_border`; use `GFX_mini_tooltip`.
+- Panel shows the old layout: the game loads `md-expansion/`; copy the files there and restart.
+- Reverse-sort button does nothing: the `_alt` element is an `iconType`; it must be a `buttonType`.
+- Ship row without icon: the hull id read failed (use design = `*(*(ship+0x60))`) or the sprite `GFX_<hull id>_medium` does not exist for that hull.
+- Plane row with a wrong picture: the picture is `variant+0x440`; `GFX_mkpl_*` sprites come from `tools/gen_plane_icon_sprites.py`.
+- Injected snippet says "no raid manager": the raid window is not open.
+- `modkit.log` empty or missing after `install` with the game running: restart the game.

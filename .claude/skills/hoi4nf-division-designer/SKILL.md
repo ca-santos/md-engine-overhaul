@@ -7,7 +7,7 @@ description: Work on the Division Designer screen (divisiondesignerview) in Hear
 > General interface rules and the update protocol: skill `hoi4nf-interface`, `docs/gui-interface-guide.md`.
 
 
-Everything is written down in `docs/division-designer-panel.md` (read it first) and `docs/gui-dropdown.md`. Code: `plugins/amphibious-ops/src/meu_designer.h`, `meu_designer_ui.inc`, probes in `plugins/amphibious-ops/dev/`. Screen: `md-expansion/interface/divisiondesignerview.gui`, generated from the editor project `tools/gui-editor/projects/divisiondesignerview.json` (skill `hoi4nf-gui-editor`). The mod is loaded from `/Users/caue/Workspace/md-expansion` (`Documents/.../mod/md_expansion.mod`).
+Everything is written down in `docs/division-designer-panel.md` (read it first) and `docs/gui-dropdown.md`. Code: `plugins/amphibious-ops/src/meu_designer.h`, `meu_designer_ui.inc`, probes in `plugins/amphibious-ops/dev/`. Screen: `md-expansion/interface/divisiondesignerview.gui`, generated from the editor project `tools/gui-editor/projects/divisiondesignerview.json` (skill `hoi4nf-gui-editor`). The mod is loaded from `md-expansion/` (`Documents/.../mod/md_expansion.mod`).
 
 ## Rules that cost runs
 1. **Read `Documents/Paradox Interactive/Hearts of Iron IV/logs/error.log` first** (and after every start). Button `size` must be `{ x y }`, never `{ width height }`; no real line break in a `.yml` string. Both were the cause of "invisible widget" and "capital letters, no colours".

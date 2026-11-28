@@ -170,7 +170,7 @@ MK_HOOK(country_ai_hourly, void, (uintptr_t self)) {
 
 ### 3.2. Calibração Abrangente de Frequências da Engine (`apply_optimized_defines`)
 
-Foram ajustados **19 parâmetros de alta carga** tanto em memória nativa quanto no arquivo [`perf_defines.lua`](file:///Volumes/Secundario/Games/steamapps/common/Hearts%20of%20Iron%20IV%20-%20Native%20MD/hoi4-new-features-perf/submod-missile-vls/common/defines/perf_defines.lua):
+Foram ajustados **19 parâmetros de alta carga** tanto em memória nativa quanto no arquivo [`perf_defines.lua`](file:///Volumes/Secundario/Games/steamapps/common/Hearts%20of%20Iron%20IV%20-%20Native%20MD/hoi4-new-features-perf/md-expansion/common/defines/perf_defines.lua):
 
 | Namespace | Parâmetro | Padrão | Otimizado | Impacto Direto |
 | :--- | :--- | :---: | :---: | :--- |
@@ -245,6 +245,6 @@ Todos os códigos foram compilados e enviados para o repositório remoto:
 - **Arquivos-Chave**:
   - [`plugins/perf-optimizer/src/perf_optimizer.cc`](file:///Volumes/Secundario/Games/steamapps/common/Hearts%20of%20Iron%20IV%20-%20Native%20MD/hoi4-new-features-perf/plugins/perf-optimizer/src/perf_optimizer.cc)
   - [`plugins/perf-optimizer/hooks.tsv`](file:///Volumes/Secundario/Games/steamapps/common/Hearts%20of%20Iron%20IV%20-%20Native%20MD/hoi4-new-features-perf/plugins/perf-optimizer/hooks.tsv)
-  - [`submod-missile-vls/common/defines/perf_defines.lua`](file:///Volumes/Secundario/Games/steamapps/common/Hearts%20of%20Iron%20IV%20-%20Native%20MD/hoi4-new-features-perf/submod-missile-vls/common/defines/perf_defines.lua)
+  - [`md-expansion/common/defines/perf_defines.lua`](file:///Volumes/Secundario/Games/steamapps/common/Hearts%20of%20Iron%20IV%20-%20Native%20MD/hoi4-new-features-perf/md-expansion/common/defines/perf_defines.lua)
   - [`tools/benchmark.py`](file:///Volumes/Secundario/Games/steamapps/common/Hearts%20of%20Iron%20IV%20-%20Native%20MD/hoi4-new-features-perf/tools/benchmark.py)
   - [`tools/inject/unpause.mm`](file:///Volumes/Secundario/Games/steamapps/common/Hearts%20of%20Iron%20IV%20-%20Native%20MD/hoi4-new-features-perf/tools/inject/unpause.mm)

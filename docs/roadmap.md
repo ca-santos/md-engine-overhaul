@@ -7,7 +7,7 @@ Done:
 - **`mk_status`** console command (core mod `nf_status.cc`) with the loader's plugin registry.
 - **Self-tests**: `nf_selftest` per dylib, two-phase load, a failure disables the plugin (`NF_FAIL_SELFTEST` to test). First implementation for `missile-system` (6 vtables, define storage).
 - **Handshake**: `mk_native_missile_vls_active` global flag set from the idle hook, 3 day expiry refreshed daily (`FUN_1006b7a90`, flag id via `FUN_102c02480` taking a string view). Submod side: weekly on_action, event, English localisation.
-- **Submod**: `submod-missile-vls/` (descriptor, byte copies of the six replaced files, handshake files, `sync.sh`).
+- **Submod**: `md-expansion/` (descriptor, byte copies of the six replaced files, handshake files, `sync.sh`).
 Not done (moved to later steps):
 - **Per-plugin build check** (`game_builds` enforced per plugin in the loader).
 - **Self-tests that need the game state** (run once after the game loads), for offsets of runtime objects.

@@ -9,7 +9,8 @@ Read `docs/plugin-guide.md` and `docs/plugin-manifest.md` first; `docs/architect
 
 ## Steps
 1. `./hoi4nf new-plugin <id>` (lowercase, digits, `-`). It creates `plugins/<id>/{plugin.json,hooks.tsv,README.md,src/<id>.cc}`.
-2. Pick the activation: gameplay feature -> `requires_mods` with the exact descriptor `name` of its submod; developer tool -> `manual`; harmless console utility -> `always`.
+2. Numbers: if the feature has balance tables or tunable numbers, put them in `plugins/<id>/data/balance.json` (one file per plugin, copied by `./hoi4nf install`, read with `nf_balance.h`; skill `hoi4nf-balance-data`, `docs/balance-data.md`), with the old values as compiled defaults. Not in C++ source.
+3. Pick the activation: gameplay feature -> `requires_mods` with the exact descriptor `name` of its submod; developer tool -> `manual`; harmless console utility -> `always`.
 3. Find the target functions with the skill `hoi4nf-find-function`. Add one line per function to `hooks.tsv` (`name<TAB>0xaddr`). A function can have only one replacement across ALL plugins: run `./hoi4nf check`.
 4. Write `MK_ORIG` and `MK_HOOK` in the source. Always call the original unless the feature intentionally replaces it. Guard every pointer read with `rd()` (mach_vm_read_overwrite). Cap logging with a counter.
 4b. If the plugin reads game structures, export `nf_selftest` (see `docs/plugin-guide.md` section 7): vtables inside the executable, plausible storages; it runs at load time, before the game state exists.

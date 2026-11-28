@@ -170,7 +170,7 @@ Facts found while building the flow (run-time, one save):
 - Plugin dylibs do not export symbols globally: the missile-system plugin finds `amphibious_ops.dylib` by path with `RTLD_NOLOAD` (`plugins/missile-system/src/amph_bridge.h`).
 - A call of the console handler `goto_province` from the injector crashed the game; the camera is moved through `(*0x10372be88)->vfn[0x1d8/8](controller, provinceId)`.
 - Beach landing (`mk_land`) is an instant `SetLocation` followed by the engine's own arrival test; it was exercised in a lab (8 divisions placed in port province 865 from a task force at sea) but not against enemy territory.
-- The game loaded `md_expansion.mod` from an old copy (`/Volumes/Secundario/caue/Workspace/md-expansion`); the mod file now points to `/Users/caue/Workspace/md-expansion` (backup: `~/Documents/hoi4-save-backups/md_expansion.mod.bak-20261121`).
+- The game loaded `md_expansion.mod` from an old copy (`/Volumes/Secundario/caue/Workspace/md-expansion`); the mod file now points to `md-expansion/` (backup: `~/Documents/hoi4-save-backups/md_expansion.mod.bak-20261121`).
 
 ## 13. Map counters of embarked divisions: static research (2026-11-22, nothing run; Confirmed = read in code, Inferred/Unknown = needs a probe)
 

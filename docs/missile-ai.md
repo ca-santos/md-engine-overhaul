@@ -14,7 +14,7 @@ What the AI can do now, which files do it, how to switch it off, how to test it,
 
 Deterrence: a submarine of a country that has a nuclear variant gets one nuclear wing for about every third boat (`(ship pointer / 16) % 3 == 0`); the raid scripts of the MD (`nuclear_raids.txt`) decide the use.
 
-The mod the game loads is `md-expansion` (`/Users/caue/Workspace/md-expansion`, `md_expansion.mod`), not `submod-missile-vls`. The script files exist in both; edit one and copy to the other (no tool does it yet; `submod-missile-vls/sync.sh` goes the other way).
+The mod the game loads is `md-expansion` (`md-expansion/`, `md_expansion.mod`), not `md-expansion`. The script files exist in both; edit one and copy to the other (no tool does it yet; `md-expansion/sync.sh` goes the other way).
 
 ## `aiw::step` in one paragraph
 Every 300 ms, up to 12 countries (6 ms budget between countries), each country once per game day, never the player. For each ship launcher base (kind 1, no province) the target is `ceil(cap / 4)` wings (`cap` = `base+0x78` = number of cells), at most `mk_ai_wings_max` (6): strike cells (`ship+0x350`, stat 73) give attack wings, AA cells (`ship+0x340`, stat 71) SAM wings. At most 2 commands per base per day, never above the number of wings missing, and not again for the same base within 20 game hours. A command is posted as the rocket picker does it (`CDeployAirWingCommand`: pool with the variant at amount 0, `FUN_100202100`, `FUN_10284d480`, queue from `*(DAT_10372be88)->vfn 0x90`). The variant is the best one of the production lines of the country (`E+0x58`, `line+0x88`), else of the stock, attack = guided or hypersonic before ballistic.

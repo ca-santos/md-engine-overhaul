@@ -21,3 +21,4 @@ Read `docs/legal-and-distribution.md`. This is not legal advice.
 6. Decide what the address files are worth: `hooks.tsv` and `core/include/defines_storage.h` are derived from the executable; publish them only after thinking about it (`docs/legal-and-distribution.md`).
 7. Licenses: add one for the tool; confirm the base mod's license for the submod files that copy its content.
 8. Version bump and a short changelog entry per plugin.
+9. `plugins/<id>/data/balance.json` is part of the source and is published with the plugin (it holds the owner's balance); an override under `~/Documents/Paradox Interactive/.../nf_data/` and the installed copy in `build/` are not. Check that the file parses and that the numbers in the wiki come from it (`docs/balance-data.md`).

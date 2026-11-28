@@ -2,7 +2,7 @@
 
 A native layer that adds features to Hearts of Iron IV that the game's script language cannot express, packaged as **plugins**. A plugin is only active when the mod it belongs to is enabled in the playset. The first plugin implements real missiles for launcher ships (submarines and VLS surface ships) for Millennium Dawn.
 
-Status: steps 1 and 2 of the roadmap are done (2026-11-17): plugin system with playset gating, `mk_status`, plugin self-tests, handshake with the submod, and a first version of the submod in `submod-missile-vls/`. The core and the plugin system work on macOS x86_64 (Rosetta on Apple silicon), one game build. Windows and Linux are not supported yet (`docs/platform-notes.md`).
+Status: steps 1 and 2 of the roadmap are done (2026-11-17): plugin system with playset gating, `mk_status`, plugin self-tests, handshake with the submod, and a first version of the submod in `md-expansion/`. The core and the plugin system work on macOS x86_64 (Rosetta on Apple silicon), one game build. Windows and Linux are not supported yet (`docs/platform-notes.md`).
 
 ## The idea in one picture
 
@@ -43,7 +43,7 @@ For development without the submod, force plugins in `local/local.json` (not ver
 | `plugins/missile-system/` | missile launchers and VLS combat plus the Air Wings by Base interface additions |
 | `plugins/peace-safeguard/` | console commands to leave a stuck peace conference (`mk_pc_exit`, `mk_pc_pass`, `mk_pc_status`) |
 | `plugins/dev-research/` | developer probes and the in-process screenshot/key driver (manual activation only) |
-| `submod-missile-vls/` | the Hearts of Iron IV submod (data, interface, localisation, handshake warning) that goes with the `missile-system` plugin |
+| `md-expansion/` | the Hearts of Iron IV mod the game loads (data, interface, localisation, handshake warning; its own git repository, ignored here); it replaced the old `submod-missile-vls/` on 2026-11-28 |
 | `docs/` | all documentation (index in `docs/README.md`) |
 | `.claude/skills/` | skills for working on this project with Claude Code |
 | `tools/nf_plugins.py`, `hoi4nf` | plugin tooling and the command line |

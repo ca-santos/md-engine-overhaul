@@ -57,7 +57,7 @@ See `docs/missile-system.md` section 11.
 | Preview of the missile salvo panel matches the game's look | side by side with `build/shots/raid0.png` (older layout): same fonts, pill buttons, title, rows | `docs/img/gui-editor-raid-panel-vs-game.png` |
 | Bug: `size = { x y }` was ignored, buttons drew at sprite size | 65 vanilla `.gui` files and the raid panel use it; fixed and tested | `tests/layout.test.ts` |
 | Bug: `.gfx` naming a missing `.tga`/page file left sprites and fonts unloaded | the game falls back to the `.dds`; index now does the same (512 -> 390 sprites without size, the rest have no file) | `tests/layout.test.ts`, `tests/textres.test.ts` |
-| Found: the submod sprite `GFX_mk_active_tile` points to `gfx/interface/button_121x38_green.dds`, which is not in this install | shown as a hatched marker; the older game capture shows green bars, so check this texture | `submod-missile-vls/interface/mk_picker.gfx` |
+| Found: the submod sprite `GFX_mk_active_tile` points to `gfx/interface/button_121x38_green.dds`, which is not in this install | shown as a hatched marker; the older game capture shows green bars, so check this texture | `md-expansion/interface/mk_picker.gfx` |
 
 ## GUI editor: selection, locking, overlaps, fix screen (2026-11-22)
 

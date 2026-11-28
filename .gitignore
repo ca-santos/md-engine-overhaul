@@ -4,3 +4,6 @@ local/
 __pycache__/
 *.pyc
 .DS_Store
+
+# The mod folder has its own git repository (history of the owner); it is not part of this repository
+md-expansion/
