@@ -1,0 +1,95 @@
+{
+ "name": "artillery",
+ "tile": {
+  "w": 510,
+  "h": 510
+ },
+ "margin": 0,
+ "spacing": 0,
+ "offset": {
+  "x": 0,
+  "y": 0
+ },
+ "tiles": [
+  {
+   "col": 0,
+   "row": 0,
+   "name": "tile_001"
+  },
+  {
+   "col": 1,
+   "row": 0,
+   "name": "tile_002"
+  },
+  {
+   "col": 2,
+   "row": 0,
+   "name": "tile_003"
+  },
+  {
+   "col": 3,
+   "row": 0,
+   "name": "tile_004"
+  },
+  {
+   "col": 0,
+   "row": 1,
+   "name": "tile_005"
+  },
+  {
+   "col": 1,
+   "row": 1,
+   "name": "tile_006"
+  },
+  {
+   "col": 2,
+   "row": 1,
+   "name": "tile_007"
+  },
+  {
+   "col": 3,
+   "row": 1,
+   "name": "tile_008"
+  },
+  {
+   "col": 0,
+   "row": 2,
+   "name": "tile_009"
+  },
+  {
+   "col": 1,
+   "row": 2,
+   "name": "tile_010"
+  },
+  {
+   "col": 2,
+   "row": 2,
+   "name": "tile_011"
+  },
+  {
+   "col": 3,
+   "row": 2,
+   "name": "tile_012"
+  },
+  {
+   "col": 0,
+   "row": 3,
+   "name": "tile_013"
+  },
+  {
+   "col": 1,
+   "row": 3,
+   "name": "tile_014"
+  },
+  {
+   "col": 2,
+   "row": 3,
+   "name": "tile_015"
+  },
+  {
+   "col": 3,
+   "row": 3,
+   "name": "tile_016"
+  }
+ ]
+}

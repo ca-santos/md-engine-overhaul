@@ -1,0 +1,20 @@
+{
+ "name": "missile_hoi4_24x24",
+ "tile": {
+  "w": 24,
+  "h": 24
+ },
+ "margin": 0,
+ "spacing": 0,
+ "offset": {
+  "x": 0,
+  "y": 0
+ },
+ "tiles": [
+  {
+   "col": 0,
+   "row": 0,
+   "name": "tile_001"
+  }
+ ]
+}
