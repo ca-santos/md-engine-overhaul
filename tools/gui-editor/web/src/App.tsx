@@ -139,9 +139,9 @@ async function preview(): Promise<void> {
   } catch (e) { setState({ status: `generate failed: ${(e as Error).message}` }); }
 }
 
-async function doExport(target: 'out' | 'submod'): Promise<void> {
+async function doExport(target: 'out' | 'mod'): Promise<void> {
   const screen = getState().screen;
-  if (target === 'submod' && !(await askConfirm('Install into the submod?', `Writes the generated files into ${getState().info?.submodRoot}. Replaced files are backed up first.`))) return;
+  if (target === 'mod' && !(await askConfirm('Install into the mod?', `Writes the generated files into ${getState().info?.modRoot}. Replaced files are backed up first.`))) return;
   try {
     const r = await api.exportTo(screen, target);
     showText('Export done', `${r.written.length} file(s) written to\n${r.root}\n\n${r.written.join('\n')}\n\nbackup of replaced files: ${r.backup}${r.warnings.length ? `\n\nwarnings:\n${r.warnings.map((w) => '- ' + w.message).join('\n')}` : ''}`);
@@ -196,7 +196,7 @@ function Toolbar() {
       <button onClick={() => setState({ fixOpen: true })} title="Tidy the layout automatically: snap to the grid, fix sizes, bring elements back inside, rename duplicates">Fix screen…</button>
       <button onClick={preview}>Preview .gui</button>
       <button onClick={() => doExport('out')}>Export</button>
-      <button className="primary" onClick={() => doExport('submod')}>Install to submod</button>
+      <button className="primary" onClick={() => doExport('mod')}>Install to mod</button>
     </header>
   );
 }

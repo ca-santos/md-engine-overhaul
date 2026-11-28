@@ -6,11 +6,11 @@ export interface SourceRoot { dir: string; label: string }
 
 export interface Config {
   gameRoot: string;
-  /** lookup roots, lowest priority first: the game, then mods, then the submod (like the game loading them) */
+  /** lookup roots, lowest priority first: the game, then mods, then the mod (like the game loading them) */
   roots: string[];
   /** a short name for each root, same order, shown next to sprites and screens */
   sources: SourceRoot[];
-  submodRoot: string;
+  modRoot: string;
   outDir: string;
   port: number;
   /** imported elements whose name starts with one of these are locked as "required by plugin" */
@@ -45,8 +45,8 @@ export function loadConfig(): Config {
   const file = join(TOOL_ROOT, 'config.json');
   const user = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
   const gameRoot = user.gameRoot ? resolve(user.gameRoot) : findGameRoot();
-  // GUI_EDITOR_SUBMOD lets the tests point the editor at a temporary folder: they must never write into the real submod
-  const submodRoot = process.env.GUI_EDITOR_SUBMOD ? resolve(process.env.GUI_EDITOR_SUBMOD) : user.submodRoot ? resolve(user.submodRoot) : join(TOOL_ROOT, '..', '..', 'submod-missile-vls');
+  // GUI_EDITOR_MOD lets the tests point the editor at a temporary folder: they must never write into the real mod
+  const modRoot = process.env.GUI_EDITOR_MOD ? resolve(process.env.GUI_EDITOR_MOD) : user.modRoot ? resolve(user.modRoot) : join(TOOL_ROOT, '..', '..', 'md-expansion');
 
   // mods whose interface the editor can use (read only): Millennium Dawn from the Steam Workshop if installed, plus extraRoots
   const mods: string[] = [];
@@ -59,10 +59,10 @@ export function loadConfig(): Config {
   const sources: SourceRoot[] = [
     { dir: gameRoot, label: 'Game' },
     ...mods.map((dir) => ({ dir, label: modLabel(dir) })),
-    ...(existsSync(submodRoot) ? [{ dir: submodRoot, label: 'Submod' }] : []),
+    ...(existsSync(modRoot) ? [{ dir: modRoot, label: 'Mod' }] : []),
   ];
   return {
-    gameRoot, submodRoot, sources,
+    gameRoot, modRoot, sources,
     roots: sources.map((s) => s.dir),
     outDir: process.env.GUI_EDITOR_OUT ? resolve(process.env.GUI_EDITOR_OUT) : user.outDir ? resolve(user.outDir) : join(TOOL_ROOT, 'out'),
     port: Number(process.env.GUI_EDITOR_PORT) || user.port || 5174,

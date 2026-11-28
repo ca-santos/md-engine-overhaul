@@ -5,7 +5,7 @@ import { absoluteBoxes, collides, computeBoxes, nodeOffset, spriteRefOf, spriteV
 import { formatScale, scaleForCells } from '../../core/scale.ts';
 import { NodeBody } from './render.tsx';
 import { api } from './api.ts';
-import {
+import { nodeForSprite, setSpriteOnNode, 
   addNode, createNode, findFreeSlot, flash, isContainer, lockedIds, moveNodes, patchNode, setProp, setSelection, setState, toggleSelection, topMost, useStore,
 } from './store.ts';
 
@@ -223,7 +223,7 @@ export function Stage() {
       const target = nodeAt(p.x, p.y, false);
       const pack = target ? L.packs.get(target.type) : undefined;
       const key = pack?.props.find((x) => x.kind === 'sprite');
-      if (target && key && target.id !== root.id) { setProp(target.id, spriteKeyOf(target, L), payload.ref, false); setSelection([target.id]); return; }
+      if (target && key && target.id !== root.id) { setSpriteOnNode(target.id, payload.ref, spriteKeyOf(target, L)); setSelection([target.id]); return; }
     }
     // dropped inside the container under the pointer only when nesting is on (or Alt is held); otherwise into the window
     const parent = (nestNew || e.altKey ? nodeAt(p.x, p.y, true) : null) ?? root;
@@ -234,7 +234,7 @@ export function Stage() {
       if (!pack) return;
       placeAndAdd(createNode(screen, pack, { col, row }, payload.props, payload.preset), parent, { col, row });
     } else {
-      placeAndAdd(createNode(screen, L.packs.get('icon')!, { col, row }, { spriteType: payload.ref }), parent, { col, row });
+      placeAndAdd(nodeForSprite(screen, { col, row }, payload.ref), parent, { col, row });
     }
   };
   const placeAndAdd = (node: GuiNode, parent: GuiNode, want: { col: number; row: number }) => {

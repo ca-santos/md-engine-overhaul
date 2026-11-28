@@ -14,6 +14,7 @@ import { SpriteIndex } from './spriteindex.ts';
 import { buildExport, MARKER, defaultGuiPath } from './export.ts';
 import * as A from './assets.ts';
 import sharp from 'sharp';
+import * as C from './cutter.ts';
 import { TextResources } from './textres.ts';
 
 const cfg = loadConfig();
@@ -24,7 +25,7 @@ const registry = () => loadRegistry([
 let reg = registry();
 const labels = cfg.sources.map((x) => x.label);
 let sprites = new SpriteIndex(cfg.roots, labels);
-// The sprite index is rebuilt by itself when a .gfx file of the submod or of a user mod changes (the game folder and the workshop copies are left out: they do not change while the editor runs). `spriteRev` goes up on every rebuild
+// The sprite index is rebuilt by itself when a .gfx file of the mod or of a user mod changes (the game folder and the workshop copies are left out: they do not change while the editor runs). `spriteRev` goes up on every rebuild
 // and is sent by /api/info, so the browser can fetch the list again.
 let spriteRev = 0, spriteSig = '', spriteChecked = 0;
 const gfxSignature = (): string => { const parts: string[] = []; for (const [i, root] of cfg.roots.entries()) { if (i === 0 || root.includes('/workshop/')) continue; for (const f of A.walkFiles(join(root, 'interface'), '.gfx')) { try { parts.push(f + ':' + statSync(f).mtimeMs); } catch { /* removed */ } } } return parts.join('|'); };
@@ -108,7 +109,7 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse, url: U
   if (p === '/api/info') {
     refreshSprites();
     return json(res, {
-      gameRoot: cfg.gameRoot, roots: cfg.roots, sources: cfg.sources, submodRoot: cfg.submodRoot, outDir: cfg.outDir,
+      gameRoot: cfg.gameRoot, roots: cfg.roots, sources: cfg.sources, modRoot: cfg.modRoot, outDir: cfg.outDir,
       componentErrors: reg.errors, spriteCount: sprites.sprites.size, spriteErrors: sprites.errors, spriteRev,
       fa: A.faAvailable(),
     });
@@ -206,21 +207,21 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse, url: U
     return json(res, { gui: g.gui, guiPath: defaultGuiPath(screen), assets: [...g.assets], errors: g.errors, issues: validateScreen(screen, reg, validationContext()) });
   }
   if (p === '/api/export' && m === 'POST') {
-    const { screen, target, force } = await jsonBody(req) as { screen: Screen; target: 'out' | 'submod'; force?: boolean };
+    const { screen, target, force } = await jsonBody(req) as { screen: Screen; target: 'out' | 'mod'; force?: boolean };
     if (!NAME.test(screen?.name ?? '')) throw new HttpError(400, 'screen name must match [A-Za-z0-9_-]');
     const issues = validateScreen(screen, reg, validationContext());
     const blocking = issues.filter((i) => i.level === 'error');
     if (blocking.length) return json(res, { ok: false, reason: 'validation', issues }, 422);
     const ex = await buildExport(screen, reg);
     if (ex.errors.length) return json(res, { ok: false, reason: 'export', errors: ex.errors }, 422);
-    const root = target === 'submod' ? cfg.submodRoot : join(cfg.outDir, screen.name);
-    if (target === 'submod' && !existsSync(root)) throw new HttpError(404, `submod folder not found: ${root}`);
+    const root = target === 'mod' ? cfg.modRoot : join(cfg.outDir, screen.name);
+    if (target === 'mod' && !existsSync(root)) throw new HttpError(404, `mod folder not found: ${root}`);
     const conflicts: string[] = [];
     for (const rel of ex.files.keys()) {
       safeRel(rel);
       const dest = join(root, rel);
       if (!resolve(dest).startsWith(resolve(root) + sep)) throw new HttpError(400, `path escapes the target: ${rel}`);
-      if (target === 'submod' && /\.(gui|gfx)$/.test(rel) && existsSync(dest) && !readFileSync(dest, 'utf8').startsWith(MARKER.slice(0, 30))) conflicts.push(rel);
+      if (target === 'mod' && /\.(gui|gfx)$/.test(rel) && existsSync(dest) && !readFileSync(dest, 'utf8').startsWith(MARKER.slice(0, 30))) conflicts.push(rel);
     }
     if (conflicts.length && !force) return json(res, { ok: false, reason: 'conflict', conflicts }, 409);
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -259,6 +260,37 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse, url: U
     if (!(tile.w > 0 && tile.h > 0 && tile.w <= 1024 && tile.h <= 1024)) throw new HttpError(400, 'bad tile size');
     return json(res, await A.analyzeSheet(png, tile, Number(q.get('margin') ?? 0), Number(q.get('spacing') ?? 0), { x: Number(q.get('ox') ?? 0), y: Number(q.get('oy') ?? 0) }));
   }
+  if (p === '/api/sheets/chroma' && m === 'POST') {   // background removal of a sheet (chroma key); the result is a PNG with alpha
+    const q = url.searchParams; const key = A.parseChromaKey(q.get('key') ?? 'FF00FF'); const low = Number(q.get('low') ?? 40), high = Number(q.get('high') ?? 200);
+    if (!key) throw new HttpError(400, 'bad key colour (6 hex digits)');
+    if (!(Number.isFinite(low) && Number.isFinite(high) && low >= 0 && high <= 255 && high > low)) throw new HttpError(400, 'need 0 <= low < high <= 255');
+    return send(res, 200, await A.removeChroma(await toPngBuffer(await body(req)), { key, low, high }), 'image/png');
+  }
+  if (p === '/api/sheets/grid' && m === 'POST') {   // automatic grid: cut lines at the empty spaces, or snapped to the emptiest place near a uniform grid
+    const q = url.searchParams; const cols = q.get('cols') ? Number(q.get('cols')) : undefined, rows = q.get('rows') ? Number(q.get('rows')) : undefined;
+    for (const v of [cols, rows]) if (v !== undefined && !(Number.isInteger(v) && v >= 1 && v <= 200)) throw new HttpError(400, 'cols and rows: whole numbers 1 to 200');
+    const png = await toPngBuffer(await body(req));
+    const lst = (k: string) => (q.get(k) ?? '').split(',').filter(Boolean).map(Number);   // xs, ys: known cut lines (a saved sheet), only analysed
+    const rowXs = q.get('rowxs') ? (JSON.parse(q.get('rowxs')!) as number[][]) : undefined;
+    const g = rowXs ? { ...(await sharp(png).metadata().then((m) => ({ width: m.width!, height: m.height!, hasAlpha: true }))), xs: lst('xs'), ys: lst('ys'), rowXs } : q.get('free') === '1' ? await C.detectFreeGrid(png) : q.get('xs') && q.get('ys') ? { ...(await sharp(png).metadata().then((m) => ({ width: m.width!, height: m.height!, hasAlpha: true }))), xs: lst('xs'), ys: lst('ys') } : await C.detectGrid(png, cols, rows);
+    if (g.xs.length < 2 || g.ys.length < 2) throw new HttpError(422, 'no icons found in this image');
+    if ([...g.xs, ...g.ys].some((v) => !Number.isInteger(v)) || g.xs[g.xs.length - 1] > g.width || g.ys[g.ys.length - 1] > g.height) throw new HttpError(400, 'bad cut lines');
+    return json(res, { ...g, ...(await C.analyzeCuts(png, { xs: g.xs, ys: g.ys, rowXs: (g as { rowXs?: number[][] }).rowXs }, Number(q.get('minpx') ?? 150))) });
+  }
+  const pkm = /^\/api\/sheets\/([^/]+)\/(preview\.png|pack)$/.exec(p);
+  if (pkm) {
+    const name = decodeURIComponent(pkm[1]);
+    try {
+      if (pkm[2] === 'preview.png' && m === 'GET') { const size = Number(url.searchParams.get('size') ?? 24); if (!(size >= 8 && size <= 128)) throw new HttpError(400, 'size 8 to 128'); return send(res, 200, await C.previewOf(name, size), 'image/png'); }
+      if (pkm[2] === 'pack' && m === 'POST') {
+        const o = await jsonBody(req) as C.PackOpts; const err = C.validatePack(o); if (err) throw new HttpError(400, err);
+        const r = await C.buildPack(name, o); const root = join(cfg.outDir, 'packs', name); const written: string[] = [];
+        for (const [rel, data] of r.files) { const f = resolve(root, rel); if (!f.startsWith(resolve(root) + sep)) throw new HttpError(400, 'bad path'); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, data); written.push(rel); }
+        writeFileSync(join(root, 'preview.png'), r.preview);
+        return json(res, { ok: true, root, count: r.count, written });
+      }
+    } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(400, (e as Error).message); }
+  }
   const sm = /^\/api\/sheets\/([^/]+)\/(image|meta)$/.exec(p);
   if (sm) {
     const name = decodeURIComponent(sm[1]);
@@ -281,7 +313,7 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse, url: U
   }
   const tm = /^\/api\/sheets\/([^/]+)\/tile\/(.+)\.png$/.exec(p);
   if (tm) {
-    try { return send(res, 200, await A.sheetTilePng(decodeURIComponent(tm[1]), decodeURIComponent(tm[2])), 'image/png'); }
+    try { return send(res, 200, await C.trimmedTile(decodeURIComponent(tm[1]), decodeURIComponent(tm[2])), 'image/png'); }
     catch (e) { throw new HttpError(404, (e as Error).message); }
   }
   if (/^\/api\/sheets\/([^/]+)$/.test(p) && m === 'DELETE') {
@@ -323,6 +355,14 @@ async function toPngBuffer(raw: Buffer): Promise<Buffer> {
 function validateSheetMeta(meta: A.SheetMeta, name: string): void {
   if (!meta || meta.name !== name) throw new HttpError(400, 'sheet name mismatch');
   if (!(meta.tile?.w > 0 && meta.tile?.h > 0)) throw new HttpError(400, 'bad tile size');
+  const c = meta.cuts;
+  if (c) {
+    const okAxis = (a: unknown) => Array.isArray(a) && a.length >= 2 && a.length <= 202 && a.every((v, i) => Number.isInteger(v) && v >= 0 && (i === 0 || v > a[i - 1]));
+    if (!okAxis(c.xs) || !okAxis(c.ys)) throw new HttpError(400, 'bad cut lines');
+    if (c.rowXs && (!Array.isArray(c.rowXs) || c.rowXs.length !== c.ys.length - 1 || !c.rowXs.every(okAxis))) throw new HttpError(400, 'bad row cut lines');
+  }
+  const tr = meta.trim;
+  if (tr && !(typeof tr.margin === 'number' && tr.margin >= 0 && tr.margin <= 0.45 && Number.isFinite(tr.minPixels) && (tr.size === undefined || (Number.isInteger(tr.size) && tr.size >= 8 && tr.size <= 512)))) throw new HttpError(400, 'bad trim options');
   const seen = new Set<string>();
   for (const t of meta.tiles ?? []) {
     if (!/^[A-Za-z0-9_-]{1,60}$/.test(t.name)) throw new HttpError(400, `bad tile name '${t.name}'`);
@@ -345,5 +385,5 @@ const server = http.createServer(async (req, res) => {
 });
 server.listen(cfg.port, '127.0.0.1', () => {
   console.log(`GUI editor server: http://localhost:${cfg.port}`);
-  console.log(`game: ${cfg.gameRoot}\nsubmod: ${cfg.submodRoot}\nsprites: ${sprites.sprites.size}, component errors: ${reg.errors.length}`);
+  console.log(`game: ${cfg.gameRoot}\nmod: ${cfg.modRoot}\nsprites: ${sprites.sprites.size}, component errors: ${reg.errors.length}`);
 });

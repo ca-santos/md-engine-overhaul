@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import { faPng, faAvailable, pngToDds, toPng } from '../server/assets.ts';
+import { faPng, faAvailable, pngToDds, toPng, removeChroma, parseChromaKey } from '../server/assets.ts';
 import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,4 +43,36 @@ test('imageSize reads PNG, TGA and DDS headers', async () => {
   wf(join(dir, 'c.dds'), await pngToDds(png));
   assert.deepEqual(imageSize(join(dir, 'c.dds')), { w: 30, h: 12 });
   assert.equal(imageSize(join(dir, 'missing.png')), null);
+});
+
+test('toPng decodes DDS with a DX10 header (B8G8R8A8_UNORM_SRGB, 4 757 Millennium Dawn textures)', async () => {
+  const hdr = Buffer.alloc(148);
+  hdr.write('DDS ', 0, 'latin1'); hdr.writeUInt32LE(124, 4); hdr.writeUInt32LE(2, 12); hdr.writeUInt32LE(2, 16);
+  hdr.writeUInt32LE(32, 76); hdr.writeUInt32LE(4, 80); hdr.write('DX10', 84, 'latin1'); hdr.writeUInt32LE(91, 128); hdr.writeUInt32LE(3, 132);
+  const px = Buffer.from([0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255]);   // BGRA red
+  const f = join(mkdtempSync(join(tmpdir(), 'nfe-dx10-')), 'x.dds');
+  writeFileSync(f, Buffer.concat([hdr, px]));
+  assert.deepEqual(await firstOpaque(await toPng(f)), [255, 0, 0]);
+});
+
+test('removeChroma: the magenta background becomes transparent, the icon stays opaque and the edge loses its magenta', async () => {
+  // 3 pixels: pure magenta, pure red, a 50 % mix of red and magenta (an anti-aliased edge)
+  const raw = Buffer.from([255, 0, 255, 255, 255, 0, 0, 255, 255, 0, 128, 255]);
+  const png = await sharp(raw, { raw: { width: 3, height: 1, channels: 4 } }).png().toBuffer();
+  const out = await sharp(await removeChroma(png, { key: [255, 0, 255], low: 40, high: 200 })).ensureAlpha().raw().toBuffer();
+  assert.equal(out[3], 0, 'magenta -> alpha 0');
+  assert.deepEqual([...out.slice(4, 8)], [255, 0, 0, 255], 'red stays red and opaque');
+  assert.ok(out[11] > 80 && out[11] < 140, `edge alpha is partial (${out[11]})`);
+  assert.ok(out[8] === 255 && out[9] === 0 && out[10] === 0, `edge colour is unmixed to red (${[...out.slice(8, 11)]})`);
+});
+
+test('removeChroma: green key, a custom key colour and the validation of low/high', async () => {
+  const raw = Buffer.from([0, 255, 0, 255, 200, 40, 40, 255, 10, 20, 250, 255]);
+  const png = await sharp(raw, { raw: { width: 3, height: 1, channels: 4 } }).png().toBuffer();
+  const g = await sharp(await removeChroma(png, { key: [0, 255, 0], low: 40, high: 200 })).ensureAlpha().raw().toBuffer();
+  assert.equal(g[3], 0); assert.equal(g[7], 255);
+  const k = await sharp(await removeChroma(png, { key: [10, 20, 250], low: 40, high: 200 })).ensureAlpha().raw().toBuffer();
+  assert.equal(k[11], 0, 'a custom key colour is removed by distance');
+  await assert.rejects(() => removeChroma(png, { key: [255, 0, 255], low: 100, high: 100 }));
+  assert.deepEqual(parseChromaKey('#ff00FF'), [255, 0, 255]); assert.equal(parseChromaKey('zzz'), null);
 });

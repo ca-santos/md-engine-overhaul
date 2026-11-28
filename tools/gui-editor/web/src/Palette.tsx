@@ -6,7 +6,7 @@ import { uid } from '../../core/model.ts';
 import { api, faUrl, sheetTileUrl, textureUrl } from './api.ts';
 import { DND, type DropPayload } from './Stage.tsx';
 import { SheetImporter } from './SheetImporter.tsx';
-import { askConfirm, addFromPack, addNode, commit, createNode, defaultParent, getState, isContainer, openScreen, selectedNode, setProp, setState, uniqueName, useStore, type Tab } from './store.ts';
+import { isFramedSprite, addSpriteNode, setSpriteOnNode,  askConfirm, addFromPack, addNode, commit, createNode, defaultParent, getState, isContainer, openScreen, selectedNode, setProp, setState, uniqueName, useStore, type Tab } from './store.ts';
 import type { Lookups } from './layout.ts';
 
 function drag(e: React.DragEvent, p: DropPayload) {
@@ -26,7 +26,9 @@ export function applySprite(ref: string): void {
   const pack = n ? getState().packs.find((p) => p.id === n.type) : undefined;
   const keys = (pack?.props ?? []).filter((p) => p.kind === 'sprite').map((p) => p.key);
   if (n && keys.length && n.id !== getState().activeRoot) {
-    setProp(n.id, keys.find((k) => n.props[k]) ?? keys[0], ref, false);
+    setSpriteOnNode(n.id, ref, keys.find((k) => n.props[k]) ?? keys[0]);
+  } else if (isFramedSprite(ref)) {
+    addSpriteNode(ref);
   } else {
     addFromPack('icon', undefined, undefined, { spriteType: ref });
   }

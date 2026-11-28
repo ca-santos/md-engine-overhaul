@@ -9,7 +9,7 @@ window (352 x 704). Run with the editor server up (`./hoi4nf gui`):
 
     python3 tools/gui-editor/examples/build_raid_panel.py out.json
 
-then open the project in the editor, or POST it to /api/export (target "submod").
+then open the project in the editor, or POST it to /api/export (target "mod").
 Mapping design -> plugin names is in docs/missile-raids.md, section "Layout v2".
 """
 import json, random, string, urllib.request, sys

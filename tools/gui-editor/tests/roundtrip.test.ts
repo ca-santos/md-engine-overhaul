@@ -56,9 +56,9 @@ test('every game .gui survives import -> JSON -> generate', { skip: !existsSync(
   assert.deepEqual(failures.slice(0, 10), []);
 });
 
-const submodIface = join(here, '../../../submod-missile-vls/interface');
-test('the submod .gui files survive the round trip too', { skip: !existsSync(submodIface) }, () => {
-  const files = walk(submodIface).filter((f) => f.endsWith('.gui'));
+const modIface = join(here, '../../../md-expansion/interface');
+test('the mod .gui files survive the round trip too', { skip: !existsSync(modIface) }, () => {
+  const files = walk(modIface).filter((f) => f.endsWith('.gui'));
   const ordered = reg.nodeKeys();
   ordered.add('guitypes');
   for (const f of files) {

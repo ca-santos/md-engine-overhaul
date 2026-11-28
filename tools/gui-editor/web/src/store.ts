@@ -282,6 +282,18 @@ export function addFromPack(packId: string, at?: { col: number; row: number }, p
   addNode(node, par?.id);
 }
 
+// Adds the node a sprite becomes (a button for a framed sprite, an icon otherwise) at a free slot of the parent.
+export function addSpriteNode(ref: string, at?: { col: number; row: number }, parentId?: string): void {
+  const parent = parentId ? findNode(state.screen.roots, parentId) ?? null : defaultParent();
+  if (!parent) { newProject(state.screen.name || 'untitled'); }
+  const par = parent ?? defaultParent();
+  const node = nodeForSprite(state.screen, { col: 0, row: 0 }, ref);
+  const [w, h] = nodeSize(node, state.screen, lookups(), [0, 0], () => [0, 0]);
+  const slot = at ?? (par ? findFreeSlot(par, w, h) : { col: 0, row: 0 });
+  node.col = slot.col; node.row = slot.row;
+  addNode(node, par?.id);
+}
+
 // When a change (new sprite, new size) makes an element overlap a sibling, move it to the nearest free cells.
 export function resolveCollision(id: string): void {
   const n = findNode(state.screen.roots, id);
@@ -298,6 +310,24 @@ export function resolveCollision(id: string): void {
   flash(id, 'moved to the nearest free cells');
 }
 
+// A sprite whose frame has fixed corners (corneredTileSpriteType) is stretched by the size of the widget: it belongs in `quadTextureSprite` of a button (free size), not in an icon (which only scales, proportionally).
+export const isFramedSprite = (ref: string): boolean => state.sprites.get(ref)?.kind === 'corneredTileSpriteType';
+// The node a dropped or clicked sprite becomes: a button with the sprite as quad sprite (the size starts at the sprite's own size) for a framed sprite, an icon for anything else.
+export function nodeForSprite(s: Screen, at: { col: number; row: number }, ref: string): GuiNode {
+  const row = state.sprites.get(ref); const button = packById('button');
+  if (isFramedSprite(ref) && button) {
+    const n = createNode(s, button, at, { quadTextureSprite: ref }); delete n.props.spriteType;
+    const cell = s.grid.cell || 8; if (row?.size) { n.cols = Math.max(1, Math.round(row.size.w / cell)); n.rows = Math.max(1, Math.round(row.size.h / cell)); }
+    return n;
+  }
+  return createNode(s, packById('icon')!, at, { spriteType: ref });
+}
+// Puts a sprite on an existing node: a framed sprite goes to `quadTextureSprite` when the component has it (and leaves `spriteType`), any other sprite to the key already in use.
+export function setSpriteOnNode(id: string, ref: string, fallbackKey: string): void {
+  const n = findNode(state.screen.roots, id); const pack = n ? packById(n.type) : undefined; const keys = (pack?.props ?? []).filter((p) => p.kind === 'sprite').map((p) => p.key);
+  if (n && isFramedSprite(ref) && keys.includes('quadTextureSprite')) { if (n.props.spriteType) setProp(id, 'spriteType', undefined, false); setProp(id, 'quadTextureSprite', ref, false); return; }
+  setProp(id, fallbackKey, ref, false);
+}
 export function setProp(id: string, key: string, value: string | undefined, coalesce = true): void {
   commit((s) => ({
     ...s,

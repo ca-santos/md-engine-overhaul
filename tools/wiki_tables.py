@@ -5,7 +5,7 @@ The numbers come from the data file only; names come from the .yml files of the 
 import argparse, json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, "..", "plugins", "amphibious-ops", "data", "meu_config.json")
-DEFAULT_LOC = "/Users/caue/Workspace/md-expansion/localisation"
+DEFAULT_LOC = "/Volumes/Secundario/Games/steamapps/common/Hearts of Iron IV - Native MD/hoi4-new-features/md-expansion/localisation"
 BASE_LOC = "/Volumes/Secundario/Games/steamapps/workshop/content/394360/2777392649/localisation"   # Millennium Dawn names (modules, techs); the submod overrides them
 LANGDIR = {"en": "english", "pt": "braz_por"}
 H = {"en": dict(role="Role", tech="Landing craft tech level", cap="Assault width limit", roles="Unlocks", module="Battery module", troops="Troops", air="Aviation", heavy="Armor / Heavy",
