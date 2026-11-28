@@ -21,7 +21,7 @@
 #include "mk_strike.h"
 
 extern "C" volatile int mk_ai_wings = 1;
-extern "C" volatile int mk_ai_wings_max = 6;
+extern "C" volatile int mk_ai_wings_max = 0;   // 0 = max_wings_per_base of data/balance.json (6); a value above 0 overrides it (injector aiw_switch.cc)
 namespace aiw {
 enum Cls { C_SAM = 0, C_ATT = 1, C_NUC = 2, C_NONE = 3 };
 struct Best { uintptr_t v = 0; int rank = -1; int64_t cost = -1; };
@@ -66,22 +66,22 @@ static long g_total = 0;
 static inline int country(int tag, int hour, bool log_it) {
     uintptr_t sl = mk_slide(); int t = tag; void *cp = ((mag::country_fn)(uintptr_t)(0x101277ac0 + sl))(&t); if (!cp) return 0; void *cont = ((mag::container_fn)(uintptr_t)(0x1012553d0 + sl))(cp); if (!cont) return 0;
     uint64_t arr = rq((uintptr_t)cont + 0x28); int n = ri((uintptr_t)cont + 0x28 + 0xc); if (!mag::ptr_like(arr) || n <= 0 || n > 20000) return 0;
-    Protos pr; bool have_protos = false; int posted = 0; const int maxw = mk_ai_wings_max < 1 ? 1 : mk_ai_wings_max > 40 ? 40 : mk_ai_wings_max;
+    Protos pr; bool have_protos = false; int posted = 0; strike::tune(); const int mw0 = mk_ai_wings_max > 0 ? mk_ai_wings_max : strike::AI_MAX_WINGS; const int maxw = mw0 < 1 ? 1 : mw0 > 40 ? 40 : mw0; const int cpw = strike::AI_CELLS_PER_WING;
     for (int i = 0; i < n; i++) {
         uint64_t b = rq(arr + 8 * (uint64_t)i); if (!mag::ptr_like(b) || rq(b + 0x68) != 0 || ri(b + 0x7c) != 1) continue;   // ship launcher bases only
-        int cap = ri(b + 0x78); if (cap <= 0 || cap > 4096) continue; int total_t = (cap + 3) / 4; if (total_t > maxw) total_t = maxw;
+        int cap = ri(b + 0x78); if (cap <= 0 || cap > 4096) continue; int total_t = (cap + cpw - 1) / cpw; if (total_t > maxw) total_t = maxw;
         std::vector<mag::Wing> w; mag::base_wings((uintptr_t)b, w, true); std::set<uintptr_t> seen; int have[3] = {0, 0, 0}; int nw = 0;
         for (auto &x : w) { if (!seen.insert(x.wp).second) continue; nw++; Cls c = C_ATT; if (x.equip) { Cls cc; rank_of(strike::vkey(x.equip), &cc); if (cc != C_NONE) c = cc; } have[c]++; }
         if (nw >= total_t) continue;
         auto pi = g_posted.find((uintptr_t)b); if (pi != g_posted.end() && hour - pi->second < 20) continue;
         uintptr_t ship = mag::ship_of_base((uintptr_t)b); if (!ship) continue; int64_t s71 = 0, s73 = 0; uint8_t f0 = 0; mag::rd(ship + 0x340, &s71, 8); mag::rd(ship + 0x350, &s73, 8); mag::rd(ship + 0x5f0, &f0, 1);
         int c71 = (int)(s71 / 100000), c73 = (int)(s73 / 100000); if (c71 < 0) c71 = 0; if (c73 < 0) c73 = 0;
-        int tsam = (c71 + 3) / 4, tatt = (c73 + 3) / 4; if (tsam + tatt == 0) tatt = total_t; if (tsam + tatt > total_t) { tsam = tsam > 0 ? std::max(1, tsam * total_t / (tsam + tatt)) : 0; tatt = total_t - tsam; }
+        int tsam = (c71 + cpw - 1) / cpw, tatt = (c73 + cpw - 1) / cpw; if (tsam + tatt == 0) tatt = total_t; if (tsam + tatt > total_t) { tsam = tsam > 0 ? std::max(1, tsam * total_t / (tsam + tatt)) : 0; tatt = total_t - tsam; }
         if (!have_protos) { protos_of(cp, pr); have_protos = true; }
-        bool sub = (f0 & 0x80) != 0; bool deter = sub && pr.b[C_NUC].v && c73 >= 8 && ((ship >> 4) % 3) == 0;
+        bool sub = (f0 & 0x80) != 0; bool deter = sub && pr.b[C_NUC].v && c73 >= strike::AI_NUC_MIN_CELLS && ((ship >> 4) % strike::AI_NUC_EVERY) == 0;
         int need_nuc = deter && have[C_NUC] == 0 ? 1 : 0; int need_att = tatt - have[C_ATT] - (deter ? have[C_NUC] : 0) - need_nuc; if (need_att < 0) need_att = 0; int need_sam = tsam - have[C_SAM]; if (need_sam < 0) need_sam = 0;
         Cls order[3]; int cnt[3]; int k = 0; if (need_nuc) { order[k] = C_NUC; cnt[k++] = need_nuc; } if (need_att) { order[k] = C_ATT; cnt[k++] = need_att; } if (need_sam) { order[k] = C_SAM; cnt[k++] = need_sam; }
-        int left = std::min(2, total_t - nw); bool did = false;   // never above the target (first test: 16 Russian ships got a 7th wing)
+        int left = std::min(strike::AI_WINGS_PER_STEP, total_t - nw); bool did = false;   // never above the target (first test: 16 Russian ships got a 7th wing)
         for (int j = 0; j < k && left > 0; j++) { uintptr_t v = pr.b[order[j]].v; if (!v) continue; int m = cnt[j] < left ? cnt[j] : left;
             for (int q = 0; q < m; q++) { if (post_deploy(tag, (uintptr_t)b, v)) { left--; posted++; did = true; g_total++; if (log_it) { static int lg = 40; if (lg-- > 0) mk_log("P61 AI tag %d ship '%s' (cells strike %d, AA %d, wings %d of %d): new %s wing '%s'", tag, mag::ship_name(ship).c_str(), c73, c71, nw, total_t, order[j] == C_NUC ? "nuclear" : order[j] == C_SAM ? "SAM" : "attack", mag::variant_name(v).c_str()); } } } }
         if (did) g_posted[(uintptr_t)b] = hour;

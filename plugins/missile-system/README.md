@@ -17,5 +17,9 @@ Real missiles for launcher ships (submarines, VLS surface ships) in Millennium D
 ## Raids and ship logistics (added 2026-11-18)
 Headers included into `phase12_combat_probe.cc` (one dylib, shared state): `mk_magazine.h` (inventory of launcher ships and wings; `MAG` dump), `mk_raids.h` (pooled raid requirement, reservation, success chance, resupply control, trips to port; log tags `P50` requirement, `P51` reservation and launch, `P53` diagnostics, `P54` guard, `P55` ship trips, `P56` caller log), `mk_raidui.h` (salvo panel, `P52`), `nf_inject.h` (injector interface).
 Hooks added to `hooks.tsv`: `raid_amt`, `raid_launch`, `raid_create`, `raid_end`, `raid_slot11`, `raid_valid`, `cache_update`, `ui_raid_refresh`, `wing_cap`, `port_find`, `repair_count`, `fleet_update`, `repair_detach`, `repair_tick`.
-Documentation: `../../docs/missile-raids.md`, `../../docs/missile-ship-logistics.md`, `../../docs/troubleshooting.md`, `../../docs/lessons-learned.md`. Submod files: `../../submod-missile-vls/` (`interface/military_raids/`, `common/raids/mk_ship_missile_strikes.txt`, `common/scripted_effects/mk_salvo_effects.txt`, `localisation/english/mk_raids_l_english.yml`).
+Documentation: `../../docs/missile-raids.md`, `../../docs/missile-ship-logistics.md`, `../../docs/troubleshooting.md`, `../../docs/lessons-learned.md`. Submod files: `../../md-expansion/` (`interface/military_raids/`, `common/raids/mk_ship_missile_strikes.txt`, `common/scripted_effects/mk_salvo_effects.txt`, `localisation/english/mk_raids_l_english.yml`).
 Environment switches: `MK_IDLE_RETURN`, `MK_IDLE_RETURN_BELOW`, `MK_GUARD_REVERT`, plus the older ones in `../../docs/missile-system.md`.
+
+
+## Data
+`data/balance.json`: balance tables of the plugin (today the air-launch missile capacity by module, level and fuselage). Edited without a rebuild; see `docs/balance-data.md`.

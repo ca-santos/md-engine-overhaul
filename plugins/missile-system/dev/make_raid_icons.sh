@@ -5,7 +5,7 @@ set -e
 OUT="${1:?out dir}"; PREV="${2:-}"; mkdir -p "$OUT"; [ -n "$PREV" ] && mkdir -p "$PREV"
 MD=/Volumes/Secundario/Games/steamapps/workshop/content/394360/2777392649/gfx/interface/military_raids/map_icons
 GM="/Volumes/Secundario/Games/steamapps/common/Hearts of Iron IV - Native MD/gfx/interface/military_raids/map_icons"
-MK="${MK_BASE_ICON:-/Users/caue/Workspace/md-expansion/gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds}"
+MK="${MK_BASE_ICON:-/Volumes/Secundario/Games/steamapps/common/Hearts of Iron IV - Native MD/hoi4-new-features/md-expansion/gfx/interface/military_raids/map_icons/raid_mk_ship_missile_strike.dds}"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 GOLD='#d6b25a'; DARK='#6b5420'
 magick "$MK" "$T/badge.png"

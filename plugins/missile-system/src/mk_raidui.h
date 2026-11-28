@@ -1,3 +1,4 @@
+#include <chrono>
 // Missile salvo panel for raids that start from missile ships. Included at the end of phase12_combat_probe.cc (same dylib as mk_raids.h, so the selection can be shared with the launch hook).
 // The panel lives inside the game's `raid_setup_view` window (elements mk_rp_*, mk_rt<i>_*, mk_rs<j>*; see interface/military_raids/country_raids_view.gui of the submod). It covers the unit/origin lists:
 //   * missile types (variants that match the raid's equipment requirement) with +/- / +-10 / Max quantities (the type list scrolls: mk_rp_mup/mk_rp_mdn), limited by the missiles of the ships that are switched on;
@@ -6,6 +7,7 @@
 // Everything runs on the main thread (UI). Facts: docs/raid-engine-notes-ui.md.
 #pragma once
 #include "mk_raids.h"
+#include "mk_airstrike.h"
 #include <set>
 #include <atomic>
 #include <memory>
@@ -18,7 +20,7 @@ typedef void (*sig_ctor)(uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, 
 typedef void (*add_listener_fn)(uintptr_t self, uintptr_t sig);
 static const int NT = 4, NS = 3;   // variant rows, visible ship rows (the ship list scrolls)
 static const int NOPS = 6;         // per variant row: -1, +1, -10, +10, max, clear (element suffixes m, p, m10, p10, max, clr)
-static const int NEXTRA = 10;      // buttons after the rows: auto, ok, ship down, ship up, missile down, missile up, ship filter, ship sort, missile filter, missile sort
+static const int NEXTRA = 28;      // buttons after the rows: auto, ok, ship down, ship up, missile down, missile up, ship filter, ship sort, missile filter, missile sort, tab launchers, tab planes, wing auto->manual, wing manual->auto
 
 static inline uintptr_t vfn(uintptr_t obj, int off) { uintptr_t vt = 0, f = 0; if (!mag::rd(obj, &vt, 8) || !vt || !mag::rd(vt + off, &f, 8)) return 0; return f; }
 static inline uintptr_t find_btn(uintptr_t cont, const char *n) { uintptr_t f = vfn(cont, 0x88); if (!f) return 0; uintptr_t b = ((find_fn)f)(cont, n, (int)strlen(n), 1); return (b && !(b & 7)) ? b : 0; }
@@ -41,6 +43,38 @@ static inline std::string rd_str(uintptr_t a) {   // libc++ std::string at a
 static const char *FAMS[] = {"guided", "hypersonic", "ballistic"};
 static inline std::string variant_key(uintptr_t v) { uint64_t arch = 0, sp = 0; char key[64] = {0}; if (mag::rd(v + 0x3e0, &arch, 8) && mag::ptr_like(arch) && mag::rd(arch + 0x20, &sp, 8) && mag::ptr_like(sp)) mag::rd(sp, key, 63); return key; }
 static std::string g_icon_sprite[8];   // sprite last set on the missile icon of each row
+static std::string g_row_sprite[8], g_pic_sprite[8];    // sprite last set on the unit icon (mk_rs<j>_ic) of each launcher row
+// Enable / disable a button (vfn 0x2a0 / 0x2a8, docs/gui-interface-guide.md): the paging arrows stay on screen and go grey instead of vanishing.
+// Colour of a widget: vfn 0xf8 with a colour object (vtable 0x1036b4910, r g b a floats at +0x10). A one-frame sprite has no disabled picture, so a disabled button is also tinted grey and faded (alpha stays above 0.3: near 0 a button became unclickable).
+static inline void tint_widget(uintptr_t w, float r, float g, float b, float a) { if (!w) return; uintptr_t f = vfn(w, 0xf8); if (!f) return; alignas(16) uint8_t c[0x20]; memset(c, 0, sizeof c); *(uint64_t *)c = 0x1036b4910ULL + mk_slide(); float rgba[4] = {r, g, b, a}; memcpy(c + 0x10, rgba, 16); ((void (*)(uintptr_t, void *))f)(w, c); }
+static inline void enable_btn(uintptr_t b, bool on) { if (!b) return; uintptr_t f = vfn(b, on ? 0x2a0 : 0x2a8); if (f) ((void (*)(uintptr_t))f)(b); if (on) tint_widget(b, 1.f, 1.f, 1.f, 1.f); else tint_widget(b, 0.5f, 0.5f, 0.5f, 0.45f); }
+// Filter dropdowns (docs/gui-dropdown.md section 7): real dropDownBoxType with static option cards; the engine opens and closes the list, the plugin fills the texts and binds the cards.
+static inline uintptr_t find_dd(uintptr_t cont, const char *n) { uintptr_t f = vfn(cont, 0xc0); if (!f) return 0; uintptr_t b = ((find_fn)f)(cont, n, (int)strlen(n), 1); return (b && !(b & 7)) ? b : 0; }
+static inline uintptr_t dd_part(uintptr_t dd, int off) { uint64_t v = 0; if (!dd || !mag::rd(dd + off, &v, 8) || !mag::ptr_like(v)) return 0; return (uintptr_t)v; }   // +0x940 expand button, +0x948 expanded window
+static inline void dd_close(uintptr_t dd) { uint8_t fl = 0; if (dd && mag::rd(dd + 0x958, &fl, 1) && fl) ((void (*)(uintptr_t))(uintptr_t)(0x10291b9a0 + mk_slide()))(dd); }
+static const char *DD_NAME[2] = {"mk_rp_sflt_dd", "mk_rp_mflt_dd"}, *DD_PFX[2] = {"mk_rp_sf", "mk_rp_mf"}; static const int DD_N[2] = {10, 4};
+// Picture of an aircraft model: the std::string at variant+0x440 holds its dds path ("gfx/interface/technologies/USA/AIR/F-14A.dds", Confirmed with dev/inject/planeicon.cc); tools/gen_plane_icon_sprites.py defines one sprite per such file,
+// named GFX_mkpl_ + the path after "technologies/" without ".dds", every character outside [A-Za-z0-9] written as "_" + 2 hex digits.
+static inline std::string plane_picture_sprite(uintptr_t variant) {
+    uint8_t f[24]; if (!variant || !mag::rd(variant + 0x440, f, 24) || !(f[0] & 1)) return ""; uint64_t n = 0, d = 0; memcpy(&n, f + 8, 8); memcpy(&d, f + 16, 8); if (n < 20 || n > 150 || !mag::ptr_like(d)) return "";
+    char b[160] = {0}; if (!mag::rd(d, b, n)) return ""; std::string s(b, n); const std::string pre = "gfx/interface/technologies/"; if (s.compare(0, pre.size(), pre) != 0 || s.size() < pre.size() + 5 || s.compare(s.size() - 4, 4, ".dds") != 0) return "";
+    std::string r = "GFX_mkpl_"; for (size_t i = pre.size(); i + 4 < s.size(); i++) { unsigned char c = (unsigned char)s[i]; if (isalnum(c)) r += (char)c; else { char h[8]; snprintf(h, sizeof h, "_%02x", c); r += h; } } return r;
+}
+// Picture of an aircraft: the equipment pictures of the game are per archetype (picture = archetype_<role>_equipment), the sprite is GFX_<picture>_medium. The role comes from the airframe key (cv_ prefix ignored).
+static inline std::string plane_sprite(const std::string &k0) {
+    std::string k = k0.compare(0, 3, "cv_") == 0 ? k0.substr(3) : k0; const char *r = "fighter";
+    if (k.find("helicopter") != std::string::npos) return "GFX_archetype_helicopter_equipment_medium"; if (k.find("transport") != std::string::npos) return "GFX_archetype_support_equipment_medium";
+    if (k.find("cas") != std::string::npos || k.find("strike") != std::string::npos || k.find("naval_bomber") != std::string::npos) r = "CAS"; else if (k.find("heavy_fighter") != std::string::npos) r = "heavy_fighter"; else if (k.find("large_plane") != std::string::npos || k.find("medium_plane") != std::string::npos || k.find("bomber") != std::string::npos) r = "strat_bomber";
+    return std::string("GFX_archetype_") + r + "_equipment_medium";
+}
+// Hull id of a ship ("destroyer_hull_3"): the ship's design object is the first entry of the map at ship+0x40 (data +0x60, count +0x6c, 16-byte entries); its hull object is at design+0x3e0 and keeps the id as a std::string at +0x10 (docs/amphibious-engine-notes.md section 7, Confirmed).
+static inline std::string ship_hull_id(uintptr_t ship) {
+    if (!ship) return ""; uint64_t P = 0, D = 0, H = 0;   // design = *(*(ship+0x60)) (amphibious-ops/src/meu_ships_rt.inc, run-time Confirmed)
+    if (!mag::rd(ship + 0x60, &P, 8) || !mag::ptr_like(P) || !mag::rd(P, &D, 8) || !mag::ptr_like(D) || !mag::rd(D + 0x3e0, &H, 8) || !mag::ptr_like(H)) return "";
+    uint8_t f[24]; if (!mag::rd(H + 0x10, f, 24)) return ""; char buf[96] = {0};
+    if (f[0] & 1) { uint64_t n = 0, d = 0; memcpy(&n, f + 8, 8); memcpy(&d, f + 16, 8); if (!mag::ptr_like(d) || n > 90 || !mag::rd(d, buf, (size_t)n)) return ""; } else memcpy(buf, f + 1, 22);
+    for (char *q = buf; *q; ++q) if ((unsigned char)*q < 32 || (unsigned char)*q > 126) return ""; return buf;
+}   // sprite last set on the missile icon of each row
 static inline int family_of(const std::string &k);
 static inline int generation_of(const std::string &k);
 static inline std::string variant_key(uintptr_t v);
@@ -85,6 +119,7 @@ struct Row { uintptr_t equip; std::string name; long stock; };
 struct Model { std::vector<mag::Ship> ships; std::vector<std::pair<bool, double>> dist; std::vector<std::string> loc; std::vector<Row> rows; long need = 0; uintptr_t req = 0; };   // dist[i] = (known, internal distance) from ship i to the target
 typedef raids::Pending Pending;
 static uintptr_t g_mgr = 0, g_win = 0, g_type = 0; static bool g_bound = false, g_active = false;
+static bool g_planes = false;   // tab "Planes": the second list holds air bases with eligible aircraft wings instead of missile launchers (test mode, owner 2026-11-27; missiles are shown but not consumed: PENDING)
 // SAM missiles of the country that owns the target, in range of it (cached per target for a few seconds; the panel rebuilds its model on every click).
 static std::vector<strike::Def> g_defs; static long g_def_sam = 0, g_def_air = 0; static int g_def_tag = 0; static uint64_t g_def_key = 0; static std::chrono::steady_clock::time_point g_def_t;
 static inline void refresh_defs() {
@@ -110,9 +145,80 @@ static inline bool starts_from_ships(uintptr_t type) { uint64_t arr = 0; int n =
 static inline bool matches(uintptr_t req, uintptr_t variant) { uintptr_t g = raids::group_of(variant); typedef uint8_t (*mf)(uintptr_t, uintptr_t); return g && ((mf)(uintptr_t)(0x1011a0700 + mk_slide()))(req + 8, g); }
 
 // A wing record counts when it matches the raid requirement and the missile reaches the target from that ship (missiles out of range are not offered).
-static inline bool usable(const Model &m, size_t si, const mag::Wing &w) { return w.equip && w.count > 0 && matches(m.req, w.equip) && (si >= m.dist.size() || strike::in_range(w.equip, m.dist[si].first, m.dist[si].second)); }
+static inline bool usable(const Model &m, size_t si, const mag::Wing &w) { if (g_planes) return w.equip && w.count > 0; return w.equip && w.count > 0 && matches(m.req, w.equip) && (si >= m.dist.size() || strike::in_range(w.equip, m.dist[si].first, m.dist[si].second)); }
 
+static inline bool build_model_l(uintptr_t type, Model &m);
+// Planes tab: air bases (land bases and carriers) that hold an aircraft wing the game lists as an eligible unit of this raid (the list at mgr+0xc8, 16 bytes per unit, wing key at +8).
+// ---- Planes tab (Phase 2, docs/missile-air-launch-plan.md): the lists are built from air::bases_of_player (bases -> wings -> aircraft -> missiles per slot) and the stockpile of the country ----
+static std::vector<air::BaseRow> g_airrows; static std::vector<air::StockMissile> g_airstock; static std::string g_air_msg;
+static bool g_auto_wing = true; typedef std::pair<uintptr_t, uintptr_t> WKey; static std::set<WKey> g_wing_set;   /* a chosen wing = (wing id, aircraft model): one game wing can hold several models, each model is its own card and is chosen on its own */   // Planes tab: automatic wing (the list holds bases, Confirm picks the wing) or manual (the list holds wings, the owner picks one or SEVERAL: their capacities add up; the raid unit is the biggest of them)
+struct WRef { size_t bi, wi; }; static std::vector<WRef> g_wrefs; static std::vector<air::WingRow> g_wgroup; static std::vector<std::vector<WKey>> g_wgroup_wps;   // manual mode: one row = the wings of ONE base that hold the same aircraft model (summed in g_wgroup[i]; their wing ids in g_wgroup_wps[i])
+   // manual mode: m.ships[i] is the wing g_airrows[g_wrefs[i].bi].wings[g_wrefs[i].wi]; automatic mode: m.ships[i] is the base g_airrows[i]
+static inline const air::StockMissile *sm_of(uintptr_t equip) { for (auto &x : g_airstock) if (x.variant == equip) return &x; return nullptr; }
+static inline const air::BaseRow *air_row_base(size_t i) { if (g_auto_wing) return i < g_airrows.size() ? &g_airrows[i] : nullptr; return i < g_wrefs.size() && g_wrefs[i].bi < g_airrows.size() ? &g_airrows[g_wrefs[i].bi] : nullptr; }
+static inline const air::WingRow *air_row_wing(size_t i) { if (g_auto_wing || i >= g_wgroup.size()) return nullptr; return &g_wgroup[i]; }
+static inline bool row_chosen(size_t i) { return !g_auto_wing && i < g_wgroup_wps.size() && !g_wgroup_wps[i].empty() && g_wing_set.count(g_wgroup_wps[i][0]) > 0; }
+static inline int wing_cap_for(const air::BaseRow &b, const air::WingRow &w, const air::StockMissile &x) { double p = 0; return (b.dist_known && w.cap[x.family] > 0 && air::reaches(w.plane.radius_km, x.range_km, b.dist_km, &p)) ? w.cap[x.family] : 0; }   // missiles of that variant one wing can launch at the target
+static inline int air_row_cap(size_t idx, uintptr_t equip) {   // what row idx (a base, or a wing in manual mode) can launch of one missile variant
+    const air::StockMissile *x = sm_of(equip); if (!x) return 0; const air::BaseRow *b = air_row_base(idx); if (!b) return 0; if (g_auto_wing) return air::base_capacity_for(*b, *x); const air::WingRow *w = air_row_wing(idx); return w ? wing_cap_for(*b, *w, *x) : 0;
+}
+static inline long air_row_have(const Model &m, size_t idx) { long t = 0; for (int f = 0; f < air::NFAM; f++) { int best = 0; for (auto &r : m.rows) { const air::StockMissile *x = sm_of(r.equip); if (x && x->family == f) best = std::max(best, air_row_cap(idx, r.equip)); } t += best; } return t; }
+// missiles of a family the choice can launch. Automatic: the switched-on bases (per base the best missile of the family). Manual: the chosen wing, or the best wing while none is chosen (the quantity is picked first).
+static inline long air_family_cap(const Model &m, int fam, bool only_on) {
+    long t = 0, chosen_sum = 0, all_sum = 0; for (size_t i = 0; i < m.ships.size(); i++) { int best = 0; for (auto &r : m.rows) { const air::StockMissile *x = sm_of(r.equip); if (x && x->family == fam) best = std::max(best, air_row_cap(i, r.equip)); }
+        if (g_auto_wing) { if (only_on && g_off.count(m.ships[i].ship)) continue; t += best; } else { all_sum += best; if (row_chosen(i)) chosen_sum += best; } }
+    return g_auto_wing ? t : (g_wing_set.empty() ? all_sum : chosen_sum);   // manual: the chosen wings add up; while none is chosen the quantity is limited by all the listed wings
+}
+static inline void air_clamp(const Model &m) {   // the selection of a family cannot exceed what the choice launches; each type cannot exceed its stock
+    for (auto &r : m.rows) { int &q = g_qty[r.equip]; if (q > r.stock) q = (int)r.stock; if (q < 0) q = 0; }
+    for (int f = 0; f < air::NFAM; f++) { long cap = air_family_cap(m, f, true), tot = 0; for (auto &r : m.rows) { const air::StockMissile *x = sm_of(r.equip); if (x && x->family == f) tot += g_qty[r.equip]; }
+        for (size_t i = m.rows.size(); i-- > 0 && tot > cap;) { const air::StockMissile *x = sm_of(m.rows[i].equip); if (!x || x->family != f) continue; int &q = g_qty[m.rows[i].equip]; long cut = std::min<long>(q, tot - cap); q -= (int)cut; tot -= cut; } }
+}
+static inline std::set<int> start_kinds(uintptr_t type) { std::set<int> k; uint64_t arr = 0; int n = 0; if (!mag::rd(type + 0x950, &arr, 8) || !mag::rd(type + 0x95c, &n, 4) || !mag::ptr_like(arr) || n < 1 || n > 8) return k; for (int i = 0; i < n; i++) { int v = 0; if (mag::rd(arr + 4 * (uint64_t)i, &v, 4)) k.insert(v); } return k; }   // starting_point kinds of the raid type: 0 air_base, 1 rocket_site, 2 naval_base, 3 carrier, 4 submarine
+static inline std::string air_row_tip(const Model &m, size_t idx) {
+    const air::BaseRow *b = air_row_base(idx); if (!b) return std::string(); const air::WingRow *w = air_row_wing(idx); bool on = g_auto_wing ? !g_off.count(m.ships[idx].ship) : row_chosen(idx); char hb[260];
+    std::string tip = "\x11""H" + (w ? std::string(w->plane.name) + " (" + std::to_string(w->count) + ")" : m.ships[idx].name) + "\x11""!\n" + (b->land ? std::string("Land air base: ") : std::string("Carrier: ")) + b->name + (b->loc.empty() ? std::string() : " (" + b->loc + ")") + "\n";
+    if (g_auto_wing) tip += std::string(on ? "Switched ON (click to leave it out)" : "Switched OFF (click to use it)") + "\nRight-click: go to this base on the map\n"; else tip += std::string(on ? "Chosen as a launching wing (click again to clear; several wings can be chosen)" : "Click to add this wing to the launch (several wings can be chosen)") + "\nRight-click: go to its base on the map\n";
+    snprintf(hb, sizeof hb, "\nDistance to the target: %s", b->dist_known ? (std::to_string((int)(b->dist_km + 0.5)) + " km").c_str() : "unknown"); tip += hb;
+    std::map<uintptr_t, std::pair<int, const air::Plane *>> pt; if (w) pt[w->plane.variant] = {w->count, &w->plane}; else for (auto &x : b->wings) { auto &e = pt[x.plane.variant]; e.first += x.count; e.second = &x.plane; }
+    for (auto &kv : pt) { const air::Plane &pl = *kv.second.second; char ln[300]; snprintf(ln, sizeof ln, "\n%d x %s: radius %.0f km, up to %d cruise / %d hypersonic / %d ballistic missile(s) per aircraft", kv.second.first, pl.name.c_str(), pl.radius_km, pl.cap[0], pl.cap[1], pl.cap[2]); tip += ln; }
+    for (auto &r : m.rows) { const air::StockMissile *x = sm_of(r.equip); int c = air_row_cap(idx, r.equip); if (!x || c <= 0) continue; double mp = 1e18; for (auto &wx : b->wings) { if (w && wx.wp != w->wp) continue; double p = 0; if (air::reaches(wx.plane.radius_km, x->range_km, b->dist_km, &p)) mp = std::min(mp, p); } char ln[300]; snprintf(ln, sizeof ln, "\n%s: up to %d (the aircraft flies out %.0f km before it launches)", r.name.c_str(), c, mp > 1e17 ? 0.0 : mp); tip += ln; }
+    return tip;
+}
+static inline void plane_model(Model &m, uintptr_t type) {
+    m.ships.clear(); m.dist.clear(); m.loc.clear(); m.rows.clear(); g_wrefs.clear(); g_wgroup.clear(); g_wgroup_wps.clear(); if (strike::g_k <= 0) air::calibrate_k_from_planes(g_mgr, type);
+    air::bases_of_player(g_mgr + 0x58, g_mgr, g_airrows); air::stock_missiles(g_airstock);
+    { std::set<int> kinds = start_kinds(type); if (!kinds.empty()) { std::vector<air::BaseRow> ok; for (auto &b : g_airrows) if ((b.land && kinds.count(0)) || (!b.land && kinds.count(3))) ok.push_back(b); g_airrows = ok; } }   // the raid script decides where it may start: air_base = land air bases, carrier = carriers
+    for (auto &x : g_airstock) { if (!matches(m.req, x.variant)) continue; int cap = 0; for (auto &b : g_airrows) cap = std::max(cap, air::base_capacity_for(b, x)); if (cap > 0) m.rows.push_back({x.variant, x.name, x.amount}); }
+    { std::vector<air::BaseRow> keep; for (auto &b : g_airrows) { bool any = false; for (auto &r : m.rows) { const air::StockMissile *x = sm_of(r.equip); if (x && air::base_capacity_for(b, *x) > 0) any = true; } if (any) keep.push_back(b); } g_airrows = keep; }
+    // stock of a type: not above what the bases launch (automatic) or what the best wing launches (manual)
+    for (auto &r : m.rows) { const air::StockMissile *x = sm_of(r.equip); long fc = 0; if (x) { for (auto &b : g_airrows) { long bc = 0; for (auto &w : b.wings) { int c = wing_cap_for(b, w, *x); bc += c; } fc += bc; }   /* the chosen wings add up, so the limit of a type is what all the wings can launch */ } if (r.stock > fc) r.stock = fc; }
+    std::sort(m.rows.begin(), m.rows.end(), [](const Row &a, const Row &b) { return a.stock > b.stock; });
+    auto add_row = [&](const air::BaseRow &b, const air::WingRow *w, size_t bi, size_t wi, const std::vector<WKey> *wps = nullptr) {
+        mag::Ship S; S.base = b.base; S.land = b.land; S.fleet = 0; std::set<uintptr_t> uw;
+        if (w) { S.ship = w->wp; S.name = std::to_string(w->count) + " x " + w->plane.name; mag::Wing x; x.wp = w->wp; x.equip = w->plane.variant; x.count = w->count; x.wcount = w->count; S.wings.push_back(x); S.total = w->count; S.nwings = 1; g_wrefs.push_back({bi, wi}); g_wgroup.push_back(*w); g_wgroup_wps.push_back(wps ? *wps : std::vector<WKey>{{w->wp, (uintptr_t)w->plane.variant}}); }
+        else { S.ship = b.land ? b.base : b.ship; if (!S.ship) S.ship = b.base; S.name = b.name; S.total = b.aircraft; for (auto &wx : b.wings) { mag::Wing x; x.wp = wx.wp; x.equip = wx.plane.variant; x.count = wx.count; x.wcount = wx.count; S.wings.push_back(x); uw.insert(wx.wp); } S.nwings = (int)uw.size(); }
+        m.ships.push_back(S); m.dist.push_back({b.dist_known, b.dist_known ? b.dist_km * strike::g_k : 0.0}); m.loc.push_back(w ? b.name : b.loc); };
+    if (g_auto_wing) { for (size_t bi = 0; bi < g_airrows.size(); bi++) add_row(g_airrows[bi], nullptr, bi, 0); air_clamp(m); }
+    else {
+        // manual: first a clamp with the best wing, then the wings that can launch what is selected (reach with every selected missile, capacity of every selected family), then clamp with the chosen wing
+        for (size_t bi = 0; bi < g_airrows.size(); bi++) {   // one card per base and aircraft model: the wings of the same base with the same model are summed
+            std::vector<std::vector<size_t>> groups; for (size_t wi = 0; wi < g_airrows[bi].wings.size(); wi++) { bool put = false; for (auto &g : groups) if (g_airrows[bi].wings[g[0]].plane.variant == g_airrows[bi].wings[wi].plane.variant) { g.push_back(wi); put = true; break; } if (!put) groups.push_back({wi}); }
+            for (auto &g : groups) { air::WingRow agg = g_airrows[bi].wings[g[0]]; agg.count = 0; for (int f = 0; f < air::NFAM; f++) agg.cap[f] = 0; std::vector<WKey> wps; for (size_t wi : g) { const air::WingRow &w = g_airrows[bi].wings[wi]; agg.count += w.count; for (int f = 0; f < air::NFAM; f++) agg.cap[f] += w.cap[f]; agg.in_game_list = agg.in_game_list || w.in_game_list; wps.push_back({w.wp, (uintptr_t)w.plane.variant}); } add_row(g_airrows[bi], &agg, bi, g[0], &wps); } }
+        air_clamp(m);
+        long selfam[air::NFAM] = {0, 0, 0}; for (auto &r : m.rows) { const air::StockMissile *x = sm_of(r.equip); if (x && g_qty[r.equip] > 0) selfam[x->family] += g_qty[r.equip]; }
+        Model keep = m; m.ships.clear(); m.dist.clear(); m.loc.clear(); std::vector<WRef> kr; std::vector<air::WingRow> kg; std::vector<std::vector<WKey>> kw;
+        for (size_t i = 0; i < keep.ships.size(); i++) { bool ok = true; for (auto &r : m.rows) { const air::StockMissile *x = sm_of(r.equip); if (!x || g_qty[r.equip] <= 0) continue; const air::BaseRow &b = g_airrows[g_wrefs[i].bi]; const air::WingRow &w = g_wgroup[i]; if (wing_cap_for(b, w, *x) <= 0) { ok = false; break; } }   /* each listed wing can launch every selected missile; the chosen wings add up */
+            bool any = false; if (ok) for (auto &r : m.rows) if (air_row_cap(i, r.equip) > 0) any = true; if (!ok || !any) continue; m.ships.push_back(keep.ships[i]); m.dist.push_back(keep.dist[i]); m.loc.push_back(keep.loc[i]); kr.push_back(g_wrefs[i]); kg.push_back(g_wgroup[i]); kw.push_back(g_wgroup_wps[i]); }
+        g_wrefs = kr; g_wgroup = kg; g_wgroup_wps = kw; { std::set<WKey> present; for (auto &v : kw) for (auto &w : v) present.insert(w); for (auto it = g_wing_set.begin(); it != g_wing_set.end();) it = present.count(*it) ? std::next(it) : g_wing_set.erase(it); } air_clamp(m);
+    }
+    static int pl = 8; if (pl-- > 0) mk_log("P52 planes tab (%s wing): %zu row(s) from %zu air base(s), %zu missile type(s) in the stockpile that match and are in reach (k %.2f)", g_auto_wing ? "automatic" : "manual", m.ships.size(), g_airrows.size(), m.rows.size(), strike::g_k);
+}
 static inline bool build_model(uintptr_t type, Model &m) {
+    if (!g_planes) return build_model_l(type, m);
+    m = Model(); int mv = 0; if (!first_req(type, &m.req, &mv)) return false; m.need = mv; plane_model(m, type); return true;
+}
+static inline bool build_model_l(uintptr_t type, Model &m) {
     int mv = 0; if (!first_req(type, &m.req, &mv)) return false; m.need = mv;
     std::vector<mag::Ship> all0, all; if (!strike::player_launchers(all0, true)) return false; { std::set<uintptr_t> seen; for (auto &s : all0) if (seen.insert(s.ship).second) all.push_back(s); }   // the launcher list can hold a ship twice
     if (all.empty()) return false;
@@ -146,8 +252,8 @@ static std::string missile_tip(const Row &r, int qty, const Model &m) {
     const char *fn[] = {"Guided (cruise) missile", "Hypersonic missile", "Ballistic missile"};
     double dmin = 1e18, dmax = 0; for (size_t i = 0; i < m.dist.size(); i++) if (m.dist[i].first && strike::g_k > 0) { double d = m.dist[i].second / strike::g_k; if (d < dmin) dmin = d; if (d > dmax) dmax = d; }
     char dist[120] = ""; if (dmax > 0) snprintf(dist, sizeof dist, "\nDistance to the target: %.0f km", dmin == dmax ? dmin : dmax);
-    snprintf(b, sizeof b, "\x11""H%s\x11""!\nType: %s\nGeneration: %d\n\nRange: %.0f km (reaches the target)%s\nSpeed: %.0f km/h\nAgility: %.0f\nReliability: %.0f%%\nNaval strike attack: %.1f\nNaval strike targetting: %.1f\nAir bombing (strategic): %.1f\nGround attack: %.1f\nCost: %.0f IC\n\nIn the ships: %ld\nSelected: %d\nDamage weight per missile: x%.2f (%s %.1f, reference %.0f)", r.name.c_str(), fn[fam], gen,
-        stat(r.equip, 43), dist, stat(r.equip, 59), stat(r.equip, 46), stat(r.equip, 62) * 100, stat(r.equip, 49), stat(r.equip, 50), stat(r.equip, 47), stat(r.equip, 51), stat(r.equip, 74), r.stock, qty, strike::payload_weight(r.equip, slot), slot_name(slot), stat(r.equip, slot), strike::REF_ATTACK);
+    snprintf(b, sizeof b, "\x11""H%s\x11""!\nType: %s\nGeneration: %d\n\nRange: %.0f km (reaches the target)%s\nSpeed: %.0f km/h\nAgility: %.0f\nReliability: %.0f%%\nNaval strike attack: %.1f\nNaval strike targetting: %.1f\nAir bombing (strategic): %.1f\nGround attack: %.1f\nCost: %.0f IC\n\n%s: %ld\nSelected: %d\nDamage weight per missile: x%.2f (%s %.1f, reference %.0f)", r.name.c_str(), fn[fam], gen,
+        stat(r.equip, 43), dist, stat(r.equip, 59), stat(r.equip, 46), stat(r.equip, 62) * 100, stat(r.equip, 49), stat(r.equip, 50), stat(r.equip, 47), stat(r.equip, 51), stat(r.equip, 74), g_planes ? "In the stockpile" : "In the ships", r.stock, qty, strike::payload_weight(r.equip, slot), slot_name(slot), stat(r.equip, slot), strike::REF_ATTACK);
     return std::string(b) + contribution(m, qty, qty * surv_frac(m), "Selected of this type");
 }
 static std::string def_line(const Model &m) {
@@ -157,14 +263,15 @@ static std::string def_line(const Model &m) {
     return b;
 }
 static std::string contribution(const Model &m, long own_n, double own_surv, const char *what) {
+    strike::tune();
     // success of the raid (mk_raids.h raid_slot11): the salvo term uses ratio = missiles that get through the SAMs / required missiles (100% = neutral, the full bonus at FULL_RATIO, 0% = the full penalty);
     // agility and reliability are the means of the selected missiles. The attack stats scale the DAMAGE (payload), not the success.
     long need = m.need; double S = sel_power(m), R = need > 0 ? S / need : 1.0, pl = sel_payload(m); int slot = strike::primary_slot(g_type); char b[900];
     const char *st = R < 0.995 ? "\x11""Rbelow the requirement: the salvo term is a penalty\x11""!" : R <= 1.005 ? "\x11""Yat the requirement: the salvo term is neutral\x11""!" : "\x11""Gabove the requirement: the salvo term is a bonus\x11""!";
-    snprintf(b, sizeof b, "\n\x11""HContribution to the raid\x11""!\n%s: %ld missiles, %.1f expected to get through (%.0f%% of the %ld required)\nMissiles through the defences: %.1f / %ld = %.0f%% (full bonus at %.0f%%)\n%s%s\nDamage payload: %.1f (%s, reference %.0f) = %d building level(s) at %.0f hits per level; x1 limited success, x1.5 success, x2 critical", what, own_n, own_surv, need > 0 ? 100.0 * own_surv / need : 0.0, need, S, need, 100.0 * R, 100.0 * strike::FULL_RATIO, st, def_line(m).c_str(), pl, slot_name(slot), strike::REF_ATTACK, strike::damage_levels(g_type, pl), strike::hits_per_level(g_type));
+    snprintf(b, sizeof b, "\n\x11""HContribution to the raid\x11""!\n%s: %ld missiles, %.1f expected to get through (%.0f%% of the %ld required)\nMissiles through the defences: %.1f / %ld = %.0f%% (full bonus at %.0f%%, it keeps growing up to %.0f%%)\n%s%s\nDamage payload: %.1f (%s, reference %.0f) = %d building level(s) at %.0f hits per level; x1 limited success, x1.5 success, x2 critical", what, own_n, own_surv, need > 0 ? 100.0 * own_surv / need : 0.0, need, S, need, 100.0 * R, 100.0 * strike::FULL_RATIO, 100.0 * strike::OVER_RATIO_MAX, st, def_line(m).c_str(), pl, slot_name(slot), strike::REF_ATTACK, strike::damage_levels(g_type, pl), strike::hits_per_level(g_type));
     return b;
 }
-static inline long ship_have(const Model &m, size_t i) { long have = 0; for (auto &w : m.ships[i].wings) if (usable(m, i, w)) have += w.count; return have; }
+static inline long ship_have(const Model &m, size_t i) { if (g_planes) return air_row_have(m, i); long have = 0; for (auto &w : m.ships[i].wings) if (usable(m, i, w)) have += w.count; return have; }
 static std::string total_tip(const Model &m, long sel) {
     // totals of the selected salvo: sums for the attack stats and the cost, shortest range and slowest speed, means weighted by the number of missiles for agility, reliability and speed
     double rng = 1e18, nav = 0, tgt = 0, air = 0, gnd = 0, cost = 0; long n = 0; std::string lines; strike::Totals t; int slot = strike::primary_slot(g_type);
@@ -176,7 +283,7 @@ static std::string total_tip(const Model &m, long sel) {
 }
 // View of the lists: the ships and missile types shown (filter by class / family, sort by distance / stock). The filters cycle through the kinds that are present (click), the sort buttons flip the direction.
 static int g_sflt = -1, g_mflt = -1; static bool g_srev = false, g_mrev = false; static std::vector<int> g_sv, g_rv;
-static inline int ship_cls(const Model &m, size_t i) { return m.ships[i].land ? 8 : class_of(rd_str(m.ships[i].ship + 0x90)); }
+static inline int ship_cls(const Model &m, size_t i) { if (g_planes) { const air::BaseRow *b = air_row_base(i); return (!b || b->land || !b->ship) ? 8 : class_of(rd_str(b->ship + 0x90)); } return m.ships[i].land ? 8 : class_of(rd_str(m.ships[i].ship + 0x90)); }
 static const char *CLS_LABEL[] = {"Carriers", "Battleships", "Cruisers", "Destroyers", "Frigates", "Corvettes", "Submarines", "Support ships", "Land launchers"};
 static const char *FAM_LABEL[] = {"Guided (cruise) missiles", "Hypersonic missiles", "Ballistic missiles"};
 static inline std::vector<int> present_cls(const Model &m) { std::set<int> s; for (size_t i = 0; i < m.ships.size(); i++) s.insert(ship_cls(m, i)); return std::vector<int>(s.begin(), s.end()); }
@@ -200,11 +307,17 @@ static void snapshot_fleets() {
     auto n = std::make_shared<Snap>();
     if (g_active) for (auto &sh : g_model.ships) {
         if (sh.fleet) { n->fleets.insert(sh.fleet); n->fleets.insert(sh.fleet + 0x10); n->fleets.insert(sh.fleet - 0x10); }
-        uintptr_t pv = strike::base_province(sh.base); int id = -1; if (!pv || !mag::rd(pv + 0x9c, &id, 4) || id <= 0) continue;
+        if (!sh.base) continue; uintptr_t pv = strike::base_province(sh.base); int id = -1; if (!pv || !mag::rd(pv + 0x9c, &id, 4) || id <= 0) continue;
         if (sh.land) n->silo.insert(id); else { uint64_t b = 0; uint8_t fl = 0; if (mag::rd(pv + 0xb8, &b, 8) && mag::ptr_like(b) && mag::rd(b + 0xca, &fl, 1) && (fl & 1)) n->port.insert(id); } }
     std::atomic_store(&g_snap, std::shared_ptr<const Snap>(n));
 }
-static void render() { snapshot_fleets();
+// Cheap run-time counters (P52 perf line every 10 s while the panel is up): calls and total microseconds of the refresh hook, of build_model and of render, to see what the panel costs per second.
+struct Perf { uint64_t refresh = 0, refresh_us = 0, model = 0, model_us = 0, render = 0, render_us = 0; std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now(); };
+static Perf g_perf;
+static inline uint64_t perf_now() { return (uint64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+static void render_impl();
+static void render() { uint64_t a = perf_now(); render_impl(); g_perf.render++; g_perf.render_us += perf_now() - a; }
+static void render_impl() { snapshot_fleets();
     if (!g_win) return; Model &m = g_model; char nm[48];
     make_views(m); { std::lock_guard<std::mutex> l(g_tipmx); flt_tip(m); }
     long sel = selected_total(m); int nsh = (int)g_sv.size(), nrw = (int)g_rv.size();
@@ -212,14 +325,22 @@ static void render() { snapshot_fleets();
     if (nsh <= 0) g_scroll = 0; else { if (g_scroll > nsh - 1) g_scroll = ((nsh - 1) / NS) * NS; g_scroll = (g_scroll / NS) * NS; } if (g_scroll < 0) g_scroll = 0;
     if (nrw <= 0) g_mscroll = 0; else { if (g_mscroll > nrw - 1) g_mscroll = ((nrw - 1) / NT) * NT; g_mscroll = (g_mscroll / NT) * NT; } if (g_mscroll < 0) g_mscroll = 0;
     show(find_btn(g_win, "mk_rp_tot"), g_active); show(find_btn(g_win, "mk_rp_bg"), g_active); show(find_btn(g_win, "mk_rp_sbg"), g_active);   // list backgrounds: missiles, ships
-    show(find_txt(g_win, "mk_rp_mlbl"), g_active); show(find_btn(g_win, "mk_rp_mup"), g_active && g_mscroll > 0); show(find_btn(g_win, "mk_rp_mdn"), g_active && g_mscroll + NT < nrw);
+    show(find_txt(g_win, "mk_rp_mlbl"), g_active); show(find_btn(g_win, "mk_rp_mup"), g_active); show(find_btn(g_win, "mk_rp_mdn"), g_active); enable_btn(find_btn(g_win, "mk_rp_mup"), g_mscroll > 0); enable_btn(find_btn(g_win, "mk_rp_mdn"), g_mscroll + NT < nrw);
     show(find_txt(g_win, "mk_rp_mlbl_2"), g_active); show(find_txt(g_win, "mk_rp_shiplbl_2"), g_active);
     if (g_active) { set_text(find_txt(g_win, "mk_rp_mlbl"), "Missiles"); set_text(find_txt(g_win, "mk_rp_mlbl_2"), nrw > 0 ? std::to_string(g_mscroll + 1) + "-" + std::to_string(std::min(g_mscroll + NT, nrw)) + " of " + std::to_string(nrw) : std::string("0")); }
     show(find_btn(g_win, "mk_rp_sflt"), g_active); show(find_btn(g_win, "mk_rp_mflt"), g_active); show(find_btn(g_win, "mk_rp_ssort"), g_active && !g_srev); show(find_btn(g_win, "mk_rp_ssort_alt"), g_active && g_srev); show(find_btn(g_win, "mk_rp_msort"), g_active && !g_mrev); show(find_btn(g_win, "mk_rp_msort_alt"), g_active && g_mrev);
     show(find_txt(g_win, "mk_rp_hdr"), g_active); show(find_txt(g_win, "mk_rp_shiplbl"), g_active); show(find_btn(g_win, "mk_rp_auto"), g_active); show(find_btn(g_win, "mk_rp_ok"), g_active);
-    show(find_btn(g_win, "mk_rp_up"), g_active && g_scroll > 0); show(find_btn(g_win, "mk_rp_dn"), g_active && g_scroll + NS < nsh);
-    if (g_active) { set_text(find_txt(g_win, "mk_rp_hdr"), m.rows.empty() ? std::string("No missiles available") : "Salvo: " + std::to_string(sel) + " / " + std::to_string(m.need) + (sel >= m.need ? "  ready" : ""));
-        set_text(find_txt(g_win, "mk_rp_shiplbl"), "Launchers"); set_text(find_txt(g_win, "mk_rp_shiplbl_2"), nsh > 0 ? std::to_string(g_scroll + 1) + "-" + std::to_string(std::min(g_scroll + NS, nsh)) + " of " + std::to_string(nsh) : std::string("0")); }
+    show(find_btn(g_win, "mk_rp_up"), g_active); show(find_btn(g_win, "mk_rp_dn"), g_active); enable_btn(find_btn(g_win, "mk_rp_up"), g_scroll > 0); enable_btn(find_btn(g_win, "mk_rp_dn"), g_scroll + NS < nsh);
+    show(find_btn(g_win, "mk_rp_tab_l"), g_active && g_planes); show(find_btn(g_win, "mk_rp_tab_l_on"), g_active && !g_planes); show(find_btn(g_win, "mk_rp_tab_p"), g_active && !g_planes); show(find_btn(g_win, "mk_rp_tab_p_on"), g_active && g_planes); show(find_btn(g_win, "mk_rp_wing_auto"), g_active && g_planes && g_auto_wing); show(find_btn(g_win, "mk_rp_wing_man"), g_active && g_planes && !g_auto_wing);
+    if (false) {}
+    else if (g_active) { set_text(find_txt(g_win, "mk_rp_hdr"), (g_planes && m.ships.empty() && g_auto_wing) ? std::string("No aircraft can launch this raid") : m.rows.empty() ? std::string("No missiles available") : "Salvo: " + std::to_string(sel) + " / " + std::to_string(m.need) + (sel >= m.need ? "  ready" : ""));
+        set_text(find_txt(g_win, "mk_rp_shiplbl"), g_planes ? (g_auto_wing ? "Planes" : "Wings") : "Launchers"); set_text(find_txt(g_win, "mk_rp_shiplbl_2"), nsh > 0 ? std::to_string(g_scroll + 1) + "-" + std::to_string(std::min(g_scroll + NS, nsh)) + " of " + std::to_string(nsh) : std::string("0")); }
+    for (int d = 0; d < 2; d++) {   // filter dropdowns: expand button visible only while the panel is up; option cards = All + the kinds present, the active one marked
+        uintptr_t dd = find_dd(g_win, DD_NAME[d]); if (!dd) continue; uintptr_t eb = dd_part(dd, 0x940), exp = dd_part(dd, 0x948); show(eb, g_active); if (!g_active) { dd_close(dd); continue; } if (!exp) continue;
+        std::vector<int> pr = d == 0 ? present_cls(m) : present_fam(m); int cur = d == 0 ? g_sflt : g_mflt;
+        for (int i = 0; i < DD_N[d]; i++) { bool on2 = i <= (int)pr.size(); std::string lb; if (on2) { int v = i == 0 ? -1 : pr[i - 1]; lb = (v == cur ? "> " : "") + std::string(i == 0 ? (d == 0 ? "All launchers" : "All missiles") : (d == 0 ? CLS_LABEL[v] : FAM_LABEL[v])); }
+            snprintf(nm, sizeof nm, "%s_%d", DD_PFX[d], i); show(find_btn(exp, nm), on2); snprintf(nm, sizeof nm, "%s_t_%d", DD_PFX[d], i); uintptr_t tx = find_txt(exp, nm); show(tx, on2); if (on2) set_text(tx, lb); }
+    }
     { std::lock_guard<std::mutex> l(g_tipmx); g_tip_tot = g_active ? total_tip(m, sel) : std::string(); }
     for (int i = 0; i < NT; i++) {
         size_t vi = (size_t)(g_mscroll + i); bool on = g_active && vi < g_rv.size(); size_t ri = on ? (size_t)g_rv[vi] : 0; int fam = on ? family_of(variant_key(m.rows[ri].equip)) : -1; (void)fam;
@@ -234,18 +355,28 @@ static void render() { snapshot_fleets();
     for (int j = 0; j < NS; j++) {
         size_t vj = (size_t)(g_scroll + j); bool on = g_active && vj < g_sv.size(); size_t idx = on ? (size_t)g_sv[vj] : 0;
         snprintf(nm, sizeof nm, "mk_rs%d", j); show(find_btn(g_win, nm), on); snprintf(nm, sizeof nm, "mk_rs%d_hov", j); show(find_btn(g_win, nm), on); snprintf(nm, sizeof nm, "mk_rs%d_txt", j); show(find_txt(g_win, nm), on);
-        snprintf(nm, sizeof nm, "mk_rs%d_on", j); show(find_btn(g_win, nm), on && !g_off.count(m.ships[idx].ship));
+        snprintf(nm, sizeof nm, "mk_rs%d_on", j); show(find_btn(g_win, nm), on && (g_planes && !g_auto_wing ? row_chosen(idx) : !g_off.count(m.ships[idx].ship)));
         snprintf(nm, sizeof nm, "mk_rs%d_cnt", j); show(find_txt(g_win, nm), on); snprintf(nm, sizeof nm, "mk_rs%d_loc", j); show(find_txt(g_win, nm), on); snprintf(nm, sizeof nm, "mk_rs%d_dist", j); show(find_txt(g_win, nm), on); snprintf(nm, sizeof nm, "mk_rs%d_locic", j); show(find_icn(g_win, nm), on);
-        std::string tip; int cls = on ? (m.ships[idx].land ? 8 : class_of(rd_str(m.ships[idx].ship + 0x90))) : -1;
-        for (int c = 0; c < NCLS; c++) { snprintf(nm, sizeof nm, "mk_rs%d_ic_%s", j, CLSN[c]); show(find_btn(g_win, nm), on && c == cls); }
+        std::string tip; int cls = on ? ship_cls(m, idx) : -1;
+        { // unit picture: hull sprite of the ship (carrier hull for an air base on a ship), the land tile for a land launcher, the plane sprite of a chosen wing
+            bool land = on && (g_planes ? (!air_row_base(idx) || air_row_base(idx)->land || !air_row_base(idx)->ship) : m.ships[idx].land); if (on && g_planes && air_row_wing(idx)) land = false;   /* manual wing choice: every row shows the aircraft picture, also on land bases */ std::string sp;
+            bool pic = false; if (on && !land) { const air::WingRow *aw = g_planes ? air_row_wing(idx) : nullptr;
+                if (aw) { sp = plane_picture_sprite(aw->plane.variant); pic = !sp.empty(); if (!pic) sp = plane_sprite(aw->plane.type_key); if (g_log-- > 0) mk_log("P52 row %d plane '%s' type '%s' -> %s", j, aw->plane.name.c_str(), aw->plane.type_key.c_str(), sp.c_str()); }   // manual wing choice: the picture of the aircraft model
+                else { std::string key = ship_hull_id(g_planes ? air_row_base(idx)->ship : m.ships[idx].ship); if (!key.empty()) sp = "GFX_" + key + "_medium"; } }
+            snprintf(nm, sizeof nm, "mk_rs%d_icp", j); { uintptr_t ip = find_icn(g_win, nm); show(ip, pic); if (pic && sp != g_pic_sprite[j]) { set_sprite(ip, sp); g_pic_sprite[j] = sp; } }
+            snprintf(nm, sizeof nm, "mk_rs%d_ic", j); uintptr_t ic = find_icn(g_win, nm); show(ic, on && !land && !pic && !sp.empty()); if (!sp.empty() && sp != g_row_sprite[j]) { set_sprite(ic, sp); g_row_sprite[j] = sp; if (g_log-- > 0) mk_log("P52 row %d sprite %s", j, sp.c_str()); } else if (on && !land && sp.empty() && g_log-- > 0) mk_log("P52 row %d: no hull id", j);
+            snprintf(nm, sizeof nm, "mk_rs%d_icl", j); show(find_icn(g_win, nm), land && !g_planes); snprintf(nm, sizeof nm, "mk_rs%d_ica", j); show(find_icn(g_win, nm), land && g_planes);   // land launcher tile / air base picture
+            snprintf(nm, sizeof nm, "mk_rs%d_roadic", j); show(find_icn(g_win, nm), on); snprintf(nm, sizeof nm, "mk_rs%d_misic", j); show(find_icn(g_win, nm), on); }
         if (on) { snprintf(nm, sizeof nm, "mk_rs%d_txt", j); set_text(find_txt(g_win, nm), m.ships[idx].name);
-            snprintf(nm, sizeof nm, "mk_rs%d_cnt", j); set_text(find_txt(g_win, nm), "[" + std::to_string(ship_have(m, idx)) + "]"); snprintf(nm, sizeof nm, "mk_rs%d_loc", j); set_text(find_txt(g_win, nm), idx < m.loc.size() ? m.loc[idx] : std::string());
+            snprintf(nm, sizeof nm, "mk_rs%d_cnt", j); set_text(find_txt(g_win, nm), std::to_string(ship_have(m, idx))); snprintf(nm, sizeof nm, "mk_rs%d_loc", j); set_text(find_txt(g_win, nm), idx < m.loc.size() ? m.loc[idx] : std::string());
             { char db[40] = "?"; if (idx < m.dist.size() && m.dist[idx].first && strike::g_k > 0) snprintf(db, sizeof db, "%.0f km", m.dist[idx].second / strike::g_k); snprintf(nm, sizeof nm, "mk_rs%d_dist", j); set_text(find_txt(g_win, nm), db); }
             std::map<uintptr_t, long> bv; for (auto &w : m.ships[idx].wings) if (usable(m, idx, w)) bv[w.equip] += w.count;
-            tip = "\x11""H" + m.ships[idx].name + "\x11""!\nClass: " + (m.ships[idx].land ? std::string("land launcher") : pretty(rd_str(m.ships[idx].ship + 0x90))) + "\n" + (g_off.count(m.ships[idx].ship) ? "Switched OFF (click to use it)" : "Switched ON (click to leave it out)") + "\nRight-click: go to this launcher on the map\n";
+            if (g_planes) { tip = air_row_tip(m, idx); }
+            else {
+            tip = "\x11""H" + m.ships[idx].name + "\x11""!\nClass: " + (g_planes ? std::string("aircraft type") : m.ships[idx].land ? std::string("land launcher") : pretty(rd_str(m.ships[idx].ship + 0x90))) + "\n" + (g_off.count(m.ships[idx].ship) ? "Switched OFF (click to use it)" : "Switched ON (click to leave it out)") + "\nRight-click: go to this launcher on the map\n";
             for (auto &kv : bv) tip += "\n" + mag::variant_name(kv.first) + ": " + std::to_string(kv.second);
             bool off = g_off.count(m.ships[idx].ship) > 0; strike::Totals tt; int slot = strike::primary_slot(g_type); for (auto &kv : bv) strike::add(tt, kv.first, kv.second, slot);
-            tip += contribution(m, off ? 0 : ship_have(m, idx), off ? 0.0 : ship_have(m, idx) * surv_frac(m), off ? "Missiles from this ship (switched off, not counted)" : "Missiles this ship can supply"); }
+            tip += contribution(m, off ? 0 : ship_have(m, idx), off ? 0.0 : ship_have(m, idx) * surv_frac(m), off ? "Missiles from this ship (switched off, not counted)" : "Missiles this ship can supply"); } }
         { std::lock_guard<std::mutex> l(g_tipmx); g_tip_rs[j] = tip; }
     }
 }
@@ -255,7 +386,7 @@ static void act(int k) {
     if (!g_active) return; Model &m = g_model;
     if (k < NT * NOPS) { int i = k / NOPS, op = k % NOPS; size_t vi = (size_t)(g_mscroll + i); if (vi >= g_rv.size()) return; size_t ri = (size_t)g_rv[vi]; int &q = g_qty[m.rows[ri].equip]; long st = m.rows[ri].stock;
         if (op == 0) q = q > 0 ? q - 1 : 0; else if (op == 1) q = (q + 1 > st) ? (int)st : q + 1; else if (op == 2) q = q > 10 ? q - 10 : 0; else if (op == 3) q = (q + 10 > st) ? (int)st : q + 10; else if (op == 4) q = (int)st; else q = 0; }
-    else if (k < NT * NOPS + NS) { int vj = g_scroll + k - NT * NOPS; if (vj < (int)g_sv.size()) { uintptr_t s = m.ships[g_sv[vj]].ship; if (g_off.count(s)) g_off.erase(s); else g_off.insert(s); } }
+    else if (k < NT * NOPS + NS) { int vj = g_scroll + k - NT * NOPS; if (vj < (int)g_sv.size()) { uintptr_t s = m.ships[g_sv[vj]].ship; if (g_planes && !g_auto_wing) { int gi = g_sv[vj]; std::vector<WKey> ws = gi < (int)g_wgroup_wps.size() ? g_wgroup_wps[gi] : std::vector<WKey>{{s, 0}}; bool all = true; for (auto &w : ws) if (!g_wing_set.count(w)) all = false; for (auto &w : ws) { if (all) g_wing_set.erase(w); else g_wing_set.insert(w); } } else if (g_off.count(s)) g_off.erase(s); else g_off.insert(s); } }
     else if (k == NT * NOPS + NS) {            // Auto: fill the requirement with the biggest stocks first
         long need = m.need; for (auto &r : m.rows) g_qty[r.equip] = 0; for (auto &r : m.rows) { if (need <= 0) break; long t = r.stock < need ? r.stock : need; g_qty[r.equip] = (int)t; need -= t; } }
     else if (k == NT * NOPS + NS + 2) { g_scroll += NS; if (g_log-- > 0) mk_log("P52 scroll down -> %d", g_scroll); }
@@ -263,11 +394,34 @@ static void act(int k) {
     else if (k == NT * NOPS + NS + 4) { g_mscroll += NT; }
     else if (k == NT * NOPS + NS + 5) { g_mscroll -= NT; }
     else if (k == NT * NOPS + NS + 6) { g_sflt = next_in(present_cls(m), g_sflt); g_scroll = 0; }
+    else if (k >= NT * NOPS + NS + 14 && k < NT * NOPS + NS + 24) { auto pc = present_cls(m); int i = k - (NT * NOPS + NS + 14); if (i == 0) g_sflt = -1; else if (i - 1 < (int)pc.size()) g_sflt = pc[i - 1]; g_scroll = 0; dd_close(find_dd(g_win, DD_NAME[0])); }
+    else if (k >= NT * NOPS + NS + 24 && k < NT * NOPS + NS + 28) { auto pf = present_fam(m); int i = k - (NT * NOPS + NS + 24); if (i == 0) g_mflt = -1; else if (i - 1 < (int)pf.size()) g_mflt = pf[i - 1]; g_mscroll = 0; dd_close(find_dd(g_win, DD_NAME[1])); }
     else if (k == NT * NOPS + NS + 7) { g_srev = !g_srev; g_scroll = 0; }
     else if (k == NT * NOPS + NS + 8) { g_mflt = next_in(present_fam(m), g_mflt); g_mscroll = 0; }
     else if (k == NT * NOPS + NS + 9) { g_mrev = !g_mrev; g_mscroll = 0; }
+    else if (k == NT * NOPS + NS + 10 || k == NT * NOPS + NS + 11) { bool pl = k == NT * NOPS + NS + 11; if (pl != g_planes) { g_planes = pl; g_scroll = 0; g_sflt = -1; g_wing_set.clear(); if (g_log-- > 0) mk_log("P52 tab %s", pl ? "planes" : "launchers"); } }
+    else if (k == NT * NOPS + NS + 12 || k == NT * NOPS + NS + 13) { bool a = k == NT * NOPS + NS + 13; if (a != g_auto_wing) { g_auto_wing = a; g_wing_set.clear(); g_scroll = 0; if (g_log-- > 0) mk_log("P52 wing choice %s", a ? "automatic" : "manual"); } }
     else if (k == NT * NOPS + NS + 1) {        // Confirm
         long sel = selected_total(m); if (sel < m.need || m.ships.empty()) { render(); return; }
+        if (g_planes) {   // aircraft salvo (Phase 2): missiles from the country stockpile, raid unit = a wing of a switched-on base whose aircraft reach the target with every selected missile
+            g_air_msg.clear(); struct Ch { const air::StockMissile *x; int q; }; std::vector<Ch> chosen; double min_r = 1e18; for (auto &r : m.rows) { int q = g_qty[r.equip]; const air::StockMissile *x = sm_of(r.equip); if (q > 0 && x) { chosen.push_back({x, q}); min_r = std::min(min_r, x->range_km); } }
+            const air::WingRow *best = nullptr; const air::BaseRow *best_b = nullptr; long best_score = -1;
+            if (!g_auto_wing) {   // manual: the wings the owner chose (one or several); each must reach the target with every selected missile and together they must carry every selected family
+                if (g_wing_set.empty()) { g_air_msg = "Choose at least one wing that launches"; if (g_log-- > 0) mk_log("P52 confirm (planes): no wing chosen"); render(); return; }
+                long need_f[air::NFAM] = {0, 0, 0}, have_f[air::NFAM] = {0, 0, 0}; for (auto &c : chosen) if (c.x->family >= 0) need_f[c.x->family] += c.q; int nused = 0;
+                for (auto &b : g_airrows) { if (!b.dist_known) continue; for (auto &w : b.wings) { if (!g_wing_set.count({w.wp, (uintptr_t)w.plane.variant})) continue; bool ok = true; for (auto &c : chosen) if (c.x->family < 0 || w.cap[c.x->family] <= 0 || !air::reaches(w.plane.radius_km, c.x->range_km, b.dist_km, nullptr)) { ok = false; break; }
+                    if (!ok) continue; nused++; for (int f = 0; f < air::NFAM; f++) have_f[f] += w.cap[f]; long score = w.count; if (score > best_score) { best_score = score; best = &w; best_b = &b; } } }
+                for (int f = 0; f < air::NFAM; f++) if (need_f[f] > have_f[f]) { g_air_msg = "The chosen wings cannot carry the salvo"; if (g_log-- > 0) mk_log("P52 confirm (planes): family %d needs %ld, the %d usable chosen wing(s) carry %ld", f, need_f[f], nused, have_f[f]); render(); return; }
+                if (g_log-- > 0) mk_log("P52 confirm (planes): %d chosen wing(s) usable, nominal %p", nused, best ? (void *)best->wp : nullptr);
+            } else
+            for (size_t bi = 0; bi < g_airrows.size() && bi < m.ships.size(); bi++) { if (g_off.count(m.ships[bi].ship)) continue; const air::BaseRow &b = g_airrows[bi]; if (!b.dist_known) continue;
+                for (auto &w : b.wings) { bool ok = true; for (auto &c : chosen) { if (c.x->family < 0 || w.cap[c.x->family] <= 0 || !air::reaches(w.plane.radius_km, c.x->range_km, b.dist_km, nullptr)) { ok = false; break; } } if (!ok) continue; long score = (w.in_game_list ? 1000000L : 0L) + w.count; if (score > best_score) { best_score = score; best = &w; best_b = &b; } } }
+            uint32_t unit[4] = {0, 0, 0, 0}; if (!best || !air::wing_unit_ref(best->wp, unit)) { g_air_msg = "No aircraft wing reaches the target with every selected missile"; if (g_log-- > 0) mk_log("P52 confirm (planes): %s (%s)", g_air_msg.c_str(), best ? "unit reference not found" : "no wing"); render(); return; }
+            Pending p; p.air = true; p.air_wing = best->wp; p.need = m.need; p.type = g_type; for (int i = 0; i < 5; i++) mag::rd(g_mgr + 0x58 + 8 * i, &p.target[i], 8); for (auto &c : chosen) p.qty[c.x->variant] = c.q; p.valid = true; uintptr_t sl2 = mk_slide();
+            { raids::SalvoKey k; k.type = p.type; for (int i = 0; i < 5; i++) k.t[i] = p.target[i]; std::vector<std::pair<uintptr_t, long>> ms; for (auto &c : chosen) ms.push_back({c.x->variant, c.q}); strike::Duel dd = strike::duel(ms, g_defs); raids::set_salvo(k, p.type, ms, m.need, &dd); }
+            { raids::WLock l; raids::g_air_pool.clear(); std::map<uintptr_t, long> pool; for (auto &c : chosen) pool[c.x->variant] = c.q; raids::g_air_pool[best->wp] = pool; for (auto it = raids::g_air_extra.begin(); it != raids::g_air_extra.end();) { bool used = false; for (auto &kv : raids::g_resv) if (kv.second.wing == it->first) used = true; if (!used) it = raids::g_air_extra.erase(it); else ++it; } raids::g_air_extra[best->wp] = min_r; raids::g_air_n.store((int)raids::g_air_extra.size()); }
+            raids::g_pending = p; memcpy((void *)(g_mgr + 0x80), unit, 16); *(int *)(g_mgr + 0x48) = 2; uint32_t src[24]; memset(src, 0, sizeof src); ((void (*)(uint32_t *, uintptr_t))(uintptr_t)(0x10153dbe0 + sl2))(src, best_b->base); ((void (*)(uintptr_t, uint32_t *))(uintptr_t)(0x1014e7aa0 + sl2))(g_mgr, src);
+            if (g_log-- > 0) mk_log("P52 confirm (planes): %zu missile type(s), %ld missiles from the stockpile; nominal wing %p (%d x %s) of '%s', extra range %.0f km", chosen.size(), sel, (void *)best->wp, best->count, best->plane.name.c_str(), best_b->name.c_str(), min_r); return; }
         Pending p; p.need = m.need; p.type = g_type; for (int i = 0; i < 5; i++) mag::rd(g_mgr + 0x58 + 8 * i, &p.target[i], 8);
         for (auto &r : m.rows) if (g_qty[r.equip] > 0) p.qty[r.equip] = g_qty[r.equip];
         std::set<uintptr_t> on; for (auto &s : m.ships) if (!g_off.count(s.ship)) on.insert(s.ship); p.ships_on = on; p.valid = true;
@@ -300,7 +454,7 @@ template <int... Ks> struct Gen<0, Ks...> { typedef Tab<Ks...> type; };
 typedef Gen<NT * NOPS + NS + NEXTRA>::type Handlers;
 // right click on a launcher row: camera to where the launcher is (the province of its air base: the sea province of a ship, the base province of a land launcher)
 template <int J> static void rc_handler(uintptr_t) {
-    if (!g_active) return; int vj = g_scroll + J; if (vj < 0 || vj >= (int)g_sv.size()) return; if (g_sv[vj] < 0 || g_sv[vj] >= (int)g_model.ships.size()) return; const mag::Ship &sh = g_model.ships[g_sv[vj]];
+    if (!g_active) return; int vj = g_scroll + J; if (vj < 0 || vj >= (int)g_sv.size()) return; if (g_sv[vj] < 0 || g_sv[vj] >= (int)g_model.ships.size()) return; const mag::Ship &sh = g_model.ships[g_sv[vj]]; if (!sh.base) return;
     uintptr_t prov = strike::base_province(sh.base); int pid = -1; if (prov) mag::rd(prov + 0x9c, &pid, 4);
     if (g_log-- > 0) mk_log("P65 right click on launcher '%s': province %d", sh.name.c_str(), pid);
     center_on_province(pid);
@@ -357,22 +511,29 @@ static void bind_tips(uintptr_t cont) {
 static void bind_all() {
     int k = 0; char nm[48]; const char *suf[] = {"m", "p", "m10", "p10", "max", "clr"};
     for (int i = 0; i < NT; i++) for (int s = 0; s < NOPS; s++, k++) { snprintf(nm, sizeof nm, "mk_rt%d_%s", i, suf[s]); bind(g_win, nm, Handlers::fn[k]); }
-    for (int j = 0; j < NS; j++, k++) { snprintf(nm, sizeof nm, "mk_rs%d", j); bind(g_win, nm, Handlers::fn[k]); snprintf(nm, sizeof nm, "mk_rs%d_on", j); bind(g_win, nm, Handlers::fn[k]); snprintf(nm, sizeof nm, "mk_rs%d_hov", j); bind(g_win, nm, Handlers::fn[k]); for (int c = 0; c < NCLS; c++) { snprintf(nm, sizeof nm, "mk_rs%d_ic_%s", j, CLSN[c]); bind(g_win, nm, Handlers::fn[k]); } }
+    for (int j = 0; j < NS; j++, k++) { snprintf(nm, sizeof nm, "mk_rs%d", j); bind(g_win, nm, Handlers::fn[k]); snprintf(nm, sizeof nm, "mk_rs%d_on", j); bind(g_win, nm, Handlers::fn[k]); snprintf(nm, sizeof nm, "mk_rs%d_hov", j); bind(g_win, nm, Handlers::fn[k]); }
     bind(g_win, "mk_rp_auto", Handlers::fn[k++]); bind(g_win, "mk_rp_ok", Handlers::fn[k++]); bind(g_win, "mk_rp_dn", Handlers::fn[k++]); bind(g_win, "mk_rp_up", Handlers::fn[k++]); bind(g_win, "mk_rp_mdn", Handlers::fn[k++]); bind(g_win, "mk_rp_mup", Handlers::fn[k++]); bind(g_win, "mk_rp_sflt", Handlers::fn[k++]); { uintptr_t h = Handlers::fn[k++]; bind(g_win, "mk_rp_ssort", h); bind(g_win, "mk_rp_ssort_alt", h); } bind(g_win, "mk_rp_mflt", Handlers::fn[k++]); { uintptr_t h = Handlers::fn[k++]; bind(g_win, "mk_rp_msort", h); bind(g_win, "mk_rp_msort_alt", h); }
+    { uintptr_t h = Handlers::fn[k++]; bind(g_win, "mk_rp_tab_l", h); bind(g_win, "mk_rp_tab_l_on", h); } { uintptr_t h = Handlers::fn[k++]; bind(g_win, "mk_rp_tab_p", h); bind(g_win, "mk_rp_tab_p_on", h); }
+    { uintptr_t h = Handlers::fn[k++]; bind(g_win, "mk_rp_wing_auto", h); } { uintptr_t h = Handlers::fn[k++]; bind(g_win, "mk_rp_wing_man", h); }
+    for (int d = 0; d < 2; d++) { uintptr_t exp = dd_part(find_dd(g_win, DD_NAME[d]), 0x948); if (!exp) continue; for (int i = 0; i < DD_N[d]; i++) { snprintf(nm, sizeof nm, "%s_%d", DD_PFX[d], i); bind(exp, nm, Handlers::fn[NT * NOPS + NS + (d == 0 ? 14 : 24) + i]); } }
     bind_rc_rows(g_win, std::make_integer_sequence<int, NS>());
     bind_tips(g_win);
 }
 
 // After the game rebuilt the setup lists (FUN_1014e5ff0): decide whether the panel is shown for the current raid type.
-static void after_refresh(uintptr_t mgr) {
+static void after_refresh_impl(uintptr_t mgr);
+static void after_refresh(uintptr_t mgr) { uint64_t a = perf_now(); after_refresh_impl(mgr); g_perf.refresh++; g_perf.refresh_us += perf_now() - a;
+    if (g_active) { double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - g_perf.t0).count(); if (s >= 10.0) { mk_log("P52 perf %.0f s: refresh %llu calls %.2f ms avg | build_model %llu calls %.2f ms avg | render %llu calls %.2f ms avg", s, (unsigned long long)g_perf.refresh, g_perf.refresh ? g_perf.refresh_us / 1000.0 / g_perf.refresh : 0.0, (unsigned long long)g_perf.model, g_perf.model ? g_perf.model_us / 1000.0 / g_perf.model : 0.0, (unsigned long long)g_perf.render, g_perf.render ? g_perf.render_us / 1000.0 / g_perf.render : 0.0); g_perf = Perf(); } } }
+static void after_refresh_impl(uintptr_t mgr) {
     uintptr_t view = mgr + 0x130, win = 0; if (!mag::rd(view + 0x80, &win, 8) || !mag::ptr_like(win)) return;
     int step = -1; uint64_t type = 0; mag::rd(mgr + 0x48, &step, 4); mag::rd(mgr + 0x50, &type, 8);
-    if (win != g_win) { g_win = win; g_bound = false; for (auto &x : g_icon_sprite) x.clear(); }
+    if (win != g_win) { g_win = win; g_bound = false; for (auto &x : g_icon_sprite) x.clear(); for (auto &x : g_row_sprite) x.clear(); for (auto &x : g_pic_sprite) x.clear(); }
     if (!find_btn(win, "mk_rp_ok")) return;                       // the submod interface file is not loaded: nothing to do
     if (!g_bound) { bind_all(); g_bound = true; }
     g_mgr = mgr; raids::g_inject_mgr = mgr; bool ours = step == 1 && mag::ptr_like(type) && starts_from_ships(type);
-    Model m; bool have = ours && build_model(type, m); if (ours && !have) { static int nl = 6; if (nl-- > 0) mk_log("P52 raid type %p starts from ships but the model is empty (no matching missiles in one region); the panel is shown empty", (void *)type); }
-    if (ours && type != g_type) { g_qty.clear(); g_off.clear(); g_scroll = 0; g_mscroll = 0; }
+    if (ours && type != g_type) { g_planes = false; g_auto_wing = true; g_wing_set.clear(); }   // a new raid type starts on the Launchers tab
+    Model m; uint64_t pm0 = perf_now(); bool have = ours && build_model(type, m); if (ours) { g_perf.model++; g_perf.model_us += perf_now() - pm0; } if (ours && !have) { static int nl = 6; if (nl-- > 0) mk_log("P52 raid type %p starts from ships but the model is empty (no matching missiles in one region); the panel is shown empty", (void *)type); }
+    if (ours && type != g_type) { g_planes = false; g_qty.clear(); g_off.clear(); g_scroll = 0; g_mscroll = 0; }
     g_type = ours ? (uintptr_t)type : 0; g_active = ours; if (ours) { g_model = Model(); if (have) { g_model = m; } /* a second build_model into g_model appended every ship again: duplicated rows */ else { int mv = 0; first_req(type, &g_model.req, &mv); g_model.need = mv; } }
     uintptr_t steps = 0, prompt = 0; mag::rd(view + 0xa8, &steps, 8); mag::rd(view + 0x98, &prompt, 8); show(steps, !ours); show(prompt, !ours);
     // Hiding a container does not hide its children in this engine (the tab buttons stayed on screen), so the two tab buttons (view+0xb8 Unit, view+0x528 Origin) are hidden one by one.
@@ -480,5 +641,16 @@ MK_HOOK(icon_groups, void, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, 
     uintptr_t mp = 0; uint32_t mode = 0xffffffff; if (rui::g_active && mk_raidmap_silo) { mp = ((uintptr_t (*)())(uintptr_t)(0x1025871d0ULL + mk_slide()))(); if (mp && mag::rd(mp, &mode, 4) && mode == 16) { *(volatile uint32_t *)mp = 1; mkhook_orig_icon_groups(a, b, c, d, e, f); *(volatile uint32_t *)mp = 16; return; } }
     mkhook_orig_icon_groups(a, b, c, d, e, f);
 }
+// Dev switches for the injector (dev/inject/planestab.cc): set the tab (0 launchers, 1 planes) and press a panel button by index (see Handlers; Confirm = NT*NOPS+NS+1). Run on the main thread by the injector.
+__attribute__((visibility("default"))) void mk_rui_tab(int planes) { rui::g_planes = planes != 0; rui::g_scroll = 0; rui::recompute(); }
+__attribute__((visibility("default"))) void mk_rui_act(int k) { rui::act(k); }
+// Dev: the AI aircraft snapshot (Phase 3): per country the wings that can carry attack missiles, their capacity and the missile stock (log lines P72D). Returns the number of wings.
+__attribute__((visibility("default"))) int mk_ai_air_dump() {
+    std::lock_guard<std::mutex> l(raids::g_rmx); int tot = 0; for (auto &kv : raids::g_airw_of) { int tag = kv.first; long c[3] = {0, 0, 0}; double ext = 0; for (uintptr_t w : kv.second) { auto it = raids::g_airw.find(w); if (it == raids::g_airw.end()) continue; for (int f = 0; f < 3; f++) c[f] += it->second.cap[f]; ext = std::max(ext, it->second.extra_km); }
+        long stock = 0; auto sk = raids::g_airstock.find(tag); if (sk != raids::g_airstock.end()) for (auto &m : sk->second) stock += m.amount; mk_log("P72D country %d: %zu aircraft wing(s), capacity %ld cruise / %ld hypersonic / %ld ballistic, longest missile %.0f km, %ld attack missile(s) in stock", tag, kv.second.size(), c[0], c[1], c[2], ext, stock); tot += (int)kv.second.size(); }
+    mk_log("P72D total %d aircraft wing(s) in %zu countries", tot, raids::g_airw_of.size()); return tot;
+}
+__attribute__((visibility("default"))) void mk_rui_wing(int automatic) { rui::act(automatic ? rui::NT * rui::NOPS + rui::NS + 13 : rui::NT * rui::NOPS + rui::NS + 12); }
+__attribute__((visibility("default"))) int mk_rui_state(int *nships) { if (nships) *nships = (int)rui::g_model.ships.size(); return rui::g_planes ? 1 : 0; }
 MK_ORIG(ui_raid_refresh, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t));
 MK_HOOK(ui_raid_refresh, uintptr_t, (uintptr_t mgr, uintptr_t b, uintptr_t c, uintptr_t d)) { uintptr_t r = mkhook_orig_ui_raid_refresh(mgr, b, c, d); rui::after_refresh(mgr); return r; } }

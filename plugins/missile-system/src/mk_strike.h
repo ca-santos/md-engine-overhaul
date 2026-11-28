@@ -7,6 +7,7 @@
 #pragma once
 #include "mk_magazine.h"
 #include <cmath>
+#include "nf_balance.h"
 #include <set>
 #include <map>
 #include <string>
@@ -16,10 +17,14 @@
 namespace strike {
 static const int S_RANGE = 43, S_AIRATK = 45, S_AGI = 46, S_STRAT = 47, S_NAVAL = 49, S_TGT = 50, S_GROUND = 51, S_SPEED = 59, S_REL = 62;
 // Tunable references (documented in docs/missile-raids.md).
-static const double REF_ATTACK = 30.0;     // attack stat of a "reference missile": strength 1.0
-static const double REF_SPEED = 5000.0;    // km/h: a faster salvo is stronger against the defences: strength x (1 + 0.25 * (speed / REF_SPEED - 1)), between 0.75 and 1.5 (see speed_bonus)
-static inline double speed_bonus(double kmh) { double f = 1.0 + 0.25 * (kmh / REF_SPEED - 1.0); return f < 0.75 ? 0.75 : f > 1.5 ? 1.5 : f; }
-static const double FULL_RATIO = 2.0;      // salvo ratio at which the salvo term of the success chance reaches its full bonus
+// The numbers below are the DEFAULTS; plugins/missile-system/data/balance.json (sections strike and ai_wings, docs/balance-data.md) overrides them, see tune().
+static void tune();
+static double REF_ATTACK = 30.0;     // attack stat of a "reference missile": strength 1.0
+static double REF_SPEED = 5000.0;    // km/h: a faster salvo is stronger against the defences: strength x (1 + 0.25 * (speed / REF_SPEED - 1)), between 0.75 and 1.5 (see speed_bonus)
+static double SPEED_SLOPE = 0.25, SPEED_MIN = 0.75, SPEED_MAX = 1.5;
+static inline double speed_bonus(double kmh) { tune(); double f = 1.0 + SPEED_SLOPE * (kmh / REF_SPEED - 1.0); return f < SPEED_MIN ? SPEED_MIN : f > SPEED_MAX ? SPEED_MAX : f; }
+static double OVER_RATIO_MAX = 50.0, OVER_BONUS = 0.75;   // beyond FULL_RATIO the salvo term keeps growing, on a logarithmic scale, up to OVER_BONUS extra "full bonuses" at OVER_RATIO_MAX (0 = the old cap)
+static double FULL_RATIO = 2.0;      // salvo ratio at which the salvo term of the success chance reaches its full bonus
 
 static inline int64_t raw(uintptr_t v, int slot) { int64_t x = 0; mag::rd(v + 0x108 + 8 * (uintptr_t)slot, &x, 8); return x; }
 static inline double st(uintptr_t v, int slot) { return (double)raw(v, slot) / 1e5; }
@@ -34,22 +39,23 @@ static inline std::string type_name(uintptr_t type) {   // the type object keeps
 // Damage: "hits per level" = how many reference hits (payload) take one level off the building of this raid type, before the result multiplier of the raid script (limited 1, success 2, critical 3).
 // Small = soft target (destroyed easily) ; large = hard, large or quickly repaired targets. Estimates from the typical effect of cruise missiles (see docs/missile-raids.md); edit and rebuild to tune.
 struct HitsPerLevel { const char *name; double hits; };
-static const HitsPerLevel HITS_PER_LEVEL[] = {
+static const HitsPerLevel DEF_HITS_PER_LEVEL[] = {
     {"radar_station", 4}, {"anti_air_building", 6}, {"fuel_silo", 5}, {"internet_station", 8}, {"rocket_site", 8}, {"fossil_powerplant", 10}, {"naval_headquarters", 15}, {"supply_node", 15},
     {"air_base", 20}, {"naval_base", 25}, {"rail_way", 30}, {"arms_factory", 35}, {"dockyard", 35}, {"industrial_complex", 40}, {"infrastructure", 40}, {"coastal_bunker", 80}, {"enrichment_facility", 120}};
+static std::map<std::string, double> g_hits; static std::vector<std::string> g_eco; static double HITS_DEFAULT = 25.0; static int MAX_LEVELS = 12;   // runtime tables (filled by tune())
+static int AI_CELLS_PER_WING = 4, AI_MAX_WINGS = 6, AI_WINGS_PER_STEP = 2, AI_NUC_EVERY = 3, AI_NUC_MIN_CELLS = 8;   // wings the AI gives to its launcher ships (mk_aiwings.h)
 static inline double hits_per_level(uintptr_t type);
 // Attack stat used for the strength of the salvo of this raid type: economic targets use strategic bombing, military ones ground attack.
 static inline int primary_slot(uintptr_t type) {
-    std::string n = type_name(type); static const char *eco[] = {"supply_node", "rail_way", "fossil_powerplant", "industrial_complex", "arms_factory", "dockyard", "infrastructure", "fuel_silo", "internet_station", "enrichment_facility"};
-    for (auto e : eco) if (n.find(e) != std::string::npos) return S_STRAT; return S_GROUND;
+    tune(); std::string n = type_name(type); for (auto &e : g_eco) if (n.find(e) != std::string::npos) return S_STRAT; return S_GROUND;
 }
 static inline double hits_per_level(uintptr_t type) {
-    std::string n = type_name(type); size_t p = n.find("mk_ship_strike_"); if (p == std::string::npos) return 25.0; n = n.substr(p + 15);
-    for (auto &h : HITS_PER_LEVEL) if (n == h.name) return h.hits; return 25.0;
+    tune(); std::string n = type_name(type); size_t p = n.find("mk_ship_strike_"); if (p == std::string::npos) return HITS_DEFAULT; n = n.substr(p + 15);
+    auto it = g_hits.find(n); return it != g_hits.end() ? it->second : HITS_DEFAULT;
 }
 // Building levels taken by a payload before the result multiplier (rounded, 0 when the salvo is too small for this target).
-static inline int damage_levels(uintptr_t type, double payload) { int l = (int)std::floor(payload / hits_per_level(type) + 0.5); return l < 0 ? 0 : l > 12 ? 12 : l; }
-static inline double power(uintptr_t equip, int slot) { double p = st(equip, slot) / REF_ATTACK; return p < 0 ? 0 : p; }
+static inline int damage_levels(uintptr_t type, double payload) { int l = (int)std::floor(payload / hits_per_level(type) + 0.5); return l < 0 ? 0 : l > MAX_LEVELS ? MAX_LEVELS : l; }
+static inline double power(uintptr_t equip, int slot) { tune(); double p = st(equip, slot) / REF_ATTACK; return p < 0 ? 0 : p; }
 
 struct Totals { double n = 0; double power = 0, agi = 0, rel = 0, speed = 0; };   // sums are means weighted by the number of missiles (agi, rel in the raw x1e5 units, speed in km/h), power in reference missiles
 static inline void add(Totals &t, uintptr_t equip, double n, int slot) {
@@ -83,14 +89,14 @@ static inline void calibrate(uintptr_t mgr, uintptr_t type, const std::vector<ma
 // ---- defence: SAM missiles of the target's country (player or AI) ----
 // SAM missiles are air wings (equipment archetype sam_missile_equipment_N, amount per variant in the wing like the missiles of a ship) on land bases and on ships. Every SAM wing of the target's country whose base is within the
 // range of its own variant of the target takes part, each variant with its own stats (slot 45 air attack, 46 agility, 59 speed, 62 reliability, 43 range). A SAM missile is used once: it is removed from its wing when the salvo is launched.
-static const double DEF_EVASION_K = 10.0;
-static const double SHOTS_MAX = 4.0;       // doctrine: with enough SAMs the defence fires up to this many per incoming missile (all consumed); fewer SAMs than missiles = one shot each at part of them
-static inline double payload_weight(uintptr_t equip, int slot) { double w = st(equip, slot) / REF_ATTACK; return w <= 0 ? 0.0 : std::sqrt(w); }   // damage weight of a missile that gets through (square root: diminishing returns)   // weight of the evasion of the missile (agility x speed) against the air attack of the SAM in the interception chance (tunable)
+static double DEF_EVASION_K = 10.0, DEF_DIST_PENALTY = 0.3, DEF_MIN_TIME = 0.1, DEF_MAX_SHOT_P = 0.95;
+static double SHOTS_MAX = 4.0;       // doctrine: with enough SAMs the defence fires up to this many per incoming missile (all consumed); fewer SAMs than missiles = one shot each at part of them
+static inline double payload_weight(uintptr_t equip, int slot) { tune(); double w = st(equip, slot) / REF_ATTACK; return w <= 0 ? 0.0 : std::sqrt(w); }   // damage weight of a missile that gets through (square root: diminishing returns)   // weight of the evasion of the missile (agility x speed) against the air attack of the SAM in the interception chance (tunable)
 static inline std::string vkey(uintptr_t v) { uint64_t arch = 0, sp = 0; char key[64] = {0}; if (mag::rd(v + 0x3e0, &arch, 8) && mag::ptr_like(arch) && mag::rd(arch + 0x20, &sp, 8) && mag::ptr_like(sp)) mag::rd(sp, key, 63); return key; }
 static inline bool is_sam(uintptr_t v) { return vkey(v).compare(0, 11, "sam_missile") == 0; }
 static inline bool is_missile(uintptr_t v) { std::string k = vkey(v); return k.compare(0, 6, "guided") == 0 || k.compare(0, 10, "hypersonic") == 0 || k.compare(0, 9, "ballistic") == 0; }
 struct Def { uintptr_t base = 0, wp = 0, equip = 0; int count = 0; double dist = 0; bool known = false; bool reuse = false; };   // reuse: interceptor aircraft (not used up, ENGAGEMENTS per aircraft per salvo)
-static const double ENGAGEMENTS = 2.0;   // missiles one interceptor aircraft can engage in a salvo (the aircraft is not lost)   // dist: internal units from the base to the target
+static double ENGAGEMENTS = 2.0;   // missiles one interceptor aircraft can engage in a salvo (the aircraft is not lost)   // dist: internal units from the base to the target
 static inline bool dist_from_base(uintptr_t base, uintptr_t target, double *d) {
     uintptr_t sl = mk_slide(); uint32_t src[24]; memset(src, 0, sizeof src); ((void (*)(uint32_t *, uintptr_t))(uintptr_t)(0x10153dbe0 + sl))(src, base);
     R16 r = ((R16(*)(uint32_t *, uintptr_t))(uintptr_t)(0x10153ec40 + sl))(src, target); if (!(r.b & 0xff)) return false; *d = (double)(int64_t)r.a; return true;
@@ -184,17 +190,35 @@ struct Duel { std::vector<std::pair<uintptr_t, double>> surv; std::vector<double
 // Expected result of a salvo (missiles: variant, number) against the SAM wings in range: every SAM missile takes one shot at one incoming missile; chance per shot =
 //   reliability x air_attack / (air_attack + K x (agility / 100) x (speed / REF_SPEED)) x time, with time = sqrt(min(1, SAM speed / missile speed)) x (1 - 0.3 x distance / SAM range) (a slower or more distant SAM has less time to reach the missile).
 static inline Duel duel(const std::vector<std::pair<uintptr_t, long>> &ms, const std::vector<Def> &defs) {
-    Duel r; double N = 0; for (auto &m : ms) N += (double)m.second; for (auto &m : ms) r.surv.push_back({m.first, (double)m.second}); r.used.assign(defs.size(), 0.0); r.incoming = N;
+    tune(); Duel r; double N = 0; for (auto &m : ms) N += (double)m.second; for (auto &m : ms) r.surv.push_back({m.first, (double)m.second}); r.used.assign(defs.size(), 0.0); r.incoming = N;
     auto cap = [](const Def &d) { return d.count * (d.reuse ? ENGAGEMENTS : 1.0); };   // shots a defender entry can fire in the salvo
     double D = 0; long samN = 0; for (auto &d : defs) { D += cap(d); if (!d.reuse) samN += d.count; } r.sam = samN; if (N <= 0 || D <= 0 || g_k <= 0) return r;
     double f = D >= N ? 1.0 : D / N;                        // share of the incoming missiles that can be engaged at all
     double shots_each = D >= N ? std::min(SHOTS_MAX, D / N) : 1.0;   // shots per engaged missile (all of them are used up)
     double S = N * f * shots_each; r.shots = S;
     for (size_t k = 0; k < ms.size(); k++) { uintptr_t e = ms[k].first; double n = (double)ms[k].second, agi = st(e, S_AGI) / 100.0, v = std::max(st(e, S_SPEED), 1.0), ev = DEF_EVASION_K * agi * (v / REF_SPEED), pbar = 0;
-        for (auto &d : defs) { double A = std::max(st(d.equip, S_AIRATK), 0.0), rel = std::min(1.0, std::max(0.0, st(d.equip, S_REL))), R = std::max(st(d.equip, S_RANGE), 1.0), dkm = d.dist / g_k, tf = std::sqrt(std::min(1.0, st(d.equip, S_SPEED) / v)) * (1.0 - 0.3 * std::min(1.0, dkm / R));
-            double p = rel * (A / (A + ev + 1e-9)) * std::max(0.1, tf); if (p > 0.95) p = 0.95; pbar += cap(d) * p; }
+        for (auto &d : defs) { double A = std::max(st(d.equip, S_AIRATK), 0.0), rel = std::min(1.0, std::max(0.0, st(d.equip, S_REL))), R = std::max(st(d.equip, S_RANGE), 1.0), dkm = d.dist / g_k, tf = std::sqrt(std::min(1.0, st(d.equip, S_SPEED) / v)) * (1.0 - DEF_DIST_PENALTY * std::min(1.0, dkm / R));
+            double p = rel * (A / (A + ev + 1e-9)) * std::max(DEF_MIN_TIME, tf); if (p > DEF_MAX_SHOT_P) p = DEF_MAX_SHOT_P; pbar += cap(d) * p; }
         pbar /= D; double engaged = n * f, kills = engaged * (1.0 - std::pow(1.0 - pbar, shots_each)); r.surv[k].second = n - kills; r.kills += kills; }   // with s shots the chance that the missile is stopped is 1 - (1 - p)^s
     for (size_t j = 0; j < defs.size(); j++) r.used[j] = defs[j].reuse ? 0.0 : defs[j].count * (S / D);   // aircraft are not used up
     return r;
+}
+// ---- balance file: plugins/missile-system/data/balance.json, sections "strike" and "ai_wings" (docs/balance-data.md). Defaults are the numbers above; a missing key keeps its default. Checked at most every 2 s.
+static nf::DataFile g_tdf; static bool g_tune_ready = false;
+static void tune() {
+    if (!g_tune_ready) { g_hits.clear(); for (auto &h : DEF_HITS_PER_LEVEL) g_hits[h.name] = h.hits; g_eco = {"supply_node", "rail_way", "fossil_powerplant", "industrial_complex", "arms_factory", "dockyard", "infrastructure", "fuel_silo", "internet_station", "enrichment_facility"}; g_tune_ready = true; }
+    if (!nf::data_refresh(g_tdf, "missile-system", "balance.json", (void *)&tune)) return;
+    int n = 0; if (g_tdf.loaded) {
+        if (const nf::json::Value *s = g_tdf.root.get("strike")) {
+            auto num = [&](const char *k, double &v) { if (const nf::json::Value *x = s->get(k)) if (x->is_number()) { v = x->nval; n++; } };
+            num("ref_attack", REF_ATTACK); num("ref_speed", REF_SPEED); num("full_ratio", FULL_RATIO); num("over_ratio_max", OVER_RATIO_MAX); num("over_bonus", OVER_BONUS);
+            if (const nf::json::Value *b = s->get("speed_bonus")) { SPEED_SLOPE = b->get_double("slope", SPEED_SLOPE); SPEED_MIN = b->get_double("min", SPEED_MIN); SPEED_MAX = b->get_double("max", SPEED_MAX); n++; }
+            if (const nf::json::Value *d = s->get("defence")) { DEF_EVASION_K = d->get_double("evasion_k", DEF_EVASION_K); SHOTS_MAX = d->get_double("shots_max", SHOTS_MAX); ENGAGEMENTS = d->get_double("engagements_per_interceptor", ENGAGEMENTS); DEF_DIST_PENALTY = d->get_double("distance_penalty", DEF_DIST_PENALTY); DEF_MIN_TIME = d->get_double("min_time_factor", DEF_MIN_TIME); DEF_MAX_SHOT_P = d->get_double("max_shot_chance", DEF_MAX_SHOT_P); n++; }
+            if (const nf::json::Value *h = s->get("hits_per_level")) { HITS_DEFAULT = h->get_double("default", HITS_DEFAULT); MAX_LEVELS = h->get_int("max_levels", MAX_LEVELS); if (const nf::json::Value *t = h->get("types")) if (t->is_object()) for (auto &kv : t->obj) if (kv.first.size() && kv.first[0] != '_' && kv.second.is_number()) { g_hits[kv.first] = kv.second.nval; n++; } }
+            if (const nf::json::Value *e = s->get("economic_targets")) if (e->is_array()) { g_eco.clear(); for (auto &x : e->arr) if (x.is_string()) g_eco.push_back(x.sval); n++; }
+        }
+        if (const nf::json::Value *a = g_tdf.root.get("ai_wings")) { AI_CELLS_PER_WING = std::max(1, a->get_int("cells_per_wing", AI_CELLS_PER_WING)); AI_MAX_WINGS = a->get_int("max_wings_per_base", AI_MAX_WINGS); AI_WINGS_PER_STEP = std::max(1, a->get_int("wings_per_base_per_step", AI_WINGS_PER_STEP)); AI_NUC_EVERY = std::max(1, a->get_int("nuclear_every_nth_submarine", AI_NUC_EVERY)); AI_NUC_MIN_CELLS = a->get_int("nuclear_min_strike_cells", AI_NUC_MIN_CELLS); n++; }
+    }
+    if (g_tdf.loaded) mk_log("P70 balance.json (strike, ai_wings) loaded from %s: %d value(s) read", g_tdf.path.c_str(), n); else mk_log("P70 balance.json not used for strike and ai_wings (%s): compiled defaults", g_tdf.error.c_str());
 }
 }  // namespace strike

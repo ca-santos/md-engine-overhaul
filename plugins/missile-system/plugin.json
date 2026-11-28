@@ -14,7 +14,8 @@
     "src/phase12_combat_probe.cc",
     "src/phase13_wings.cc",
     "src/phase16_ui.cc",
-    "src/phase17_picker.cc"
+    "src/phase17_picker.cc",
+    "src/phase19_wingwin.cc"
   ],
   "hooks": "hooks.tsv",
   "game_builds": [

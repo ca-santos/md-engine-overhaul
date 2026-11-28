@@ -20,6 +20,7 @@
 #include <mach/mach_vm.h>
 #include "mk_sdk.h"
 #include "nf_shared.h"
+#include "mk_magazine.h"
 static bool rd(uintptr_t a, void *b, size_t n) { mach_vm_size_t g = 0; return mach_vm_read_overwrite(mach_task_self(), a, n, (mach_vm_address_t)b, &g) == KERN_SUCCESS && g == n; }
 static bool ui_on() { static const bool off = getenv("MK_UI") && !strcmp(getenv("MK_UI"), "off"); return !off; }
 static int g_filter = 0;                         // 0 none, 1 aircraft (hangar bases), 2 missiles (launcher bases); set only while a click handler runs
@@ -71,16 +72,24 @@ static bool g_in_block = false, g_shift_empty = false;   // inside the Air Wings
 static void *g_ring[64]; static int g_ring_i = 0;
 static int base_kind(uintptr_t base) { int k = -1; if (base && rd(base + 0x7c, &k, 4)) return k; return -1; }
 static int wing_base_kind(uintptr_t wing) {   // CAirWing +0x78 = key of its CAirBase
-    uint32_t key[2] = {0, 0}; if (!wing || !rd(wing + 0x78, key, 8) || (!key[0] && !key[1])) return -1; uintptr_t b = (uintptr_t)((void *(*)(const void *))(uintptr_t)(0x10280ef30 + mk_slide()))(key); return base_kind(b);
+    uint32_t key[2] = {0, 0}; if (!wing || !rd(wing + 0x78, key, 8) || (!key[0] && !key[1])) return -1; uintptr_t b = (uintptr_t)((void *(*)(const void *))(uintptr_t)(0x10280ef30 + mk_slide()))(key); int k = base_kind(b); if (k < 0 && b) { uintptr_t ab = 0; if (rd(b + 0x6f8, &ab, 8) && ab) k = base_kind(ab); }   // a launcher ship's base key resolves to the ship (+0x6f8 = its CAirBase)
+    return k;
 }
 static std::mutex g_ring_mx;
-static uintptr_t filtered_pools(uintptr_t real) {
+static bool ww_group_on() { static const char *e = getenv("MK_WW"); return ui_on() && !(e && !strcmp(e, "off")) && !(e && !strcmp(e, "log")); }   // launcher ships: one row per missile type (owner request 2026-11-26)
+static uintptr_t wing_variant(uintptr_t wp) {   // the wing's own variant, the one the row shows: FUN_10004f830(wing) = FUN_1011e5670(wing+0x1c8) (the entry with an amount, else entry 0)
+    return ((uintptr_t (*)(uintptr_t))(uintptr_t)(0x10004f830 + mk_slide()))(wp);
+}
+static uintptr_t filtered_pools(uintptr_t real, bool group = false) {
     int n = 0; uintptr_t data = 0; if (!real || !rd(real + 0xc, &n, 4) || !rd(real, &data, 8) || n < 1 || n > 16 || !data) return real;
     size_t total = 0x20 + 16 * 8 + 16 * 0x40; int cnt[16]; uintptr_t pools[16], arrs[16];
     for (int i = 0; i < n; i++) { pools[i] = 0; arrs[i] = 0; cnt[i] = 0; if (!rd(data + 8 * (uintptr_t)i, &pools[i], 8) || !pools[i]) return real; int wn = 0; if (!rd(pools[i] + 0x34, &wn, 4) || wn < 0 || wn > 4096 || !rd(pools[i] + 0x28, &arrs[i], 8)) return real; cnt[i] = wn; total += 8 * (size_t)(wn + 1); }
-    uint8_t *blk = (uint8_t *)calloc(1, total); if (!blk) return real; uint8_t *cur = blk + 0x20 + 16 * 8 + 16 * 0x40;
+    uint8_t *blk = (uint8_t *)calloc(1, total); if (!blk) return real; std::vector<uintptr_t> seen_v; uint8_t *cur = blk + 0x20 + 16 * 8 + 16 * 0x40;
     for (int i = 0; i < n; i++) { uint8_t *fp = blk + 0x20 + 16 * 8 + i * 0x40; if (!rd(pools[i], fp, 0x40)) { free(blk); return real; }   // copy of the real pool object (only +0x28 / +0x34 are used by the builder)
-        uint64_t *wa = (uint64_t *)cur; int kept = 0; for (int w = 0; w < cnt[i]; w++) { uint64_t wp = 0; if (!rd(arrs[i] + 8 * (uintptr_t)w, &wp, 8) || !wp) continue; int c = 1; rd(wp + 0x74, &c, 4); if (c > 0) wa[kept++] = wp; }
+        uint64_t *wa = (uint64_t *)cur; int kept = 0; for (int w = 0; w < cnt[i]; w++) { uint64_t wp = 0; if (!rd(arrs[i] + 8 * (uintptr_t)w, &wp, 8) || !wp) continue; int c = 1; rd(wp + 0x74, &c, 4);
+            if (group) { if (c <= 0) continue; {  uintptr_t v = wing_variant(wp); if (v) { bool dup = false; for (uintptr_t sv : seen_v) if (sv == v) { dup = true; break; } if (dup) continue; seen_v.push_back(v); } } wa[kept++] = wp; }   // launcher: one row per missile type, empty wings are not listed (owner 2026-11-27)
+            else if (c > 0) wa[kept++] = wp; }
+        if (group) { static int gl = 10; if (gl > 0) { gl--; mk_log("P29 pools grouped: pool %d wings %d -> rows %d", i, cnt[i], kept); } }
         *(uint64_t *)(fp + 0x28) = (uint64_t)(uintptr_t)wa; *(int32_t *)(fp + 0x34) = kept; cur += 8 * (size_t)(cnt[i] + 1); *(uint64_t *)(blk + 0x20 + i * 8) = (uint64_t)(uintptr_t)fp; }
     *(uint64_t *)blk = (uint64_t)(uintptr_t)(blk + 0x20); *(int32_t *)(blk + 0xc) = n;
     { std::lock_guard<std::mutex> lk(g_ring_mx); free(g_ring[g_ring_i]); g_ring[g_ring_i] = blk; g_ring_i = (g_ring_i + 1) % 64; }   // the ring is shared by every thread that builds a base list (an unlocked double free crashed the game 15:44)
@@ -112,7 +121,7 @@ static void nav_push() {
     uint32_t m = 0; uintptr_t ctx = nav_ctx(); if (!ctx || !nav_mode(&m) || m == 1) return;   // already on the air screen: nothing new to remember
     NavSnap sn; sn.mode = m; int n = 0; uintptr_t node = 0; if (!rd(ctx + 0x540, &n, 4) || !rd(ctx + 0x530, &node, 8) || n < 0 || n > 512) return;
     for (int i = 0; i < n && node; i++) { uintptr_t obj = 0, nx = 0; if (!rd(node, &obj, 8) || !rd(node + 0x10, &nx, 8)) break; if (obj) sn.objs.push_back(obj); node = nx; }
-    if (sn.objs.empty()) return; g_nav.push_back(sn); if (g_nav.size() > 8) g_nav.erase(g_nav.begin()); if (g_log-- > 0) mk_log("P31 back: snapshot mode %u, %zu objects", m, sn.objs.size());
+    g_nav.push_back(sn); if (g_nav.size() > 8) g_nav.erase(g_nav.begin()); static int nl = 12; if (nl-- > 0) mk_log("P31 back: snapshot mode %u, %zu objects", m, sn.objs.size());   // an empty selection is fine (map icon route): Back then only restores the map mode
 }
 static void back_click(uintptr_t) {
     if (g_nav.empty()) return; NavSnap sn = g_nav.back(); g_nav.pop_back(); uintptr_t ctx = nav_ctx(), sl = mk_slide(); if (!ctx) return;
@@ -120,10 +129,13 @@ static void back_click(uintptr_t) {
     ((void (*)(uintptr_t, uint32_t, int))(uintptr_t)(0x10081a1c0 + sl))(nav_inst(), sn.mode, 0);   // back to the fleet map mode
     ((void (*)(uintptr_t))(uintptr_t)(0x1006bd0e0 + sl))(ctx);
     for (uintptr_t o : sn.objs) ((void (*)(uintptr_t, uintptr_t, int, char))(uintptr_t)(0x1006bce50 + sl))(ctx, o, 0, 0);
-    g_back_running = false; if (g_log-- > 0) mk_log("P31 back: restored mode %u, %zu objects", sn.mode, sn.objs.size());
+    g_back_running = false; static int rl = 12; if (rl-- > 0) mk_log("P31 back: restored mode %u, %zu objects", sn.mode, sn.objs.size());
 }
+// Click on an air base map icon (CAirBaseMapIcon, FUN_101af5800) opens the Air Wings by Base screen without going through FUN_1007b5900: take the Back snapshot here too (owner 2026-11-26: no Back after this route)
+MK_ORIG(ui_icon_click, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
+MK_HOOK(ui_icon_click, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) { if (!ui_on()) return mkhook_orig_ui_icon_click(a, b, c, d, e, f); nav_push(); bool pr = g_back_running; g_back_running = true; uintptr_t r = mkhook_orig_ui_icon_click(a, b, c, d, e, f); g_back_running = pr; return r; }   // map mode changes made by the click itself must not clear the snapshot
 MK_ORIG(ui_sel_build, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
-MK_HOOK(ui_sel_build, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) { if (ui_on()) nav_push(); return mkhook_orig_ui_sel_build(a, b, c, d, e, f); }
+MK_HOOK(ui_sel_build, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) { if (!ui_on()) return mkhook_orig_ui_sel_build(a, b, c, d, e, f); nav_push(); bool pr = g_back_running; g_back_running = true; uintptr_t r = mkhook_orig_ui_sel_build(a, b, c, d, e, f); g_back_running = pr; return r; }
 }
 static void open_screen(uintptr_t fleet_minus10, int filter, uintptr_t only_base) {
     g_shift_empty = shift_down();   // what FUN_101e14d60 does: FUN_1007b5b00(DAT_10372be88, fleet-0x10)
@@ -199,10 +211,22 @@ MK_HOOK(ui_item_setup, uintptr_t, (uintptr_t item, uintptr_t b, uintptr_t c, uin
     uintptr_t cont = 0; if (rd(item + 0x58, &cont, 8) && cont) { bind_button_plain(cont, item, "mk_back", (uintptr_t)back_click); bind_button_plain(cont, item, "mk_back_air", (uintptr_t)back_click); }
     return r;
 }
+// ---- phase 19: the "+" button (new_btn, item+0x1170) of a launcher ship opens the engine window Create new Air Wing (the game's handler FUN_101bfed50); MK_WW=off|log keeps it untouched
+static void ww_item_refresh(uintptr_t item, uintptr_t base) {
+    static const char *e = getenv("MK_WW"); if (e && !strcmp(e, "off")) return; bool log_only = e && !strcmp(e, "log");
+    if (!item || !base || base_kind(base) != 1) return;
+    uintptr_t btn = 0; if (!rd(item + 0x1170, &btn, 8) || !btn || (btn & 7)) return;
+    uint8_t fl = 0; int st = 0; rd(btn + 0x65, &fl, 1); rd(btn + 0x9c, &st, 4);
+    static int lg = 30; if (lg > 0) { lg--; mk_log("P29 new_btn of launcher item %p: btn %p flags65 %02x state9c %d", (void *)item, (void *)btn, fl, st); }
+    if (log_only) return;
+    if (fl & 0x10) set_shown_flag(btn, true);
+    if (st == 3) { uintptr_t en = vfn(btn, 0x2a0); if (en) ((void (*)(uintptr_t))en)(btn); rd(btn + 0x9c, &st, 4); if (st == 3) { uintptr_t en2 = vfn(btn, 0x2a8); if (en2) ((void (*)(uintptr_t))en2)(btn); rd(btn + 0x9c, &st, 4); } if (lg > 0) mk_log("P29 new_btn state after enable: %d", st); }
+}
 // ---- Air Wings by Base screen: wings used / slots in the header of a missile ship (FUN_101bffa80 refreshes one base entry)
 MK_ORIG(ui_base_refresh, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
 MK_HOOK(ui_base_refresh, uintptr_t, (uintptr_t item, uintptr_t base, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
     uintptr_t r = mkhook_orig_ui_base_refresh(item, base, c, d, e, f); if (!ui_on() || !item || !base) return r;
+    ww_item_refresh(item, base);   // phase19: "+" button of a launcher ship opens the engine window Create new Air Wing
     uintptr_t cont = 0; if (!rd(item + 0x58, &cont, 8) || !cont) return r;
     { uintptr_t gb = vfn(cont, 0x88); if (gb) { int bk = base_kind(base); uintptr_t b1 = ((find_fn)gb)(cont, "mk_back", 7, 1), b2 = ((find_fn)gb)(cont, "mk_back_air", 11, 1); if (b1 && !(b1 & 7)) set_shown_flag(b1, !g_nav.empty() && bk != 0); if (b2 && !(b2 & 7)) set_shown_flag(b2, !g_nav.empty() && bk == 0); } }   // missile ships: right next to the close button like the game's own Back; hangar bases have icons there, so the button sits to their left
     uintptr_t g = vfn(cont, 0x98); if (!g) return r;
@@ -219,9 +243,47 @@ MK_HOOK(ui_base_refresh, uintptr_t, (uintptr_t item, uintptr_t base, uintptr_t c
 // ---- Air Wings by Base screen: hide empty wings (the block builder and the pool query)
 MK_ORIG(ui_block, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
 MK_HOOK(ui_block, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) { g_in_block = true; uintptr_t r = mkhook_orig_ui_block(a, b, c, d, e, f); g_in_block = false; return r; }
+static std::unordered_map<uintptr_t, uintptr_t> g_wing_base;   // wing -> its launcher base, noted when the block builder asks for the pools (the wing's own key is not reliable for ships)
+static void note_wings(uintptr_t real, uintptr_t base) {
+    int n = 0; uintptr_t data = 0; if (!real || !rd(real + 0xc, &n, 4) || !rd(real, &data, 8) || n < 1 || n > 16 || !data) return;
+    if (g_wing_base.size() > 20000) g_wing_base.clear();
+    for (int i = 0; i < n; i++) { uintptr_t pool = 0, arr = 0; int wn = 0; if (!rd(data + 8 * (uintptr_t)i, &pool, 8) || !pool || !rd(pool + 0x34, &wn, 4) || !rd(pool + 0x28, &arr, 8) || wn < 1 || wn > 4096 || !arr) continue; for (int w = 0; w < wn; w++) { uintptr_t wp = 0; if (rd(arr + 8 * (uintptr_t)w, &wp, 8) && wp) g_wing_base[wp] = base; } }
+}
 MK_ORIG(ui_pools, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
 MK_HOOK(ui_pools, uintptr_t, (uintptr_t base, uintptr_t ctx, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
-    uintptr_t r = mkhook_orig_ui_pools(base, ctx, c, d, e, f); if (g_in_block && ui_on() && g_hide_empty && !g_shift_empty && base_kind(base) == 0) return filtered_pools(r); return r;   // launcher (kind 1) wings with 0 missiles are the "marked" slots (type chosen, waiting for stock): always shown
+    static int dl = 12; if (dl > 0 && g_in_block) { dl--; mk_log("P29 pools: base %p kind %d group_on %d hide_empty %d shift %d", (void *)base, base_kind(base), ww_group_on(), g_hide_empty, g_shift_empty); }
+    uintptr_t r = mkhook_orig_ui_pools(base, ctx, c, d, e, f); if (g_in_block && ui_on() && g_hide_empty && !g_shift_empty && base_kind(base) == 0) return filtered_pools(r); if (g_in_block && ww_group_on() && base_kind(base) == 1) { note_wings(r, base); return filtered_pools(r, true); } return r;   // launcher (kind 1) wings with 0 missiles are the "marked" slots (type chosen, waiting for stock): always shown
+}
+
+// ---- Air Wings by Base screen, launcher ships: one row per missile type. The row refresh FUN_101c05870(item, wing) fills the row (the count text goes through FUN_101c06120(item, count, max), textbox
+// at item+0x1588). For a launcher wing the count reads "N missiles in M wings" (all wings of the ship with that variant) and the mission grid / aggressiveness / day-night widgets are hidden.
+static uintptr_t g_row_wing = 0;
+static void group_totals(uintptr_t wing, int *missiles, int *wings) {   // all wings of the ship with the same variant as `wing`: missiles (wing+0x74) and number of wings
+    *missiles = 0; *wings = 0; auto it = g_wing_base.find(wing); uintptr_t base = it == g_wing_base.end() ? 0 : it->second;
+    if (!base) { uint32_t key[2] = {0, 0}; if (rd(wing + 0x78, key, 8)) { uintptr_t obj = (uintptr_t)((void *(*)(const void *))(uintptr_t)(0x10280ef30 + mk_slide()))(key); uintptr_t ab = 0; if (obj && base_kind(obj) == 1) base = obj; else if (obj && rd(obj + 0x6f8, &ab, 8) && ab) base = ab; } }
+    uintptr_t v0 = wing_variant(wing); static int lg = 8;
+    if (!base || !v0) { if (lg > 0) { lg--; mk_log("P29 group totals: wing %p base %p variant %p (no base or variant)", (void *)wing, (void *)base, (void *)v0); } return; }
+    std::vector<mag::Wing> w; mag::base_wings(base, w, false); std::unordered_set<uintptr_t> seen;
+    for (auto &x : w) { if (!seen.insert(x.wp).second) continue; int c = 0; if (!rd(x.wp + 0x74, &c, 4) || c <= 0 || wing_variant(x.wp) != v0) continue; *missiles += c; (*wings)++; }
+    if (lg > 0 && *missiles == 0) { lg--; mk_log("P29 group totals empty: wing %p base %p wings found %zu variant %p", (void *)wing, (void *)base, w.size(), (void *)v0); }
+}
+extern "C" {
+// FUN_101c17bc0(item, wing) refreshes one row of a launcher wing (class CRocketWingsSelectionItem, gui rocket_selection_item): container item+0x58, count textbox item+0x1b58, wing item+0x2018.
+MK_ORIG(ui_awrow, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
+MK_HOOK(ui_awrow, uintptr_t, (uintptr_t item, uintptr_t wing, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
+    uintptr_t r = mkhook_orig_ui_awrow(item, wing, c, d, e, f); if (!ww_group_on() || !item || !wing) return r;
+    int cnt = 0; if (!rd(wing + 0x74, &cnt, 4) || cnt <= 0) return r;   // empty marked slots keep their "Select a rocket" look
+    uintptr_t cont = 0; if (!rd(item + 0x58, &cont, 8) || !cont) return r; static int lg = 10; uintptr_t el; int hid = 0;
+    static const struct { const char *n; int off; } W[] = {{"mission_background", 0xa8}, {"nuclear_button", 0x88}, {"mission_icon", 0xa8}, {"mission_targets", 0x88}, {"btn_hold", 0x88}};
+    for (auto &w : W) { uintptr_t g = vfn(cont, w.off); if (g && (el = ((find_fn)g)(cont, w.n, (int)strlen(w.n), 1)) && !(el & 7)) { set_shown_flag(el, false); hid++; } }
+    int m = 0, n = 0; group_totals(wing, &m, &n); uintptr_t tb = 0;
+    if (m > 0 && n > 0 && rd(item + 0x1b58, &tb, 8) && tb && !(tb & 7)) {
+        std::string t; t += '\x11'; t += 'W'; t += std::to_string(m) + (m == 1 ? " missile in " : " missiles in ") + std::to_string(n) + (n == 1 ? " wing" : " wings"); t += '\x11'; t += '!';
+        ((void (*)(uintptr_t, std::string *))(uintptr_t)(0x1029624a0 + mk_slide()))(tb, &t);
+    }
+    if (lg > 0) { lg--; mk_log("P29 row of launcher wing %p: %d widgets hidden, text %d missiles in %d wings", (void *)wing, hid, m, n); }
+    return r;
+}
 }
 // ---- ship details Air Wings list: hide empty wings
 MK_ORIG(ui_wing_row, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));

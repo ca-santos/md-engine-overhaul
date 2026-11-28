@@ -8,6 +8,7 @@
 #include <chrono>
 #include "mk_magazine.h"
 #include "mk_strike.h"
+#include "mk_airstrike.h"
 #include "mk_aiwings.h"
 #include <mutex>
 #include <unordered_map>
@@ -27,10 +28,14 @@ static std::atomic<long> g_version{0};   // bumped when the set of launcher ship
 static std::mutex g_rmx; static std::atomic<uint32_t> g_epoch{0};   // bumped at the end of every section of g_rmx that writes the snapshots, the reservations or g_committed (WLock): invalidates the raid_amt pool cache
 struct WLock { std::lock_guard<std::mutex> l; WLock() : l(g_rmx) {} ~WLock() { g_epoch.fetch_add(1, std::memory_order_relaxed); } };
 static Snap g_snap; static bool g_snap_ok = false; static long g_tick = 0; static int g_budget = 300, g_lbudget = 200;
-struct Pending { uintptr_t type = 0; uint64_t target[5] = {0, 0, 0, 0, 0}; std::map<uintptr_t, int> qty; std::set<uintptr_t> ships_on; long need = 0; bool valid = false; };
+struct Pending { uintptr_t type = 0; uint64_t target[5] = {0, 0, 0, 0, 0}; std::map<uintptr_t, int> qty; std::set<uintptr_t> ships_on; long need = 0; bool valid = false; bool air = false; uintptr_t air_wing = 0; };   // air: salvo launched by aircraft, missiles taken from the country stockpile at creation (docs/missile-air-launch-plan.md)
 static Pending g_pending;
+// Air-launched salvo (Phase 2): the nominal aircraft wing -> the missiles chosen in the panel (counts per variant; the raid requirement of that wing is met by them until the raid is created and the reservation takes over) and
+// -> the extra range in km the game must add to the range of the wing (the missile flies on after the aircraft turns back: reach = aircraft radius + range of the shortest selected missile). Guarded by g_rmx; g_air_n lets the range hook skip the lock.
+static std::map<uintptr_t, std::map<uintptr_t, long>> g_air_pool; static std::map<uintptr_t, double> g_air_extra; static std::atomic<int> g_air_n{0};
+static inline void stock_add(uintptr_t equip, long n); static inline long stock_take(uintptr_t equip, long n); static inline void stock_add_tag(int tag, uintptr_t equip, long n); static inline long stock_take_tag(int tag, uintptr_t equip, long n);   // the country stockpile (defined below); Take.ship == 0 means "from / back to the stockpile"
 // Missiles taken from the ships when a raid planned from the panel is CREATED (so combat or reloads cannot drain them during the preparation); refunded if the raid is canceled before launch.
-struct Take { uintptr_t ship; uintptr_t equip; int n; };
+struct Take { uintptr_t ship; uintptr_t equip; int n; int tag = 0; };   // ship 0: the missiles came from the stockpile of country `tag` (0 = the player): aircraft salvos
 struct SalvoKey { uintptr_t type; uint64_t t[5]; bool operator<(const SalvoKey &o) const { if (type != o.type) return type < o.type; return memcmp(t, o.t, sizeof t) < 0; } };
 struct Reservation { uintptr_t wing = 0; std::vector<Take> takes, deferred; SalvoKey key{}; long need = 0, reserved = 0; };   // deferred: missiles of the raid unit wing that are counted in `takes` but still in the wing (removed at launch)
 // Takes that were really removed: the deferred ones were never taken (nothing to give back).
@@ -82,12 +87,24 @@ static inline int ship_index_for_wing(const Snap &s, uintptr_t wp) {
 static inline uintptr_t region_of(uintptr_t fleet);
 struct World { std::map<int, Snap> by; std::map<uintptr_t, int> wing_tag; std::map<uintptr_t, int> ship_tag; };
 static World g_world;
+// Aircraft of the other countries (AI) that can carry attack missiles (docs/missile-air-launch-plan.md, Phase 3): wing -> country, its base, capacity per family, radius and the longest range among the missiles the country holds that the wing can carry.
+struct AirWing { int tag = 0; uintptr_t base = 0; int count = 0; int cap[air::NFAM] = {0, 0, 0, 0}; double radius_km = 0, extra_km = 0; };
+static std::atomic<int> g_airw_n{0};   // aircraft wings of other countries known to the range hook (lets it skip the lock)
+static std::map<uintptr_t, AirWing> g_airw; static std::map<int, std::vector<air::StockMissile>> g_airstock; static std::map<int, std::vector<uintptr_t>> g_airw_of;
+static inline void air_world_scan(int tag) {
+    std::vector<air::BaseRow> rows; air::bases_of_tag(tag, 0, 0, rows, nullptr, false); std::vector<air::StockMissile> st; if (!rows.empty()) air::stock_missiles_of(tag, st);
+    std::vector<std::pair<uintptr_t, AirWing>> add; if (!st.empty()) for (auto &b : rows) for (auto &w : b.wings) { AirWing a; a.tag = tag; a.base = b.base; a.count = w.count; a.radius_km = w.plane.radius_km; for (int f = 0; f < air::NFAM; f++) a.cap[f] = w.cap[f]; for (auto &m : st) if (a.cap[m.family] > 0) a.extra_km = std::max(a.extra_km, m.range_km); if (a.extra_km > 0) add.push_back({w.wp, a}); }
+    WLock l; auto old = g_airw_of.find(tag); if (old != g_airw_of.end()) { for (uintptr_t w : old->second) g_airw.erase(w); g_airw_of.erase(old); }
+    if (st.empty()) g_airstock.erase(tag); else g_airstock[tag] = st; for (auto &kv : add) { g_airw[kv.first] = kv.second; g_airw_of[tag].push_back(kv.first); } g_airw_n.store((int)g_airw.size());
+    static int lg = 8; if (!add.empty() && lg-- > 0) mk_log("P72 country %d: %zu aircraft wing(s) can carry attack missiles (%zu missile type(s) in stock)", tag, add.size(), st.size());
+}
 static inline Snap make_snap(std::vector<mag::Ship> &ships) { Snap s; s.ships = ships; for (size_t i = 0; i < s.ships.size(); i++) { s.region.push_back(region_of(s.ships[i].fleet)); for (auto &w : s.ships[i].wings) s.wing_ship[w.wp] = (int)i; } return s; }
 static inline void world_step() {   // call every idle tick that is not throttled away: scans 25 country tags and updates the world snapshot
     static int cursor = 1; int pc = mk::player_country(); static int lg = 6;
     auto t0 = std::chrono::steady_clock::now();   // time budget: a slice ends after about 6 ms so the idle tick never hitches
     for (int k = 0; k < 25; k++, cursor++) { if (k > 0 && std::chrono::steady_clock::now() - t0 > std::chrono::milliseconds(6)) break; if (cursor >= 400) cursor = 1; int tag = cursor; if (tag == pc) continue; std::vector<mag::Ship> ships; strike::missile_ships_of(tag, ships);
         Snap sn; if (!ships.empty()) sn = make_snap(ships);
+        air_world_scan(tag);   // aircraft of the country that can carry missiles (takes g_rmx itself, before the lock below)
         raids::WLock l; auto old = g_world.by.find(tag); if (old != g_world.by.end()) { for (auto &kv : old->second.wing_ship) g_world.wing_tag.erase(kv.first); for (auto &sh : old->second.ships) g_world.ship_tag.erase(sh.ship); g_world.by.erase(old); }
         if (!ships.empty()) { for (auto &kv : sn.wing_ship) { g_world.wing_tag[kv.first] = tag; g_committed.erase(kv.first); } for (auto &sh : sn.ships) g_world.ship_tag[sh.ship] = tag; if (lg-- > 0) mk_log("P59 country %d has %zu launcher ship(s) with %zu missile wing record(s)", tag, sn.ships.size(), sn.wing_ship.size()); g_world.by[tag] = std::move(sn); } }
 }
@@ -106,9 +123,9 @@ static inline int fleet_needy_count(uintptr_t fleet, int *total) {   // ships of
     if (total) *total = n; int c = 0; std::lock_guard<std::mutex> l(g_rmx); for (int i = 0; i < n; i++) { uint64_t sh = 0; if (mag::rd(arr + 8 * (uint64_t)i, &sh, 8) && g_needy.count(sh)) c++; } return c;
 }   // last seen missile count per launcher-ship wing (for the no-automatic-resupply guard)
 static inline long refund(const std::vector<Take> &takes, bool quiet = false) {
-    std::vector<mag::Ship> all; strike::player_launchers(all, true); int cap = 4; mag::rd(0x103728588ULL + mk_slide(), &cap, 4); if (cap < 1 || cap > 64) cap = 4; long back = 0, tot = 0;
-    for (auto &t : takes) { tot += t.n; int left = t.n; for (auto &sh : all) { if (sh.ship != t.ship) continue; for (auto &w : sh.wings) { if (left <= 0) break; if (w.equip != t.equip) continue; int g = mag::wing_give(w.wp, left, cap, w.equip); left -= g; back += g; int nc = 0; if (g > 0 && mag::rd(w.wp + 0x74, &nc, 4)) g_wlast[w.wp] = nc; } } }
-    if (!quiet) mk_log("P51 raid canceled before launch: %ld of %ld reserved missiles returned to the ships", back, tot);
+    std::vector<mag::Ship> all; strike::player_launchers(all, true); int cap = 4; mag::rd(0x103728588ULL + mk_slide(), &cap, 4); if (cap < 1 || cap > 64) cap = 4; long back = 0, tot = 0, to_stock = 0;
+    for (auto &t : takes) { tot += t.n; if (t.ship == 0) { if (t.tag > 0) stock_add_tag(t.tag, t.equip, t.n); else stock_add(t.equip, t.n); back += t.n; to_stock += t.n; continue; } int left = t.n; for (auto &sh : all) { if (sh.ship != t.ship) continue; for (auto &w : sh.wings) { if (left <= 0) break; if (w.equip != t.equip) continue; int g = mag::wing_give(w.wp, left, cap, w.equip); left -= g; back += g; int nc = 0; if (g > 0 && mag::rd(w.wp + 0x74, &nc, 4)) g_wlast[w.wp] = nc; } } }
+    if (!quiet) mk_log("P51 raid canceled before launch: %ld of %ld reserved missiles returned (%ld to the country stockpile, %ld to the ships)", back, tot, to_stock, back - to_stock);
     return back;
 }
 struct LastVar { uintptr_t equip = 0, group = 0; }; static LastVar g_last;
@@ -120,6 +137,32 @@ static inline uintptr_t group_of(uintptr_t variant) {
     { std::lock_guard<std::mutex> l(mx); auto it = cache.find(variant); if (it != cache.end() && now - it->second.second < std::chrono::seconds(5)) return it->second.first; }
     uint64_t p = 0, g = 0; if (!mag::rd(variant + 0x3e0, &p, 8) || !mag::ptr_like(p) || !mag::rd(p + 0x4f8, &g, 8) || !g) return 0;
     { std::lock_guard<std::mutex> l(mx); if (cache.size() > 512) cache.clear(); cache[variant] = {(uintptr_t)g, now}; } return (uintptr_t)g;
+}
+// ---- AI aircraft salvos (Phase 3) ----
+static inline bool req_first(uintptr_t type, uintptr_t *req, long *minv) {   // first equipment requirement of the raid type that has a minimum (same walk as req_min)
+    uint64_t arr = 0; int n = 0; if (!mag::rd(type + 0x8f8, &arr, 8) || !mag::rd(type + 0x904, &n, 4) || !mag::ptr_like(arr)) return false;
+    for (int i = 0; i < n && i < 8; i++) { uint64_t eq = 0; int ne = 0; if (!mag::rd(arr + 0x58 * (uint64_t)i, &eq, 8) || !mag::rd(arr + 0x58 * (uint64_t)i + 0xc, &ne, 4) || !mag::ptr_like(eq) || ne < 1 || ne > 8) continue;
+        for (int j = 0; j < ne; j++) { uintptr_t r = eq + 0xf0 * (uint64_t)j; int mv = 0; uint8_t mf = 0; mag::rd(r + 0xe0, &mv, 4); mag::rd(r + 0xe4, &mf, 1); if (mf && mv > 0) { *req = r; *minv = mv; return true; } } }
+    return false;
+}
+static inline bool req_matches(uintptr_t req, uintptr_t variant) { uintptr_t g = group_of(variant); typedef uint8_t (*mf)(uintptr_t, uintptr_t); return g && ((mf)(uintptr_t)(0x1011a0700 + mk_slide()))(req + 8, g); }
+// A raid of another country whose unit is an aircraft wing: when the aircraft do not meet the requirement themselves (a missile requirement), the missiles come from the stockpile of the country (like the player's aircraft salvo):
+// the ones the wing can carry and that reach the target (the missile first, then the aircraft radius), up to the minimum of the requirement; the reservation is kept as for ships (launch: SAM duel, end: used up, cancel: back to the stockpile).
+static inline void air_ai_reserve(uintptr_t raid, uintptr_t type, uintptr_t target, uintptr_t wp) {
+    AirWing aw; { std::lock_guard<std::mutex> l(g_rmx); auto it = g_airw.find(wp); if (it == g_airw.end()) return; aw = it->second; }
+    uintptr_t req = 0; long mn = 0; if (!req_first(type, &req, &mn) || mn <= 0) return;
+    long nat = 0; { uint64_t ea = 0; int ec = 0; mag::rd(wp + 0x1c8 + 0x20, &ea, 8); mag::rd(wp + 0x1c8 + 0x2c, &ec, 4); for (int e = 0; e < ec && e < 64 && mag::ptr_like(ea); e++) { uint64_t v = 0; int64_t am = 0; mag::rd(ea + 16 * (uint64_t)e, &v, 8); mag::rd(ea + 16 * (uint64_t)e + 8, &am, 8); if (mag::ptr_like(v) && am > 0 && !strike::is_missile((uintptr_t)v) && req_matches(req, (uintptr_t)v)) nat += (long)((am + 50000) / 100000); } }
+    if (nat >= mn) return;   // bombers: the game's own requirement is met by the aircraft
+    std::vector<air::StockMissile> st; air::stock_missiles_of(aw.tag, st); std::sort(st.begin(), st.end(), [](const air::StockMissile &a, const air::StockMissile &b) { return a.amount > b.amount; });
+    double km = 0; bool dk = false; { double d = 0; if (strike::g_k > 0 && strike::dist_from_base(aw.base, target, &d)) { dk = true; km = d / strike::g_k; } }
+    long need = mn; int rem[air::NFAM]; for (int f = 0; f < air::NFAM; f++) rem[f] = aw.cap[f]; Reservation rv; double minr = 1e18;
+    for (auto &m : st) { if (need <= 0) break; if (rem[m.family] <= 0 || !req_matches(req, m.variant)) continue; if (dk && !air::reaches(aw.radius_km, m.range_km, km, nullptr)) continue;
+        long want = std::min<long>(std::min<long>(need, rem[m.family]), m.amount); long got = stock_take_tag(aw.tag, m.variant, want); if (got <= 0) continue; Take t; t.ship = 0; t.equip = m.variant; t.n = (int)got; t.tag = aw.tag; rv.takes.push_back(t); need -= got; rem[m.family] -= (int)got; minr = std::min(minr, m.range_km); }
+    if (need > 0) { refund(rv.takes, true); { WLock l; g_cancel_later.push_back(raid); } mk_log("P72 raid %p of country %d: aircraft wing %p cannot make up %ld missile(s) in reach (%ld of %ld), the raid is canceled", (void *)raid, aw.tag, (void *)wp, need, mn - need, mn); return; }
+    rv.wing = wp; rv.need = mn; rv.key.type = type; for (int i = 0; i < 5; i++) { uint64_t w = 0; mag::rd(target + 8 * i, &w, 8); rv.key.t[i] = w; } rv.reserved = mn;
+    std::vector<std::pair<uintptr_t, long>> ms; for (auto &t : rv.takes) ms.push_back({t.equip, t.n});
+    { WLock l; g_resv[raid] = rv; g_air_extra[wp] = minr; g_air_n.store((int)g_air_extra.size()); set_salvo(rv.key, type, ms, mn); }
+    static int al = 20; if (al-- > 0) mk_log("P72 raid %p of country %d from aircraft wing %p (%d x %s...): %ld missile(s) taken from its stockpile, extra range %.0f km", (void *)raid, aw.tag, (void *)wp, aw.count, "aircraft", mn, minr);
 }
 static inline uintptr_t region_of(uintptr_t fleet) { if (!fleet) return 0; typedef uintptr_t (*fn)(uintptr_t); return ((fn)(uintptr_t)(0x100ac2c30 + mk_slide()))(fleet); }
 
@@ -177,16 +220,16 @@ MK_ORIG(raid_amt, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintpt
 MK_HOOK(raid_amt, uintptr_t, (uintptr_t req, uintptr_t comp, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
     if (comp > 0x1c8) {
         { static int dbg = 3, tries = 300; if (dbg > 0 && tries-- > 0) { std::lock_guard<std::mutex> l(raids::g_rmx); auto &m = raids::g_snap.wing_ship; if (!m.empty()) { auto it = m.upper_bound(comp); if (it != m.begin()) { --it; long df = (long)comp - (long)it->first; if (df >= 0 && df < 0x1000) { dbg--; int mv = 0; uint8_t mf = 0; mag::rd(req + 0xe0, &mv, 4); mag::rd(req + 0xe4, &mf, 1); mk_log("P50 raid_amt composition inside a launcher-ship wing: comp=%p wing=%p offset=0x%lx req min=%d(%d)", (void *)comp, (void *)it->first, df, mv, (int)mf); } } } } }
-        uintptr_t wp = comp - 0x1c8; raids::Fake fk; bool use = false; std::map<uintptr_t, long> pool; int minv = 0; uint8_t minf = 0; bool reserved = false;
+        uintptr_t wp = comp - 0x1c8; raids::Fake fk; bool use = false; std::map<uintptr_t, long> pool; int minv = 0; uint8_t minf = 0; bool reserved = false, air_ai = false;
         // The engine asks this for every raid unit from several worker threads; building the pool under g_rmx for each call made them queue on the mutex (sample: lock/unlock were most of the hook's time).
         // The (use, reserved, pool) answer of a wing is kept for 1 s and dropped at once when anything it depends on is written (raids::WLock bumps g_epoch).
-        typedef std::chrono::steady_clock clk; struct PC { uint32_t ep; clk::time_point t; bool use, reserved; std::map<uintptr_t, long> pool; };
+        typedef std::chrono::steady_clock clk; struct PC { uint32_t ep; clk::time_point t; bool use, reserved; std::map<uintptr_t, long> pool; bool air; };
         static std::mutex pcmx; static std::unordered_map<uintptr_t, PC> pcache; clk::time_point now = clk::now(); uint32_t ep = raids::g_epoch.load(std::memory_order_relaxed); bool hit = false;
-        { std::lock_guard<std::mutex> l(pcmx); auto it = pcache.find(wp); if (it != pcache.end() && it->second.ep == ep && now - it->second.t < std::chrono::seconds(1)) { use = it->second.use; reserved = it->second.reserved; pool = it->second.pool; hit = true; } }
+        { std::lock_guard<std::mutex> l(pcmx); auto it = pcache.find(wp); if (it != pcache.end() && it->second.ep == ep && now - it->second.t < std::chrono::seconds(1)) { use = it->second.use; reserved = it->second.reserved; pool = it->second.pool; air_ai = it->second.air; hit = true; } }
         if (!hit) {
-            { std::lock_guard<std::mutex> l(raids::g_rmx); ep = raids::g_epoch.load(std::memory_order_relaxed); int si = raids::ship_index_for_wing(raids::g_snap, wp); if (si >= 0) { pool = raids::pooled(raids::g_snap, raids::pool_of(raids::g_snap, si, true)); use = true; } else { int wi = -1; const raids::Snap *ws = raids::world_snap_for(wp, &wi); if (ws) { pool = raids::pooled(*ws, raids::pool_of(*ws, wi)); use = true; } }
+            { std::lock_guard<std::mutex> l(raids::g_rmx); ep = raids::g_epoch.load(std::memory_order_relaxed); int si = raids::ship_index_for_wing(raids::g_snap, wp); if (si >= 0) { pool = raids::pooled(raids::g_snap, raids::pool_of(raids::g_snap, si, true)); use = true; } else { int wi = -1; const raids::Snap *ws = raids::world_snap_for(wp, &wi); if (ws) { pool = raids::pooled(*ws, raids::pool_of(*ws, wi)); use = true; } else { auto ai = raids::g_air_pool.find(wp); if (ai != raids::g_air_pool.end()) { pool = ai->second; use = true; } else { auto aw = raids::g_airw.find(wp); if (aw != raids::g_airw.end()) { auto sk = raids::g_airstock.find(aw->second.tag); if (sk != raids::g_airstock.end()) for (auto &m : sk->second) { long c = std::min<long>(m.amount, aw->second.cap[m.family]); if (c > 0) pool[m.variant] += c; } use = !pool.empty(); air_ai = use; } } } }   // an AI aircraft wing: the missiles of its country that its aircraft can carry
               for (auto &kv : raids::g_resv) if (kv.second.wing == wp) { reserved = true; break; } }
-            { std::lock_guard<std::mutex> l(pcmx); if (pcache.size() > 256) pcache.clear(); pcache[wp] = PC{ep, now, use, reserved, pool}; }
+            { std::lock_guard<std::mutex> l(pcmx); if (pcache.size() > 256) pcache.clear(); pcache[wp] = PC{ep, now, use, reserved, pool, air_ai}; }
         }
         if (reserved) {   // missiles were already taken at creation: the requirement is met by definition (a fake composition with exactly the minimum)
             mag::rd(req + 0xe0, &minv, 4); mag::rd(req + 0xe4, &minf, 1); long mn = (long)(minf ? minv : 1) * 100000L; raids::Fake fk2; std::map<uintptr_t, long> none; raids::build_fake(fk2, none, mn);
@@ -204,6 +247,7 @@ MK_HOOK(raid_amt, uintptr_t, (uintptr_t req, uintptr_t comp, uintptr_t c, uintpt
             mag::rd(req + 0xe0, &minv, 4); mag::rd(req + 0xe4, &minf, 1);
             raids::build_fake(fk, pool, (long)(minf ? minv : 1) * 100000L);
             uintptr_t r = mkhook_orig_raid_amt(req, (uintptr_t)fk.comp, c, d, e, f);
+            if (air_ai && !(r & 0xff)) return mkhook_orig_raid_amt(req, comp, c, d, e, f);   // an AI aircraft wing keeps its own answer (bombers meet a bomber requirement by themselves)
             { static int rl = 40; uint32_t rk = 0; if (rl > 0) mag::rd(wp + 0x9c4, &rk, 4); if (rk && rl-- > 0) { long tot = 0; for (auto &kv : pool) tot += kv.second; mk_log("P53 requirement check of an ASSIGNED wing %p (raid key %08x): min %d(%d), pool %zu variants / %ld missiles, fake lists %d/%d -> %d", (void *)wp, rk, minv, (int)minf, pool.size(), tot, *(int *)(fk.comp + 0x14), *(int *)(fk.comp + 0x2c), (int)(r & 0xff)); } }
             { static int cl = 40; bool com = false; if (cl > 0) { std::lock_guard<std::mutex> l(raids::g_rmx); com = raids::g_committed.count(wp) > 0 && !raids::g_snap.wing_ship.count(wp); } if (com && cl-- > 0) mk_log("P53 requirement check of a COMMITTED wing %p: min %d, pool variants %zu -> %d", (void *)wp, minv, pool.size(), (int)(r & 0xff)); }
             { static int dbg2 = 20; if (dbg2-- > 0) mk_log("P50 pooled call: variants=%zu min=%d -> %d", pool.size(), minv, (int)(r & 0xff)); }
@@ -212,6 +256,20 @@ MK_HOOK(raid_amt, uintptr_t, (uintptr_t req, uintptr_t comp, uintptr_t c, uintpt
         }
     }
     return mkhook_orig_raid_amt(req, comp, c, d, e, f);
+} }
+
+// Range of a raid unit (FUN_101551dd0(unitRef, country, raidType) -> {range, valid}; the game compares the distance origin -> target with it, FUN_101552060): for the nominal wing of an aircraft salvo the range of the
+// shortest selected missile is added (the aircraft flies out p = max(0, d - missile range) and launches; docs/missile-air-launch-plan.md). Every other unit is returned unchanged.
+extern "C" {
+MK_ORIG(raid_range, strike::R16, (uintptr_t, uintptr_t, uintptr_t));
+MK_HOOK(raid_range, strike::R16, (uintptr_t unit, uintptr_t country, uintptr_t type)) {
+    strike::R16 r = mkhook_orig_raid_range(unit, country, type);
+    if ((raids::g_air_n.load(std::memory_order_relaxed) == 0 && raids::g_airw_n.load(std::memory_order_relaxed) == 0) || !(r.b & 0xff) || strike::g_k <= 0) return r;
+    uint32_t u[4] = {0, 0, 0, 0}; if (!mag::rd(unit, u, 16) || (!u[2] && !u[3])) return r; uintptr_t wp = (uintptr_t)((mag::lookup_fn)(uintptr_t)(0x10280ef30 + mk_slide()))(u + 2); if (wp > 0x10) wp -= 0x10; double extra = 0;
+    uintptr_t aimv = 0; double aiext = 0;
+    { std::lock_guard<std::mutex> l(raids::g_rmx); auto it = raids::g_air_extra.find(wp); if (it != raids::g_air_extra.end()) extra = it->second; else { auto aw = raids::g_airw.find(wp); if (aw != raids::g_airw.end()) { auto sk = raids::g_airstock.find(aw->second.tag); if (sk != raids::g_airstock.end() && !sk->second.empty()) { aimv = sk->second[0].variant; aiext = aw->second.extra_km; } } } }
+    if (extra <= 0 && aiext > 0 && aimv) { uintptr_t rq = 0; long mn = 0; if (raids::req_first(type, &rq, &mn) && raids::req_matches(rq, aimv)) extra = aiext; }   // an AI aircraft wing on a missile raid: the missile flies on after the aircraft turns back
+    if (extra > 0) r.a = (uint64_t)((int64_t)r.a + (int64_t)(extra * strike::g_k)); return r;
 } }
 
 // Launch: debit the minimum of the requirement from the pool, then let the game start the raid.
@@ -298,7 +356,7 @@ MK_HOOK(raid_slot11, uintptr_t, (uintptr_t mod, uintptr_t country, uintptr_t typ
             auto st = raids::g_stats.find(k); const raids::SalvoStats *ss = st != raids::g_stats.end() ? &st->second : nullptr;
             if (term == 1) {
                 double tn = (w != sw) ? (0.0 - (double)sw) / (double)(w - sw) : 0.5; if (tn < 0) tn = 0; if (tn > 1) tn = 1;
-                double R = it->second; double t = R >= 1.0 ? tn + (1.0 - tn) * std::min(1.0, (R - 1.0) / (strike::FULL_RATIO - 1.0)) : tn * (R < 0 ? 0 : R);   // 0 = full penalty, 1 = neutral, FULL_RATIO = full bonus
+                strike::tune(); double R = it->second; double t = R >= 1.0 ? tn + (1.0 - tn) * std::min(1.0, (R - 1.0) / (strike::FULL_RATIO - 1.0)) : tn * (R < 0 ? 0 : R); if (R > strike::FULL_RATIO && strike::OVER_BONUS > 0 && strike::OVER_RATIO_MAX > strike::FULL_RATIO) t += strike::OVER_BONUS * std::min(1.0, std::log(R / strike::FULL_RATIO) / std::log(strike::OVER_RATIO_MAX / strike::FULL_RATIO));   // more missiles than the full bonus keep adding (log scale)   // 0 = full penalty, 1 = neutral, FULL_RATIO = full bonus
                 { static double lastR = -1; static int fl = 30; if (fl > 0 && fabs(R - lastR) > 1e-6) { fl--; lastR = R; mk_log("P57 slot11 salvo term: ratio %.2f -> t %.2f, tn %.2f, result %.2f (sref %.2f, ref %.2f)", R, t, tn, ((double)sref + t * (double)(ref - sref)) / 1e5, sref / 1e5, ref / 1e5); } }
                 return (uintptr_t)(int64_t)((double)sref + t * (double)(ref - sref));
             }
@@ -312,6 +370,7 @@ MK_HOOK(raid_slot11, uintptr_t, (uintptr_t mod, uintptr_t country, uintptr_t typ
 extern "C" {
 MK_ORIG(raid_end, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
 MK_HOOK(raid_end, uintptr_t, (uintptr_t raid, uintptr_t outcome, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
+    { std::lock_guard<std::mutex> l(raids::g_rmx); auto it = raids::g_resv.find(raid); if (it != raids::g_resv.end() && raids::g_air_extra.erase(it->second.wing)) raids::g_air_n.store((int)raids::g_air_extra.size()); }   // aircraft salvo over: the range hook stops adding the missile range
     static int el = 30; if (el-- > 0) { void *fr[9]; int n = backtrace(fr, 9); char bt[260] = ""; for (int i = 1; i < n; i++) { char t[24]; snprintf(t, sizeof t, " %llx", (unsigned long long)((uintptr_t)fr[i] - mk_slide())); strncat(bt, t, sizeof bt - strlen(bt) - 1); }
         int st = 0, risk = 0; mag::rd(raid + 0x38, &st, 4); mag::rd(raid + 0x40, &risk, 4); mk_log("P53 raid end: raid %p outcome %d state %d | bt%s", (void *)raid, (int)(outcome & 0xffffffff), st, bt); }
     { { std::vector<raids::EndTake> et; { std::lock_guard<std::mutex> l(raids::g_rmx); auto ie = raids::g_endtake.find(raid); if (ie != raids::g_endtake.end()) { et = ie->second; raids::g_endtake.erase(ie); } } if (!et.empty()) { int st0 = 0; mag::rd(raid + 0x38, &st0, 4); if (!((outcome & 0xffffffff) == 5 && st0 < 4)) { long tk = 0; for (auto &x : et) tk += mag::wing_take(x.wing, x.n, x.equip); mk_log("P57 raid %p ended: %ld missile(s) used up from the raid unit wing", (void *)raid, tk); } } }
@@ -378,14 +437,19 @@ MK_HOOK(raid_create, uintptr_t, (uintptr_t data, uintptr_t type, uintptr_t targe
         uintptr_t wp = (uintptr_t)((mag::lookup_fn)(uintptr_t)(0x10280ef30 + mk_slide()))(uk + 2); if (wp > 0x10) wp -= 0x10;
         std::vector<mag::Ship> all, ships; strike::player_launchers(all, false); for (auto &sh : all) if (g_pending.ships_on.count(sh.ship)) ships.push_back(sh);
         Reservation rv; rv.wing = wp; rv.need = g_pending.need; rv.key.type = type; for (int i = 0; i < 5; i++) rv.key.t[i] = tgt[i]; long total = 0;
+        if (g_pending.air) {   // aircraft salvo: the missiles come from the country stockpile, there is no ship to take them from
+            for (auto &kv : g_pending.qty) { long got = stock_take(kv.first, kv.second); if (got > 0) { rv.takes.push_back({0, kv.first, (int)got}); total += got; } }
+            rv.reserved = total; { raids::WLock l; g_resv[raid] = rv; g_air_pool.erase(wp); }
+            mk_log("P71 raid %p created from the panel with aircraft: %ld missile(s) taken from the stockpile for wing %p (%zu type(s))", (void *)raid, total, (void *)wp, g_pending.qty.size()); g_pending = Pending(); return raid; }
         uintptr_t own_ship = 0; for (auto &sh : ships) for (auto &w : sh.wings) if (w.wp == wp) own_ship = sh.ship;
         for (auto &kv : g_pending.qty) { std::vector<std::pair<uintptr_t, int>> per; long def = 0; long got = mag::take_variant(ships, kv.first, kv.second, 0, &per, wp, &def); total += got + def; for (auto &pr : per) rv.takes.push_back({pr.first, kv.first, pr.second}); if (def > 0 && own_ship) { rv.takes.push_back({own_ship, kv.first, (int)def}); rv.deferred.push_back({own_ship, kv.first, (int)def}); } }
         rv.reserved = total; { raids::WLock l; g_resv[raid] = rv; g_committed[wp] = rv.takes.empty() ? 0 : rv.takes[0].ship; }
         mk_log("P51 raid %p created from the panel: %ld missiles reserved from %zu ship(s)", (void *)raid, total, ships.size()); g_pending = Pending(); refresh();
     } else if (mag::ptr_like(raid)) {   // any other raid whose unit is a wing on a launcher ship (pooled raids of the player, raids of the AI): the engine detaches the wing from its base, remember its ship so the pooled requirement keeps passing
         uint32_t uk[4] = {0, 0, 0, 0}; if (mag::rd(unit, uk, 16)) { uintptr_t wp = (uintptr_t)((mag::lookup_fn)(uintptr_t)(0x10280ef30 + mk_slide()))(uk + 2); if (wp > 0x10) wp -= 0x10;
-            raids::WLock l; uintptr_t ship = 0; int si = ship_index_for_wing(g_snap, wp); if (si >= 0) ship = g_snap.ships[si].ship; else { int wi = -1; const Snap *ws = world_snap_for(wp, &wi); if (ws) ship = ws->ships[wi].ship; }
-            if (ship && !g_committed.count(wp)) { g_committed[wp] = ship; static int cl2 = 12; if (cl2-- > 0) mk_log("P59 raid %p: unit wing %p of ship %p remembered (raid of another country or pooled raid)", (void *)raid, (void *)wp, (void *)ship); } } }
+            { raids::WLock l; uintptr_t ship = 0; int si = ship_index_for_wing(g_snap, wp); if (si >= 0) ship = g_snap.ships[si].ship; else { int wi = -1; const Snap *ws = world_snap_for(wp, &wi); if (ws) ship = ws->ships[wi].ship; }
+            if (ship && !g_committed.count(wp)) { g_committed[wp] = ship; static int cl2 = 12; if (cl2-- > 0) mk_log("P59 raid %p: unit wing %p of ship %p remembered (raid of another country or pooled raid)", (void *)raid, (void *)wp, (void *)ship); } }
+            air_ai_reserve(raid, type, target, wp); } }   // an aircraft wing of another country (outside the lock)
     return raid;
 } }
 
@@ -399,11 +463,17 @@ static inline bool ship_in_port(uintptr_t ship) {   // the fleet sits in a land 
     typedef void *(*cf)(const int *); typedef uint8_t (*sf)(void *, const int *); void *oc = ((cf)(uintptr_t)(0x101277ac0 + mk_slide()))(&owner); if (!oc) return false;
     return ((sf)(uintptr_t)(0x1012560c0 + mk_slide()))(oc, &pc) != 0;   // same faction
 }
-static inline void stock_add(uintptr_t equip, long n) {
-    int pc = mk::player_country(); if (pc <= 0 || !equip) return; typedef void *(*cf)(const int *); void *cp = ((cf)(uintptr_t)(0x101277ac0 + mk_slide()))(&pc); if (!cp) return; uint64_t E = 0; if (!mag::rd((uintptr_t)cp + 0xd10, &E, 8) || !mag::ptr_like(E)) return;
-    uint64_t sa = 0; int sn = 0; if (!mag::rd(E + 0x200 + 0x20, &sa, 8) || !mag::rd(E + 0x200 + 0x2c, &sn, 4) || !mag::ptr_like(sa) || sn < 0 || sn > 100000) return;
-    for (int e = 0; e < sn; e++) { uint64_t ent[2]; if (!mag::rd(sa + 16 * (uint64_t)e, ent, 16) || ent[0] != equip) continue; *(int64_t *)(sa + 16 * (uint64_t)e + 8) = (int64_t)ent[1] + (int64_t)n * 100000; return; }
+// The stockpile of a country (tag 0 = the player): entries {variant*, amount x1e5} of the equipment map at (country+0xd10)->+0x200. delta > 0 adds, delta < 0 takes at most what is there; returns the delta really applied.
+static inline long stock_delta(int tag, uintptr_t equip, long delta) {
+    int pc = tag > 0 ? tag : mk::player_country(); if (pc <= 0 || !equip || delta == 0) return 0; typedef void *(*cf)(const int *); void *cp = ((cf)(uintptr_t)(0x101277ac0 + mk_slide()))(&pc); if (!cp) return 0; uint64_t E = 0; if (!mag::rd((uintptr_t)cp + 0xd10, &E, 8) || !mag::ptr_like(E)) return 0;
+    uint64_t sa = 0; int sn = 0; if (!mag::rd(E + 0x200 + 0x20, &sa, 8) || !mag::rd(E + 0x200 + 0x2c, &sn, 4) || !mag::ptr_like(sa) || sn < 0 || sn > 100000) return 0;
+    for (int e = 0; e < sn; e++) { uint64_t ent[2]; if (!mag::rd(sa + 16 * (uint64_t)e, ent, 16) || ent[0] != equip) continue; long have = (long)(((int64_t)ent[1] + 50000) / 100000); long d = delta; if (d < 0 && -d > have) d = -(have < 0 ? 0L : have); if (d != 0) *(int64_t *)(sa + 16 * (uint64_t)e + 8) = (int64_t)ent[1] + (int64_t)d * 100000; return d; }
+    return 0;
 }
+static inline void stock_add(uintptr_t equip, long n) { stock_delta(0, equip, n); }
+static inline long stock_take(uintptr_t equip, long n) { return -stock_delta(0, equip, -n); }
+static inline void stock_add_tag(int tag, uintptr_t equip, long n) { stock_delta(tag, equip, n); }
+static inline long stock_take_tag(int tag, uintptr_t equip, long n) { return -stock_delta(tag, equip, -n); }
 // Global flag with a value (the submod's scripts read it; the token must be mentioned by a script, otherwise the game does not know it and nothing is set).
 static inline void set_flag_value(const char *name, int value, int days) {
     uintptr_t sl = mk_slide(), gs = 0; if (!mag::rd(0x10372bf00ULL + sl, &gs, 8) || !mag::ptr_like(gs)) return; uintptr_t store = 0; if (!mag::rd(gs + 0x220, &store, 8) || !mag::ptr_like(store)) return;
@@ -436,7 +506,7 @@ static void guard_tick() {
         { std::lock_guard<std::mutex> l(g_rmx); g_needy = needy_next; g_keep = keep_next; } } }
     // ships destroyed before a raid launched: their reserved missiles are lost, the salvo is weaker, no ship left = canceled
     std::vector<uintptr_t> to_cancel; { raids::WLock l;
-        for (auto &kv : g_resv) { auto &rv = kv.second; long lost = 0; std::vector<Take> keep; for (auto &t : rv.takes) { if (alive_ships.count(t.ship)) keep.push_back(t); else lost += t.n; }
+        for (auto &kv : g_resv) { auto &rv = kv.second; long lost = 0; std::vector<Take> keep; for (auto &t : rv.takes) { if (t.ship == 0 || alive_ships.count(t.ship)) keep.push_back(t); else lost += t.n; }   // ship 0 = taken from the country stockpile (aircraft salvo): nothing to lose with a ship
             if (lost > 0) { rv.takes = keep; long left = 0; for (auto &t : keep) left += t.n; std::vector<std::pair<uintptr_t, long>> ms; for (auto &t : keep) ms.push_back({t.equip, t.n}); set_salvo(rv.key, rv.key.type, ms, rv.need); double ratio = g_salvo[rv.key]; mk_log("P54 raid %p: %ld reserved missile(s) lost with destroyed ship(s); %ld left (%.0f%% of the requirement)", (void *)kv.first, lost, left, ratio * 100.0); if (keep.empty()) to_cancel.push_back(kv.first); } } }
     { std::lock_guard<std::mutex> l(g_rmx); for (uintptr_t r : g_cancel_later) to_cancel.push_back(r); g_cancel_later.clear(); }
     for (uintptr_t r : to_cancel) { mk_log("P54 raid %p canceled: every ship that carried its missiles was destroyed", (void *)r); mkhook_orig_raid_end(r, 5, 0, 0, 0, 0); }

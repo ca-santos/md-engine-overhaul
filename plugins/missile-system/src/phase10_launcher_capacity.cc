@@ -82,7 +82,12 @@ SLOT_HOOK(ui_limits, design_of_window(a))          // 0x10200c170
 SLOT_HOOK(ui_entries, (void *)c)                   // 0x10200c6c0 (out, ?, design)
 SLOT_HOOK(comp_list, design_of_comp(c))            // 0x1009f8c30 (?, ?, composition object, ?)
 MK_ORIG(comp_slots, int, (uintptr_t));
-MK_HOOK(comp_slots, int, (uintptr_t obj)) { int r = mkhook_orig_comp_slots(obj); int s = slots_for_design(design_of_comp(obj)); return s > 0 ? s : r; }   // 0x1009e99a0
+MK_HOOK(comp_slots, int, (uintptr_t obj)) {
+    uintptr_t ra = (uintptr_t)__builtin_return_address(0) - mk_slide(); int r = mkhook_orig_comp_slots(obj); int s = slots_for_design(design_of_comp(obj));
+    // the Air Wings by Base block builder (FUN_101c099e0, 1706 bytes) appends one empty "Select a rocket" row per unused slot of a launcher base (slots - rows): answer 0 there so no filler rows are added (owner 2026-11-27)
+    if (ra >= 0x101c099e0 && ra < 0x101c099e0 + 1706) { const char *u = getenv("MK_UI"), *w = getenv("MK_WW"); int k = -1; if (!(u && !strcmp(u, "off")) && !(w && (!strcmp(w, "off") || !strcmp(w, "log"))) && obj && rd(obj + 0x7c, &k, 4) && k == 1) return 0; }
+    return s > 0 ? s : r;
+}   // 0x1009e99a0
 }
 extern "C" {
 MK_ORIG(comp_cap, void, (uintptr_t));

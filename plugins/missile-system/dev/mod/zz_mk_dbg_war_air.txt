@@ -1,0 +1,23 @@
+# DEBUG ONLY (copy to md-expansion/common/on_actions for a test, remove afterwards). When the native layer sets the global flag mk_dbg_war_go (dev/inject/setflag.cc, name in /private/tmp/nf_flag_name),
+# two wars start once between AI countries that have NO launcher ships but aircraft that can carry attack missiles (Phase 3 of docs/missile-air-launch-plan.md, found with dev/inject/aicandidates.cc):
+# UKR (Tu-22M3, cruise stock) against ROM, NKO (Harbin H-5, ballistic stock) against PHI. ROM and PHI get a cruise missile stock so that they can answer; UKR and NKO get more. Nothing happens without the flag.
+on_actions = {
+	on_daily = {
+		effect = {
+			if = {
+				limit = {
+					has_global_flag = mk_dbg_war_go
+					NOT = { has_global_flag = mk_dbg_war_done }
+					original_tag = UKR
+				}
+				set_global_flag = mk_dbg_war_done
+				ROM = { add_equipment_to_stockpile = { type = guided_missile_equipment_4 amount = 300 producer = ROM } }
+				PHI = { add_equipment_to_stockpile = { type = guided_missile_equipment_4 amount = 300 producer = PHI } }
+				UKR = { add_equipment_to_stockpile = { type = guided_missile_equipment_4 amount = 300 producer = UKR } }
+				NKO = { add_equipment_to_stockpile = { type = ballistic_missile_equipment_3 amount = 300 producer = NKO } }
+				UKR = { declare_war_on = { target = ROM type = annex_everything } }
+				NKO = { declare_war_on = { target = PHI type = annex_everything } }
+			}
+		}
+	}
+}
