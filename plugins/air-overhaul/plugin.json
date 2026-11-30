@@ -1,0 +1,21 @@
+{
+  "id": "air-overhaul",
+  "name": "Air Overhaul",
+  "version": "0.1.0",
+  "description": "Air combat, mission, and AWACS overhaul for Millennium Dawn.",
+  "activation": "requires_mods",
+  "requires_mods": [
+    "MD Expansion"
+  ],
+  "sources": [
+    "src/air_overhaul.cc"
+  ],
+  "hooks": "hooks.tsv",
+  "game_builds": [
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "uuid": "C9EFC934-BD4F-38E6-A3B7-366D79A1BD67"
+    }
+  ]
+}

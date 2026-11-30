@@ -628,7 +628,11 @@ static void handshake_tick() {
 #include <sys/stat.h>
 #include <unistd.h>
 // Developer dump of the missile magazine: create /private/tmp/nf_mag_dump and the next idle frame writes MAG lines to modkit.log (the file is removed).
-static void mag_dump_tick() { struct stat st; if (stat("/private/tmp/nf_mag_dump", &st) != 0) return; unlink("/private/tmp/nf_mag_dump"); mag::dump(mk_log); }
+static void mag_dump_tick() {
+    static const bool prod = getenv("NF_PROD") && !strcmp(getenv("NF_PROD"), "1");
+    if (prod) return;
+    struct stat st; if (stat("/private/tmp/nf_mag_dump", &st) != 0) return; unlink("/private/tmp/nf_mag_dump"); mag::dump(mk_log);
+}
 static void ms_idle_tick() { static long ticks = 0; if (++ticks == 1 || ticks == 600) mk_log("P25 idle hook tick %ld (return to port %s)", ticks, rtb_enabled() ? "ON" : "off"); rtb_run(); handshake_tick(); mag_dump_tick(); raids::tick(); raids::inject_tick(); }
 __attribute__((constructor)) static void p12_shared_reg() { nf::shared::on_idle(ms_idle_tick); }
 extern "C" { MK_ORIG(cb_vfn12, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t));

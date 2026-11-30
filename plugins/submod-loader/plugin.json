@@ -1,0 +1,22 @@
+{
+  "id": "submod-loader",
+  "name": "Submod loader",
+  "version": "0.2.0",
+  "description": "Mounts third-party submod folders kept under md-expansion/addon/<id>/ right after the playset mods (FUN_102667380 -> FUN_102c5ede0) so replace_path and VFS directory caching include them without touching the playset or ~/Documents. Diagnostics live in dev/ behind NF_SL_* flags.",
+  "activation": "requires_mods",
+  "requires_mods": [
+    "MD Expansion"
+  ],
+  "sources": [
+    "src/submod_loader.cc"
+  ],
+  "hooks": "hooks.tsv",
+  "game_builds": [
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "uuid": "C9EFC934-BD4F-38E6-A3B7-366D79A1BD67"
+    }
+  ],
+  "reference": "docs/submod-loading-research.md"
+}

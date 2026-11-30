@@ -7,3 +7,6 @@ __pycache__/
 
 # The mod folder has its own git repository (history of the owner); it is not part of this repository
 md-expansion/
+
+# Third-party Workshop mods kept by tools/submod.py (not redistributed)
+submods/

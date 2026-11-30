@@ -432,6 +432,8 @@ MK_HOOK(cache_update, uintptr_t, (uintptr_t cache, uintptr_t flag, uintptr_t c, 
 namespace raids {
 static uintptr_t g_inject_mgr = 0;   // set by mk_raidui.h
 static inline void inject_tick() {
+    static const bool prod = getenv("NF_PROD") && !strcmp(getenv("NF_PROD"), "1");
+    if (prod) return;
     static const char *go = "/private/tmp/nf_inject/go"; struct stat st; if (stat(go, &st) != 0) return;
     char path[512] = ""; FILE *f = fopen(go, "r"); if (f) { if (!fgets(path, sizeof path, f)) path[0] = 0; fclose(f); } unlink(go); size_t n = strlen(path); while (n && (path[n - 1] == '\n' || path[n - 1] == '\r' || path[n - 1] == ' ')) path[--n] = 0; if (!n) return;
     void *h = dlopen(path, RTLD_NOW | RTLD_LOCAL); if (!h) { mk_log("INJ dlopen failed: %s", dlerror()); return; }
@@ -535,9 +537,10 @@ MK_ORIG(wing_cap, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t));
 MK_HOOK(wing_cap, uintptr_t, (uintptr_t wing, uintptr_t b, uintptr_t c, uintptr_t d)) {
     uintptr_t r = mkhook_orig_wing_cap(wing, b, c, d); int cap = (int)(r & 0xffffffff), cnt = 0;
     { uintptr_t ra = (uintptr_t)__builtin_return_address(0) - mk_slide(); if (ra >= 0x101000000ULL) return r; }   // interface code (ship and base screens, picker) always sees the real capacity; only the game's own supply code is told "full"
-    { static std::atomic<long> nxt{0}; static std::atomic<bool> on{false}; long nowt = (long)time(nullptr); if (nowt >= nxt.load(std::memory_order_relaxed)) { struct stat stl; on.store(stat("/private/tmp/nf_cap_log", &stl) == 0); nxt.store(nowt + 2); }   /* one stat() every 2 s instead of one per call */
-      if (on.load() && cap > 0 && raids::wing_frozen(wing)) { static std::set<uintptr_t> seen; static std::mutex mx; uintptr_t ra = (uintptr_t)__builtin_return_address(0) - mk_slide(); int c0 = -1; mag::rd(wing + 0x74, &c0, 4);
-          std::lock_guard<std::mutex> l(mx); uintptr_t key = ra * 8 + (c0 == 0 ? 1 : 0); if (seen.size() < 200 && seen.insert(key).second) mk_log("P56 wing_cap of a frozen wing called from %llx (count %d, cap %d)", (unsigned long long)ra, c0, cap); } }
+    { static const bool prod = getenv("NF_PROD") && !strcmp(getenv("NF_PROD"), "1");
+      if (!prod) { static std::atomic<long> nxt{0}; static std::atomic<bool> on{false}; long nowt = (long)time(nullptr); if (nowt >= nxt.load(std::memory_order_relaxed)) { struct stat stl; on.store(stat("/private/tmp/nf_cap_log", &stl) == 0); nxt.store(nowt + 2); }   /* one stat() every 2 s instead of one per call */
+        if (on.load() && cap > 0 && raids::wing_frozen(wing)) { static std::set<uintptr_t> seen; static std::mutex mx; uintptr_t ra = (uintptr_t)__builtin_return_address(0) - mk_slide(); int c0 = -1; mag::rd(wing + 0x74, &c0, 4);
+            std::lock_guard<std::mutex> l(mx); uintptr_t key = ra * 8 + (c0 == 0 ? 1 : 0); if (seen.size() < 200 && seen.insert(key).second) mk_log("P56 wing_cap of a frozen wing called from %llx (count %d, cap %d)", (unsigned long long)ra, c0, cap); } } }
     // Only the game's supply code (priority of the request, "can receive", the two receive routines) is told "full"; the hourly update that drops a wing without capacity keeps seeing the real value, so an empty slot stays 0/4.
     { static const struct { uintptr_t lo, n; } demand[] = {{0x100054ad0, 71}, {0x100054b20, 430}, {0x100055640, 435}, {0x100055810, 365}}; uintptr_t ra = (uintptr_t)__builtin_return_address(0) - mk_slide(); bool dem = false; for (auto &x : demand) if (ra >= x.lo && ra < x.lo + x.n) { dem = true; break; }
       if (dem && cap > 0 && raids::wing_frozen(wing) && mag::rd(wing + 0x74, &cnt, 4) && cnt >= 0 && cnt < cap) return (uintptr_t)(uint32_t)cnt; }

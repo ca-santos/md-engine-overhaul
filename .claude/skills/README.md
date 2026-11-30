@@ -21,6 +21,7 @@
 
 Each skill points to the documentation in `docs/` instead of repeating it. Keep them short; update the docs, not the skill, when facts change.
 | `hoi4nf-test-in-game` | testing without restarting or bothering the owner: launch loop, injector, driver, saves, logs |
+| `hoi4nf-spectator-lab` | autonomous multi-year or Era 4 spectator runs (`plugins/spectator-lab/`): `-start_tag`, `observe.cc`, flag re-arming, crash restarts, `report.md` |
 | `hoi4nf-hook-safety` | writing or editing any hook (locks, threads, re-entrancy, return address) |
 | `hoi4nf-ghidra-recipes` | reading the game executable: decompile, callers, strings, field stores |
 | `hoi4nf-missile-ai` | the AI and missiles: production strategies, starting stock, wings for AI launcher ships, AI ship raids; how to read and test it |
@@ -32,3 +33,4 @@ Each skill points to the documentation in `docs/` instead of repeating it. Keep 
 | `hoi4nf-research-before-test` | before ANY in-game run: exhaust the code search first, then one batched test that covers every plausible cause |
 | `hoi4nf-troubleshooting` | a crash, a freeze or a feature that does nothing: index of known errors and checklists |
 | `hoi4nf-add-plugin`, `hoi4nf-test-in-game`, `hoi4nf-research-before-test` | Convention for diagnostics: keep them. A plugin's probes, lab scripts and injector snippets live in `plugins/<plugin>/dev/` (never deleted when a feature is done, reused by the next feature); see `plugins/amphibious-ops/dev/README.md` |
+| `hoi4nf-add-submod` | adding or updating a third-party Workshop mod as a submod: `tools/submod.py` flow, keep_base policy, patches, icons, unlocks, Steam updates |

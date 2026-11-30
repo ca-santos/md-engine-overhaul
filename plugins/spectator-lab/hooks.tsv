@@ -1,0 +1,2 @@
+# hook name <TAB> function address (unslid, Ghidra); one line per function this plugin replaces
+# spectator-lab uses zero engine hooks so it never conflicts with feature plugins and requires no executable rebuild.

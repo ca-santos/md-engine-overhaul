@@ -116,3 +116,27 @@ See `docs/missile-system.md` section 11.
 | After moving 7 raid types to state targets: 0 mod-only targets, 0 lone icons (before 211 and 68), 540 icons, `rail_way > 0` / `internet_station > 0` hold in state scope (146 / 117 targets) | `raidicons.cc` before and after (2026-11-26) | `docs/missile-raids.md` |
 | Plan Raid window (9 slots per row) and the seven new icons look right | owner's check in game (2026-11-26) | owner |
 | Not verified | the crash after a load is gone (the fix rejects owner ids outside 1..4095; the crash was not reproduced); the 75% -> 11% drop (not reproduced) | |
+
+## Plugin `air-overhaul`: Stand-off AWACS (2026-11-29)
+
+| Claim | Evidence | Where |
+|---|---|---|
+| Plugin loads via `requires_mods: ["MD Expansion"]`, passes `nf_selftest`, binds 9 hooks (156 repo total, 0 conflicts) | `./hoi4nf check`; `modkit.log` (`self-test ok`, `9 hook(s)`, `222` regions cached) | `plugins/air-overhaul/hooks.tsv`, `src/air_overhaul.cc` |
+| 1-aircraft wings (`ws_land=1`), 6x IC cost (`1192.5`), 6x air superiority (`307.6` lv2, `222.0` lv1), smooth efficiency scaling (`215.3` at 70%), partial coverage scaling (`140.5` at `cov=0.65`) | `awacs_probe.cc` and `NF_AO_DIAG=1` hourly logs on `Brazil 2016` save (`BRA`, `USA`, `CHI`) | `docs/air-overhaul-awacs.md` |
+| Stand-off orbit selection & dynamic evasion: AWACS stays out of enemy combat when `enemy_in_orbit=0`, evades `163 -> 195 Northern Andes -> 59 Demerara Plain` when VEN fighters contest orbit regions | `BRA` vs `VEN` (`ao_war_p2.cc`); `count=1` and `sup=121.4` over 7 days with 60 VEN fighters in `124`; dynamic shifts verified in `modkit.log` | `plugins/air-overhaul/src/ao_awacs.h` |
+| Real air-to-air combat when `enemy_in_orbit=1`: once all reachable stand-off regions were contested, VEN F-16As intercepted BRA AWACS in `163` and shot it down (`count=1 -> 0`) | `awacs_probe.cc` and `NF_AO_DIAG=1` (`16 May 2016`: `count=0`, `sup=0.0`) | same |
+| Airborne radar fog-of-war reveals `R_target` equally in peace and war | live fog map probe (`caracas(8113)=200`, `brazil(5168)=255`, `other(10747)=0`) | `ao_fog_update` (`0x102568f30`) |
+| 2000 OOB overrides split 45 AWACS wings into 302 1-plane wings without changing totals (`196` land + `106` carrier/scout = `302`) | Python check across all 12 `md-expansion/history/units/*_2000_bba.txt` files vs Workshop MD | `md-expansion/history/units/` |
+| Inactive baseline (`NF_DEACTIVATE=air-overhaul`) and `error.log` clean | `plugin air-overhaul: inactive`, `sup` dropped `307.6 -> 51.3` (1x vanilla) on `6 Feb 2016`; `0` AWACS/OOB errors in `error.log` | `modkit.log`, `error.log` |
+| Not tested in-game | fresh 2000 campaign start (`USA`/`SOV` deployed wings at runtime), `cv_med_awacs` carrier AWACS in naval combat, intel ledger UI readout for `ao_recon_tick` | |
+
+## Plugin `spectator-lab`: Autonomous Spectator Testing (2026-11-30)
+
+| Claim | Evidence | Where |
+|---|---|---|
+| Plugin validates (`0` errors, `0` hook conflicts), compiles with `0` warnings, passes `nf_selftest`, and obeys `NF_ACTIVATE` / `NF_DEACTIVATE` | `./hoi4nf check` (`10 plugin(s)`), `./hoi4nf build` (`158` hooks), `modkit.log` (`plugin spectator-lab: ACTIVE` + `self-test ok in spectator_lab.dylib` + `0 hook(s)`; inactive run: `plugin spectator-lab: inactive (disabled by NF_DEACTIVATE)`) | `plugins/spectator-lab/plugin.json`, `src/spectator_lab.cc` |
+| Precompiled injectors (`observe.cc`, `clock.cc`, `unpause.mm`, `setflag.cc`, `aiprod.cc`, `aiscan.cc`) compile cleanly and run in headless `-start_tag=LUX -start_speed=5` start | `spec_precompile_injectors` + runtime `INJ observe: ok=1 msg='Now observing.'` and `INJ tw2030_clock: hours=61320011 date=1 Jan 2000 12:00` | `plugins/spectator-lab/dev/inject/`, `dev/labs/lib_spectator.sh` |
+| Lab runners (`lab_tw2030_10yr.sh`, `lab_tw2030_era_war.sh`) and report parser (`parse_spectator_report.py`) pass syntax checks and generate structured Markdown summaries | `bash -n`, `py_compile`, synthetic log test + full `2000-2010` and `2018` Era 4 Total War 2030 spectator runs that validated the underlying scenarios & injectors | `plugins/spectator-lab/dev/labs/`, `docs/spectator-testing.md` |
+| Not tested separately | interactive console invocation of `mk_spec_status` / `mk_spec_observe` / `mk_spec_flag` (the underlying C++ routines match `clock.cc`, `observe.cc`, and `setflag.cc`) | |
+
+

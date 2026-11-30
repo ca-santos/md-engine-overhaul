@@ -1,0 +1,215 @@
+# Total War 2030 - 10-Year Compressed Spectator Simulation (2000-2010)
+# Staged ONLY during automated spectator-lab runs; MUST NOT remain in the mod tree after testing.
+# Activated exclusively by global flag: tw2030_10yr_sim_active (re-armed every ~14 game days via setflag.dylib).
+# Alphabetically named zz_* so its on_monthly runs AFTER tw2030_on_actions.txt (preserving forced eras against calendar < 2025).
+
+on_actions = {
+	on_monthly = {
+		effect = {
+			if = {
+				limit = {
+					has_global_flag = tw2030_10yr_sim_active
+					OR = {
+						tag = USA
+						AND = {
+							NOT = { country_exists = USA }
+							tag = SOV
+						}
+						AND = {
+							NOT = { country_exists = USA }
+							NOT = { country_exists = SOV }
+							tag = CHI
+						}
+					}
+				}
+
+				# ---- Phase A: 2001.7 -> 2003.12 (Era 2 Hybrid & Surrogate Crises) ----
+				if = {
+					limit = {
+						date > 2001.06.28
+						date < 2004.01.01
+					}
+					clr_global_flag = tw2030_era_1_peace
+					clr_global_flag = tw2030_era_3_arms_race
+					clr_global_flag = tw2030_era_4_total_war
+					if = {
+						limit = { NOT = { has_global_flag = tw2030_era_2_hybrid } }
+						set_global_flag = tw2030_era_2_hybrid
+						add_named_threat = { threat = 6.0 name = "TW2030_10Y: Era 2 Hybrid Escalation" }
+						log = "TW2030_10Y_MILESTONE: Forced Era 2 (Hybrid) at [GetDateText]"
+					}
+					# Trigger Flashpoint 5 (Resource Friction) + Taiwan / Suwalki early
+					if = {
+						limit = {
+							date > 2002.01.01
+							NOT = { has_global_flag = tw2030_10y_fp_early }
+						}
+						set_global_flag = tw2030_10y_fp_early
+						set_global_flag = tw2030_taiwan_crisis_started
+						set_global_flag = tw2030_suwalki_crisis_started
+						set_global_flag = tw2030_resource_crisis_started
+						CHI = { news_event = { id = tw2030_news.1 days = 1 } }
+						SOV = { news_event = { id = tw2030_news.2 days = 2 } }
+						USA = { news_event = { id = tw2030_news.5 days = 3 } }
+						log = "TW2030_10Y_MILESTONE: Triggered Taiwan, Suwalki, Resource Friction at [GetDateText]"
+					}
+					# Trigger Hormuz / Korea / Surrogate Proxy War in 2003
+					if = {
+						limit = {
+							date > 2003.01.01
+							NOT = { has_global_flag = tw2030_10y_fp_2003 }
+						}
+						set_global_flag = tw2030_10y_fp_2003
+						set_global_flag = tw2030_hormuz_crisis_started
+						set_global_flag = tw2030_korea_crisis_started
+						set_global_flag = tw2030_surrogate_war_started
+						PER = { news_event = { id = tw2030_news.3 days = 1 } }
+						NKO = { news_event = { id = tw2030_news.4 days = 2 } }
+						if = {
+							limit = { country_exists = MAL country_exists = NGR }
+							MAL = { declare_war_on = { target = NGR type = annex_everything } }
+						}
+						log = "TW2030_10Y_MILESTONE: Triggered Hormuz, Korea, Surrogate Proxy War at [GetDateText]"
+					}
+				}
+
+				# ---- Phase B: 2004.1 -> 2005.12 (Economic Peaks & Roadmap Phase 8-13 Shocks) ----
+				if = {
+					limit = {
+						date > 2003.12.28
+						date < 2006.01.01
+					}
+					clr_global_flag = tw2030_era_1_peace
+					clr_global_flag = tw2030_era_3_arms_race
+					clr_global_flag = tw2030_era_4_total_war
+					set_global_flag = tw2030_era_2_hybrid
+
+					if = {
+						limit = {
+							date > 2004.01.01
+							NOT = { has_global_flag = tw2030_10y_econ_peak }
+						}
+						set_global_flag = tw2030_10y_econ_peak
+						every_country = {
+							limit = {
+								is_major = yes
+							}
+							add_political_power = 150
+							add_timed_idea = { idea = tw2030_cyber_disruption_minor days = 120 }
+						}
+						CHI = { country_event = { id = tw2030_roadmap.1 days = 1 } }
+						USA = { country_event = { id = tw2030_roadmap.2 days = 2 } }
+						SOV = { country_event = { id = tw2030_roadmap.3 days = 3 } }
+						PER = { country_event = { id = tw2030_roadmap.4 days = 4 } }
+						log = "TW2030_10Y_MILESTONE: Triggered Economic Peak & Phase 8-11 Events at [GetDateText]"
+					}
+					if = {
+						limit = {
+							date > 2005.01.01
+							NOT = { has_global_flag = tw2030_10y_phase12_13 }
+						}
+						set_global_flag = tw2030_10y_phase12_13
+						USA = { country_event = { id = tw2030_roadmap.5 days = 1 } }
+						CHI = { country_event = { id = tw2030_roadmap.6 days = 2 } }
+						log = "TW2030_10Y_MILESTONE: Triggered Phase 12-13 Space/Drone/Resource Shocks at [GetDateText]"
+					}
+				}
+
+				# ---- Phase C: 2006.1 -> 2007.12 (Era 3 Arms Race & Limiter Scaling) ----
+				if = {
+					limit = {
+						date > 2005.12.28
+						date < 2008.01.01
+					}
+					clr_global_flag = tw2030_era_1_peace
+					clr_global_flag = tw2030_era_2_hybrid
+					clr_global_flag = tw2030_era_4_total_war
+					if = {
+						limit = { NOT = { has_global_flag = tw2030_era_3_arms_race } }
+						set_global_flag = tw2030_era_3_arms_race
+						add_named_threat = { threat = 12.0 name = "TW2030_10Y: Era 3 Arms Race" }
+						tw2030_refresh_all_readiness = yes
+						tw2030_scale_ai_limiters = yes
+						log = "TW2030_10Y_MILESTONE: Forced Era 3 (Arms Race) + scaled limiters at [GetDateText]"
+					}
+				}
+
+				# ---- Phase D: 2008.1 -> 2010.02 (Era 4 Global Total War) ----
+				if = {
+					limit = {
+						date > 2007.12.28
+					}
+					clr_global_flag = tw2030_era_1_peace
+					clr_global_flag = tw2030_era_2_hybrid
+					clr_global_flag = tw2030_era_3_arms_race
+					if = {
+						limit = { NOT = { has_global_flag = tw2030_era_4_total_war } }
+						set_global_flag = tw2030_era_4_total_war
+						set_global_flag = tw2030_ww3_proxy_unlocked
+						add_named_threat = { threat = 35.0 name = "TW2030_10Y: Era 4 Total War" }
+						tw2030_refresh_all_readiness = yes
+						tw2030_scale_ai_limiters = yes
+						log = "TW2030_10Y_MILESTONE: Forced Era 4 (Total War) at [GetDateText]"
+					}
+					if = {
+						limit = {
+							date > 2008.02.01
+							NOT = { has_global_flag = tw2030_10y_total_wars_fired }
+						}
+						set_global_flag = tw2030_10y_total_wars_fired
+						every_country = {
+							limit = { OR = { tag = CHI tag = SOV tag = PER tag = NKO } }
+							set_country_flag = tw2030_revisionist_aggression
+						}
+						if = {
+							limit = { country_exists = CHI country_exists = TAI }
+							CHI = { declare_war_on = { target = TAI type = annex_everything } }
+						}
+						if = {
+							limit = { country_exists = CHI country_exists = JAP }
+							CHI = { declare_war_on = { target = JAP type = topple_government } }
+						}
+						if = {
+							limit = { country_exists = CHI country_exists = USA }
+							CHI = { declare_war_on = { target = USA type = topple_government } }
+						}
+						if = {
+							limit = { country_exists = SOV country_exists = UKR }
+							SOV = { declare_war_on = { target = UKR type = annex_everything } }
+						}
+						if = {
+							limit = { country_exists = SOV country_exists = POL }
+							SOV = { declare_war_on = { target = POL type = topple_government } }
+						}
+						if = {
+							limit = { country_exists = PER country_exists = ISR }
+							PER = { declare_war_on = { target = ISR type = topple_government } }
+						}
+						if = {
+							limit = { country_exists = NKO country_exists = KOR }
+							NKO = { declare_war_on = { target = KOR type = annex_everything } }
+						}
+						log = "TW2030_10Y_MILESTONE: Multi-theater Era 4 wars declared at [GetDateText]"
+					}
+				}
+
+				# ---- Half-yearly Telemetry (January & July) ----
+				if = {
+					limit = {
+						OR = {
+							NOT = { has_global_flag = tw2030_10y_telemetry_cd }
+						}
+					}
+					set_global_flag = { flag = tw2030_10y_telemetry_cd days = 165 value = 1 }
+					log = "TW2030_WAR: date=[GetDateText] threat=[?global.threat]"
+					every_country = {
+						limit = {
+							OR = { tag = USA tag = CHI tag = SOV tag = PER tag = JAP tag = GER }
+						}
+						log = "TW2030_10Y: [This.GetTag] date=[GetDateText] mils=[?num_of_military_factories] civs=[?num_of_civilian_factories] nav=[?num_of_naval_factories] divs=[?num_divisions] pp=[?political_power] stab=[?stability] ws=[?has_war_support] war=[?has_war] div_lim=[?division_limiter_limit]"
+					}
+				}
+			}
+		}
+	}
+}

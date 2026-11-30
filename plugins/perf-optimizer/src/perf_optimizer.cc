@@ -36,8 +36,9 @@ static std::atomic<uint64_t> g_cai_player_calls{0};
 // Time-slicing interval (default: 4 hours; 0 or 1 to disable)
 static std::atomic<int32_t> g_timeslice_interval{4};
 
-// Async Autosave metrics & state
-static std::atomic<bool> g_async_save_enabled{true};
+// Async Autosave metrics & state (disabled by default: serializing live CGameState concurrently with simulation
+// can race on COrdersGroup/CSubUnit objects and fault at 0x102c06759/0x1005f5466; enable via `mk_perf_async on`).
+static std::atomic<bool> g_async_save_enabled{false};
 static std::atomic<uint64_t> g_async_save_count{0};
 static std::atomic<uint64_t> g_async_save_duration_us{0};
 static std::atomic<bool> g_async_save_in_progress{false};

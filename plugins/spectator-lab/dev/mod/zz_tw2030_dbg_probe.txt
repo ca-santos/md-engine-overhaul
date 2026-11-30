@@ -1,0 +1,50 @@
+# Total War 2030 - Instant Era 4 + Snapshot Probe
+# Staged ONLY during fast Era/War smoke labs; MUST NOT remain in the mod tree after testing.
+# Controlled by global flags:
+#   tw2030_dbg_snapshot   -> logs detailed power/limiter/war-priority snapshot once and clears flag
+#   tw2030_dbg_force_era4 -> jumps to Era 4, scales limiters, triggers major test wars once and clears flag
+
+on_actions = {
+	on_daily = {
+		effect = {
+			if = {
+				limit = {
+					OR = {
+						tag = USA
+						AND = { NOT = { country_exists = USA } tag = SOV }
+						AND = { NOT = { country_exists = USA } NOT = { country_exists = SOV } tag = CHI }
+					}
+				}
+
+				if = {
+					limit = { has_global_flag = tw2030_dbg_snapshot }
+					clr_global_flag = tw2030_dbg_snapshot
+					every_country = {
+						limit = {
+							OR = { tag = USA tag = CHI tag = SOV tag = PER tag = UKR tag = TAI }
+						}
+						log = "TW2030_DBG_SNAP: [This.GetTag] date=[GetDateText] mils=[?num_of_military_factories] civs=[?num_of_civilian_factories] nav=[?num_of_naval_factories] divs=[?num_divisions] div_lim=[?division_limiter_limit] air_lim=[?plane_limiter_limit] ship_lim=[?ship_limiter_limit] scaled=[?has_global_flag:tw2030_limiters_scaled] war=[?has_war] em_def=[?has_country_flag:tw2030_emergency_defense_priority] ovs=[?has_country_flag:tw2030_overseas_projection_war] fallback=[?has_country_flag:tw2030_bombardment_fallback]"
+					}
+				}
+
+				if = {
+					limit = { has_global_flag = tw2030_dbg_force_era4 }
+					clr_global_flag = tw2030_dbg_force_era4
+					clr_global_flag = tw2030_era_1_peace
+					clr_global_flag = tw2030_era_2_hybrid
+					clr_global_flag = tw2030_era_3_arms_race
+					set_global_flag = tw2030_era_4_total_war
+					set_global_flag = tw2030_ww3_proxy_unlocked
+					add_named_threat = { threat = 50.0 name = "TW2030_DBG: Forced Era 4" }
+					tw2030_refresh_all_readiness = yes
+					tw2030_scale_ai_limiters = yes
+					if = { limit = { country_exists = CHI country_exists = TAI } CHI = { declare_war_on = { target = TAI type = annex_everything } } }
+					if = { limit = { country_exists = CHI country_exists = USA } CHI = { declare_war_on = { target = USA type = topple_government } } }
+					if = { limit = { country_exists = SOV country_exists = UKR } SOV = { declare_war_on = { target = UKR type = annex_everything } } }
+					if = { limit = { country_exists = PER country_exists = ISR } PER = { declare_war_on = { target = ISR type = topple_government } } }
+					log = "TW2030_DBG_ERA4: Forced Era 4 + test wars at [GetDateText]"
+				}
+			}
+		}
+	}
+}

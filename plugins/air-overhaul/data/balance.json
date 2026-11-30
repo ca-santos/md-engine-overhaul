@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "_about": "Tunable balance parameters for air-overhaul (see docs/balance-data.md and docs/air-overhaul-awacs.md).",
+  "awacs": {
+    "_about": "Stand-off AWACS radar and bonus parameters. radar_range_km is indexed by module level 1..5 (weap_buff_awacs_1..5); non_bba_radar_range_km is indexed by equipment level 1..2. bonus multipliers apply per active AWACS aircraft.",
+    "radar_range_km": [500, 750, 1000, 1250, 1500],
+    "non_bba_radar_range_km": [500, 750],
+    "air_superiority_multiplier": 6.0,
+    "recon_intel_multiplier": 6.0,
+    "min_efficiency": 0.20,
+    "radar_fog_intel": 200,
+    "partial_coverage_floor": 0.25,
+    "map_scale_pixel_to_km": 7.114
+  }
+}

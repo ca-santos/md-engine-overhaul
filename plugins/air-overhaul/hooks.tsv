@@ -1,0 +1,10 @@
+# hook name <TAB> function address (unslid, Ghidra); one line per function this plugin replaces
+ao_hourly_update	0x100a07960
+ao_air_threads	0x100a05450
+ao_active_planes	0x10002c3d0
+ao_air_sup	0x1000350b0
+ao_recon_tick	0x1000315e0
+ao_combat_country	0x1009fd040
+ao_combat_resolve	0x10002d190
+ao_mission_exec	0x10002fe70
+ao_fog_update	0x102568f30

@@ -51,7 +51,7 @@ Cada tecnologia de barcaça aumenta o limite de largura de assalto e algumas lib
 Tecnologias: Landing Craft (nível 1), Amphibious Assault Ship (2), Air-Cushioned Landing Craft (3), Modern Landing Craft (4), Specialized Protective Equipment (5) e os níveis 6 a 10 (sem funções novas; o limite continua 36). A primeira também libera o equipamento de apoio (Support Ship, Repair Ship, Modular Causeway System) usado pela Unidade Expedicionária. Esses nomes aparecem em inglês no jogo em português, até onde os arquivos de localização mostram.
 
 ### Sem navios anfíbios
-Um país sem navio operador de helicópteros recebe uma penalidade de desembarque ("No Amphibious Ships") pelos scripts do submod.
+Um país sem navio operador de helicópteros recebe uma penalidade de desembarque ("Sem Navios Anfíbios") pelos scripts do submod.
 
 ## Dicas e erros comuns
 - Falta um módulo no designer: confira se pesquisou Engenharia de Porta-Aviões (e Engenharia de Transporte de Helicópteros Aprimorada para o módulo de Transição) e se o casco é de porta-helicópteros.

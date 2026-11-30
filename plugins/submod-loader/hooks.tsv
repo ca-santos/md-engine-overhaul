@@ -1,0 +1,8 @@
+# hook name	function address (unslid, Ghidra)
+sl_mount_mods	0x102667380
+sl_enabled_check	0x10266afa0
+sl_enabled_load	0x102668a30
+sl_mod_add	0x10266a560
+sl_install	0x10266e280
+sl_diag_check	0x102c737d0
+sl_diag_walk	0x102c62750

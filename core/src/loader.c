@@ -273,7 +273,8 @@ static int load_dir(const char *dir, const char *tag, void **replacement, int *n
         int (*st)(char *, size_t) = (int (*)(char *, size_t))dlsym(hds[i], "nf_selftest");
         if (st) {
             char msg[400]; msg[0] = 0; int r = st(msg, sizeof msg);
-            const char *ft = getenv("NF_FAIL_SELFTEST"); if (ft && *ft) { char b[256]; snprintf(b, sizeof b, "%s", ft); for (char *t = strtok(b, ","); t; t = strtok(NULL, ",")) if (strstr(tag, t)) { r = 99; snprintf(msg, sizeof msg, "forced to fail by NF_FAIL_SELFTEST=%s (test)", ft); } }
+            const char *pe = getenv("NF_PROD"); int prod = (pe && !strcmp(pe, "1"));
+            const char *ft = prod ? NULL : getenv("NF_FAIL_SELFTEST"); if (ft && *ft) { char b[256]; snprintf(b, sizeof b, "%s", ft); for (char *t = strtok(b, ","); t; t = strtok(NULL, ",")) if (strstr(tag, t)) { r = 99; snprintf(msg, sizeof msg, "forced to fail by NF_FAIL_SELFTEST=%s (test)", ft); } }
             if (r) { failed = 1; mk_log("%s: SELF-TEST FAILED in %s: %s", tag, names[i], msg[0] ? msg : "(no message)"); if (fail && failcap && !fail[0]) snprintf(fail, failcap, "%s: %s", names[i], msg); }
             else mk_log("%s: self-test ok in %s", tag, names[i]);
         }
@@ -318,10 +319,14 @@ static void load_plugins(void **replacement) {
     if (!ud) { const char *home = getenv("HOME"); snprintf(defud, sizeof defud, "%s/Documents/Paradox Interactive/Hearts of Iron IV", home ? home : "."); ud = defud; }
     nf_mod_list mods; int cnt = nf_enabled_mod_names(ud, &mods);
     if (cnt < 0) mk_log("plugins: %s/dlc_load.json not found: no mod is considered enabled", ud); else mk_log("plugins: %d enabled mod(s) in the playset, %d name(s) known", cnt, mods.n);
-    const char *act = getenv("NF_ACTIVATE"), *deact = getenv("NF_DEACTIVATE");
+    const char *pe = getenv("NF_PROD"); int prod = (pe && !strcmp(pe, "1"));
+    const char *act = prod ? NULL : getenv("NF_ACTIVATE"), *deact = getenv("NF_DEACTIVATE");
     char forced[64][64]; int nforced = 0; char line[4096];
-    while (fgets(line, sizeof line, f)) { line[strcspn(line, "\r\n")] = 0; if (strncmp(line, "force\t", 6)) continue; if (nforced < 64) snprintf(forced[nforced++], 64, "%s", line + 6); }
-    rewind(f);
+    if (prod) mk_log("plugins: prod mode (NF_PROD=1; local force_active and dev overrides ignored)");
+    else {
+        while (fgets(line, sizeof line, f)) { line[strcspn(line, "\r\n")] = 0; if (strncmp(line, "force\t", 6)) continue; if (nforced < 64) snprintf(forced[nforced++], 64, "%s", line + 6); }
+        rewind(f);
+    }
     while (fgets(line, sizeof line, f)) {
         line[strcspn(line, "\r\n")] = 0; if (strncmp(line, "plugin\t", 7)) continue;
         char *tok[5] = {0}; int n = 0; char *rest = line;
@@ -329,7 +334,7 @@ static void load_plugins(void **replacement) {
         if (n < 4) continue;
         const char *id = tok[1], *activation = tok[2], *dir = tok[3], *reqs = n >= 5 ? tok[4] : "";
         int active = 0; char why[600]; why[0] = 0;
-        int isforced = nf_in_csv(act, id); for (int i = 0; i < nforced; i++) if (!strcmp(forced[i], id)) isforced = 1;
+        int isforced = (!prod && nf_in_csv(act, id)); for (int i = 0; i < nforced; i++) if (!strcmp(forced[i], id)) isforced = 1;
         if (nf_in_csv(deact, id)) snprintf(why, sizeof why, "disabled by NF_DEACTIVATE");
         else if (isforced) { active = 1; snprintf(why, sizeof why, "forced (local config or NF_ACTIVATE)"); }
         else if (!strcmp(activation, "always")) { active = 1; snprintf(why, sizeof why, "activation=always"); }
@@ -337,7 +342,7 @@ static void load_plugins(void **replacement) {
             char buf[1024]; snprintf(buf, sizeof buf, "%s", reqs); int missing = 0; char *r2 = buf;
             for (char *m = strsep(&r2, "|"); m; m = strsep(&r2, "|")) { if (!*m) continue; if (!nf_mod_enabled(&mods, m)) { missing = 1; snprintf(why, sizeof why, "required mod not enabled: \"%s\"", m); break; } }
             if (!missing) { active = 1; snprintf(why, sizeof why, "all required mods enabled (%s)", reqs); }
-        } else snprintf(why, sizeof why, "activation=%s (needs forcing)", activation);
+        } else snprintf(why, sizeof why, prod ? "activation=%s (disabled in prod)" : "activation=%s (needs forcing)", activation);
         mk_log("plugin %s: %s (%s)", id, active ? "ACTIVE" : "inactive", why);
         int pi = nf_plugin_add(id, active, why);
         if (active) {
