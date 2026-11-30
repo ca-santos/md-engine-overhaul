@@ -263,6 +263,7 @@ static inline bool intel_known() { return g_def_intel >= strike::INTEL_MIN; }
 static inline double intel_rel() { double span = strike::INTEL_FULL - strike::INTEL_MIN; double r = span > 0 ? (g_def_intel - strike::INTEL_MIN) / span : 1.0; return r < 0 ? 0 : r > 1 ? 1 : r; }
 static inline double intel_noise(int salt) { uint64_t h = g_def_seed ^ ((uint64_t)(salt + 1) * 0x9E3779B97F4A7C15ULL); h ^= h >> 33; h *= 0xff51afd7ed558ccdULL; h ^= h >> 33; h *= 0xc4ceb9fe1a85ec53ULL; h ^= h >> 33; return (double)(h & 0xFFFFFF) / 8388607.5 - 1.0; }   // stable value in [-1, 1]
 static inline double shown(double v, int salt) { double r = intel_rel(); if (r >= 0.98) return v; double x = v * (1.0 + intel_noise(salt) * (1.0 - r) * strike::INTEL_MAX_ERR); return x < 0 ? 0 : x; }
+static inline double kill_factor() { double r = intel_rel(); if (r >= 0.98) return 1.0; double k = 1.0 + intel_noise(4) * (1.0 - r) * strike::INTEL_MAX_ERR; return k < 0 ? 0 : k; }   // the one error factor for what the defences intercept (tooltip lines agree)
 static inline const char *intel_word() { double r = intel_rel(); return r < 0.34 ? "low" : r < 0.67 ? "medium" : "high"; }
 static std::string def_line(const Model &m) {
     char b[560]; if (!intel_known()) { snprintf(b, sizeof b, "\nDefences: unknown (intelligence on the target %.0f, %.0f needed to learn anything).", g_def_intel, strike::INTEL_MIN); return b; }
@@ -270,7 +271,7 @@ static std::string def_line(const Model &m) {
     if (g_def_sam <= 0 && g_def_air <= 0) { snprintf(b, sizeof b, "\nDefences (intelligence %s): no SAM missile or interceptor of the target reported in range.%s", intel_word(), radar); return b; }
     strike::Duel d = sel_duel(m);
     if (d.incoming <= 0) snprintf(b, sizeof b, "\nDefences (intelligence %s): %s%.0f SAM missile(s) and %s%.0f interceptor aircraft reported to cover the target.%s", intel_word(), ab, shown((double)g_def_sam, 1), ab, shown((double)g_def_air, 2), radar);
-    else snprintf(b, sizeof b, "\n\x11""RDefences (intelligence %s): %s%.0f SAM missile(s) and %s%.0f interceptor aircraft reported to cover the target.%s Expected: %s%.1f of %.0f missiles intercepted.\x11""!", intel_word(), ab, shown((double)g_def_sam, 1), ab, shown((double)g_def_air, 2), radar, ab, std::min(shown(d.kills, 3), d.incoming), d.incoming);
+    else snprintf(b, sizeof b, "\n\x11""RDefences (intelligence %s): %s%.0f SAM missile(s) and %s%.0f interceptor aircraft reported to cover the target.%s Expected: %s%.1f of %.0f missiles intercepted.\x11""!", intel_word(), ab, shown((double)g_def_sam, 1), ab, shown((double)g_def_air, 2), radar, ab, std::min(d.kills * kill_factor(), d.incoming), d.incoming);
     return b;
 }
 static std::string contribution(const Model &m, long own_n, double own_surv, const char *what) {
@@ -278,16 +279,16 @@ static std::string contribution(const Model &m, long own_n, double own_surv, con
     // success of the raid (mk_raids.h raid_slot11): the salvo term uses ratio = missiles that get through the SAMs / required missiles (100% = neutral, the full bonus at FULL_RATIO, 0% = the full penalty);
     // agility and reliability are the means of the selected missiles. The attack stats scale the DAMAGE (payload), not the success. What is SHOWN about the defences follows the intelligence on the target (intel_known / shown); the numbers used for the raid are the real ones.
     long need = m.need; double S = sel_power(m), pl = sel_payload(m); int slot = strike::primary_slot(g_type); char b[1100]; bool kn = intel_known(); const char *ab = intel_rel() >= 0.98 ? "" : "about ";
-    // ONE error factor for everything that comes out of the duel (survivors, power, payload) so the shown numbers agree with each other, and the survivors never exceed what was fired
-    double kf = 1.0; { double r = intel_rel(); if (r < 0.98) { kf = 1.0 + intel_noise(4) * (1.0 - r) * strike::INTEL_MAX_ERR; if (kf < 0) kf = 0; } }
-    double od = own_surv * kf; if (own_surv > 1e-9 && od > (double)own_n) { kf = (double)own_n / own_surv; od = (double)own_n; }
-    double Sd = S * kf, Rd = need > 0 ? Sd / need : 1.0;
+    // The intelligence error only touches what the defences intercept (never invents an interception where there is none): shown lost = true lost x error factor, capped by what was fired; survivors, power and payload follow the same proportion, so the shown numbers agree with each other
+    double lost = std::max(0.0, (double)own_n - own_surv), kf = kill_factor();
+    double lost_d = std::min((double)own_n, lost * kf), od = (double)own_n - lost_d, prop = own_surv > 1e-9 ? od / own_surv : 0.0;
+    double Sd = S * prop, Rd = need > 0 ? Sd / need : 1.0;
     std::string head, thru, st;
     if (kn) { char h[300]; snprintf(h, sizeof h, "%s: %ld missiles, %s%.1f expected to get through (%s%.0f%% of the %ld required)", what, own_n, ab, od, ab, need > 0 ? 100.0 * od / need : 0.0, need); head = h;
         snprintf(h, sizeof h, "Missiles through the defences: %s%.1f / %ld = %s%.0f%% (full bonus at %.0f%%, it keeps growing up to %.0f%%)", ab, Sd, need, ab, 100.0 * Rd, 100.0 * strike::FULL_RATIO, 100.0 * strike::OVER_RATIO_MAX); thru = h;
         st = Rd < 0.995 ? "\x11""Rbelow the requirement: the salvo term is a penalty\x11""!" : Rd <= 1.005 ? "\x11""Yat the requirement: the salvo term is neutral\x11""!" : "\x11""Gabove the requirement: the salvo term is a bonus\x11""!"; }
     else { char h[200]; snprintf(h, sizeof h, "%s: %ld missiles of the %ld required", what, own_n, need); head = h; thru = "Missiles through the defences: unknown (not enough intelligence on the target)"; st = "The effect of the salvo on the success chance is unknown without intelligence on the defences"; }
-    std::string dmg; { char h[360]; if (kn) { double pd = pl * kf; snprintf(h, sizeof h, "Damage payload: %s%.1f (%s, reference %.0f) = %s%d building level(s) at %.0f hits per level; x1 limited success, x1.5 success, x2 critical", ab, pd, slot_name(slot), strike::REF_ATTACK, ab, strike::damage_levels(g_type, pd), strike::hits_per_level(g_type)); } else snprintf(h, sizeof h, "Damage payload: unknown without intelligence on the defences (%.0f hits per building level; x1 limited success, x1.5 success, x2 critical)", strike::hits_per_level(g_type)); dmg = h; }
+    std::string dmg; { char h[360]; if (kn) { double pd = pl * prop; snprintf(h, sizeof h, "Damage payload: %s%.1f (%s, reference %.0f) = %s%d building level(s) at %.0f hits per level; x1 limited success, x1.5 success, x2 critical", ab, pd, slot_name(slot), strike::REF_ATTACK, ab, strike::damage_levels(g_type, pd), strike::hits_per_level(g_type)); } else snprintf(h, sizeof h, "Damage payload: unknown without intelligence on the defences (%.0f hits per building level; x1 limited success, x1.5 success, x2 critical)", strike::hits_per_level(g_type)); dmg = h; }
     snprintf(b, sizeof b, "\n\x11""HContribution to the raid\x11""!\n%s\n%s\n%s%s\n%s", head.c_str(), thru.c_str(), st.c_str(), def_line(m).c_str(), dmg.c_str());
     return b;
 }

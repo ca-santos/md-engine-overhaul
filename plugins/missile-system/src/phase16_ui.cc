@@ -67,7 +67,8 @@ static Kinds ship_kinds(uintptr_t ship) {
     Kinds k; uint64_t base = 0; if (!ship || !rd(ship + 0x6f8, &base, 8) || !base) return k; int kind = -1; rd(base + 0x7c, &kind, 4); if (kind == 0) k.air = true; else if (kind == 1) k.missile = true; return k;
 }
 static bool shift_down() { typedef uint64_t (*fn)(int); static fn f = (fn)dlsym(RTLD_DEFAULT, "CGEventSourceFlagsState"); if (!f) return false; return (f(1) & 0x20000ULL) != 0; }   // kCGEventFlagMaskShift
-static bool g_in_block = false, g_shift_empty = false;   // inside the Air Wings by Base block builder / Shift was held on the opening click: show empty wings this time
+static thread_local bool g_in_block = false;
+static bool g_shift_empty = false;   // inside the Air Wings by Base block builder (per thread) / Shift was held on the opening click: show empty wings this time
 // the block builder (FUN_101c099e0) asks FUN_1009ea270(base, ctx) for the base's pools; while it runs we answer with copies of the pools whose wing arrays leave out the empty wings
 static void *g_ring[64]; static int g_ring_i = 0;
 static int base_kind(uintptr_t base) { int k = -1; if (base && rd(base + 0x7c, &k, 4)) return k; return -1; }
@@ -95,7 +96,7 @@ static uintptr_t filtered_pools(uintptr_t real, bool group = false) {
     { std::lock_guard<std::mutex> lk(g_ring_mx); free(g_ring[g_ring_i]); g_ring[g_ring_i] = blk; g_ring_i = (g_ring_i + 1) % 64; }   // the ring is shared by every thread that builds a base list (an unlocked double free crashed the game 15:44)
     return (uintptr_t)blk;
 }
-static uintptr_t g_cur_tf_entry = 0; static Kinds g_cur_kinds; static bool g_in_tf_refresh = false;
+static thread_local uintptr_t g_cur_tf_entry = 0; static thread_local Kinds g_cur_kinds; static thread_local bool g_in_tf_refresh = false;
 static std::unordered_map<uintptr_t, uintptr_t> g_tf_missile_btn, g_row_air_btn, g_row_missile_btn, g_row_ship;
 extern "C" {
 // ---- the original aircraft click handler (CTaskForceViewEntry): aircraft filter
@@ -242,7 +243,7 @@ MK_HOOK(ui_base_refresh, uintptr_t, (uintptr_t item, uintptr_t base, uintptr_t c
 }
 // ---- Air Wings by Base screen: hide empty wings (the block builder and the pool query)
 MK_ORIG(ui_block, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
-MK_HOOK(ui_block, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) { g_in_block = true; uintptr_t r = mkhook_orig_ui_block(a, b, c, d, e, f); g_in_block = false; return r; }
+MK_HOOK(ui_block, uintptr_t, (uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) { bool prev = g_in_block; g_in_block = true; uintptr_t r = mkhook_orig_ui_block(a, b, c, d, e, f); g_in_block = prev; return r; }
 static std::unordered_map<uintptr_t, uintptr_t> g_wing_base;   // wing -> its launcher base, noted when the block builder asks for the pools (the wing's own key is not reliable for ships)
 static void note_wings(uintptr_t real, uintptr_t base) {
     int n = 0; uintptr_t data = 0; if (!real || !rd(real + 0xc, &n, 4) || !rd(real, &data, 8) || n < 1 || n > 16 || !data) return;
@@ -251,8 +252,10 @@ static void note_wings(uintptr_t real, uintptr_t base) {
 }
 MK_ORIG(ui_pools, uintptr_t, (uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t));
 MK_HOOK(ui_pools, uintptr_t, (uintptr_t base, uintptr_t ctx, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f)) {
-    static int dl = 12; if (dl > 0 && g_in_block) { dl--; mk_log("P29 pools: base %p kind %d group_on %d hide_empty %d shift %d", (void *)base, base_kind(base), ww_group_on(), g_hide_empty, g_shift_empty); }
-    uintptr_t r = mkhook_orig_ui_pools(base, ctx, c, d, e, f); if (g_in_block && ui_on() && g_hide_empty && !g_shift_empty && base_kind(base) == 0) return filtered_pools(r); if (g_in_block && ww_group_on() && base_kind(base) == 1) { note_wings(r, base); return filtered_pools(r, true); } return r;   // launcher (kind 1) wings with 0 missiles are the "marked" slots (type chosen, waiting for stock): always shown
+    uintptr_t ra = (uintptr_t)__builtin_return_address(0) - mk_slide();
+    bool in_block = g_in_block && ra >= 0x101c099e0ULL && ra < 0x101c099e0ULL + 1706;
+    static int dl = 12; if (dl > 0 && in_block) { dl--; mk_log("P29 pools: base %p kind %d group_on %d hide_empty %d shift %d", (void *)base, base_kind(base), ww_group_on(), g_hide_empty, g_shift_empty); }
+    uintptr_t r = mkhook_orig_ui_pools(base, ctx, c, d, e, f); if (in_block && ui_on() && g_hide_empty && !g_shift_empty && base_kind(base) == 0) return filtered_pools(r); if (in_block && ww_group_on() && base_kind(base) == 1) { note_wings(r, base); return filtered_pools(r, true); } return r;   // launcher (kind 1) wings with 0 missiles are the "marked" slots (type chosen, waiting for stock): always shown
 }
 
 // ---- Air Wings by Base screen, launcher ships: one row per missile type. The row refresh FUN_101c05870(item, wing) fills the row (the count text goes through FUN_101c06120(item, count, max), textbox
