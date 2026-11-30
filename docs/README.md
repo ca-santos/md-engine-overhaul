@@ -26,6 +26,7 @@
 | `gui-dropdown.md` | you need a dropdown (`dropDownBoxType`) in a submod screen: structure, engine object, how the designer fills it, recipe for a plugin |
 | `amphibious-meu-phase4.md` | Grupo MEU Phase 4: owner decisions, division -> template link, army primitives, design and next steps |
 | `division-designer-panel.md` | the MEU panel in the Division Designer: template id and role storage, tooltip interface `view+0x38`, role dropdowns, .gui rules learned |
+| `submods.md` | third-party Steam Workshop mods as submods: `tools/submod.py` flow, policy, the Millennium Dawn New Companies status, open points |
 | `roadmap.md` | you plan the next steps |
 | `migration-from-relab.md` | you come from `re-lab/modkit` and want to know what moved |
 | `submod.md` | you install, update or test the submod in `md-expansion/` |
@@ -38,5 +39,8 @@ Skills for Claude Code are in `../.claude/skills/` (see its README).
 | `amphibious-meu-plan.md` | Grupo MEU evolution plan, verified Passo 0 facts, and open balance items |
 | `shared-plugin.md` | how `plugins/shared/` dispatches hooks and GUI helpers across multiple plugins |
 | `amphibious-lag-report.md` | main-thread lag from the national lift scan (`get_player_national_lift`), measured 2026-11-23 in another worktree; evidence, suspected causes, suggested fixes, how to turn the plugin off.
+| `perf-base-feature-audit.md` | audit of base HOI4 and DLC features unused, neutralized, or leaking in Millennium Dawn (files, defines, DLCs, engine hooks) for performance optimization.
+| `air-overhaul-awacs.md` | `air-overhaul` plugin phase 1: 1-aircraft AWACS wings, 6x cost & bonus, stand-off radar orbit, and combat isolation |
+| `spectator-testing.md` | `spectator-lab` plugin: autonomous AI-vs-AI spectator runs, `-start_tag`/`observe.cc`, flag TTL re-arming, crash auto-restart, and log parsing |
 
 - `amphibious-open-tests.md`: what the amphibious plugin implements but has not been tested yet (keep it up to date).
