@@ -11,25 +11,23 @@ Divisões são levadas em forças-tarefa anfíbias (navios com casco de operador
 - As divisões precisam pertencer a uma Unidade Expedicionária e ter uma função primária (veja [Unidade Expedicionária](expeditionary-unit.md)).
 - Para o embarque de assalto, a divisão precisa ser anfíbia e não pode ser mais larga que o limite das barcaças de desembarque da sua tecnologia.
 
-Observação: os textos dos botões **Embark** e **Land** e suas dicas ainda não existem no arquivo de localização em português; no jogo em português eles aparecem como no arquivo em inglês (ou como a chave de texto). Os nomes abaixo são os do arquivo em inglês.
-
 ## Como usar
 
 ### Embarcar em um porto
 1. Atraque uma força-tarefa anfíbia em um porto seu e selecione-a.
-2. No painel da força-tarefa clique em **Embark** (ao lado do botão do editor de composição). O mapa muda para a visão de exércitos, centrado no porto. O modo de embarque começa e aparece o botão **Pick troops** (dica em inglês: selecionar as divisões a embarcar no mapa; devem estar neste porto; clique para cancelar).
+2. No painel da força-tarefa clique em **Embarcar** (ao lado do botão do editor de composição). O mapa muda para a visão de exércitos, centrado no porto. O modo de embarque começa e aparece o botão **Escolher tropas** (dica: selecionar no mapa as divisões a embarcar; elas precisam estar neste porto; clique para cancelar).
 3. Selecione as divisões que estão nesse porto: clique em uma ou arraste uma caixa. Mantenha a seleção parada por um instante.
 4. Se a força-tarefa puder carregá-las, elas somem do mapa e aparecem como um ícone no contador naval (número de divisões, barras de força e organização). Se não puder, nada embarca e uma mensagem diz o motivo (veja "Dicas e erros comuns").
-5. Para cancelar, clique em **Pick troops** de novo ou selecione algo que não possa ser embarcado.
+5. Para cancelar, clique em **Escolher tropas** de novo ou selecione algo que não possa ser embarcado.
 
 Divisões embarcadas não recebem ordens. Passe o mouse no ícone para ver a dica do grupo (nome da Unidade Expedicionária, coesão, divisões com função, largura, força, organização); clique para selecionar todas as divisões embarcadas. Cada força-tarefa tem um exército permanente, com o nome dela: as divisões embarcadas vão para ele e continuam nele depois do desembarque.
 
 ### Desembarcar em um porto seu
-1. Selecione a força-tarefa no porto e clique em **Land**.
+1. Selecione a força-tarefa no porto e clique em **Desembarcar**.
 2. As divisões desembarcam de imediato.
 
 ### Desembarcar em uma praia
-1. Selecione a força-tarefa no mar e clique em **Land**.
+1. Selecione a força-tarefa no mar e clique em **Desembarcar**.
 2. O mapa muda para a visão de exércitos e marca as províncias costeiras ao lado da força-tarefa onde você pode desembarcar: suas próprias ou de um país com quem você está em guerra.
 3. Clique com o botão direito em uma província marcada. Esc cancela.
 4. Após o tempo de preparação, as divisões desembarcam nessa província. A organização cai na chegada, como em uma invasão naval normal.
@@ -89,7 +87,7 @@ As tecnologias de barcaça de desembarque aumentam o limite de largura do embarq
 - Salvar e carregar mantém as transferências, os exércitos e o vínculo divisão-força-tarefa.
 
 ### Sem navio anfíbio
-Regras de script do submod (funcionam mesmo sem o plugin): um país sem navio de assalto anfíbio recebe uma penalidade de desembarque (rígida para o jogador, leve para a IA): "No Amphibious Ships". Um país da IA com navios anfíbios recebe um pequeno bônus: "Amphibious Assault Ships". (Esses textos ainda estão em inglês no arquivo em português.)
+Regras de script do submod (funcionam mesmo sem o plugin): um país sem navio de assalto anfíbio recebe uma penalidade de desembarque (rígida para o jogador, leve para a IA): "Sem Navios Anfíbios". Um país da IA com navios anfíbios recebe um pequeno bônus: "Navios de Assalto Anfíbio".
 
 ### Exemplo
 Uma força-tarefa tem um navio com o módulo Assalto de Helicópteros de Desembarque em um casco de nível 3. Slots: Tropas 10+3 = 13, Aviação 10+2 = 12, Blindados / Pesado 6+2 = 8 no modo administrativo. No modo de assalto contam 75% desses slots. O arredondamento dos 75% não foi verificado.
@@ -118,7 +116,6 @@ A recusa aparece com o título "Embarque recusado — nenhuma divisão embarcou:
 - Combate no desembarque contra defensores, os efeitos dos eventos `on_naval_invasion` e o porto flutuante em um desembarque do plugin não foram testados.
 - O vínculo das asas aéreas dos navios com o exército está desligado (simulação) por padrão. Estado: Implementado, não testado.
 - Não é seguro em multiplayer.
-- Os textos dos botões Embark e Land e suas dicas não estão traduzidos no arquivo de localização em português.
 
 ## Comandos de console
 Digite no console do jogo.

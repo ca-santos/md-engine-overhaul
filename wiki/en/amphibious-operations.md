@@ -116,7 +116,6 @@ The refusal is shown with the title "Embarkation refused — no division embarke
 - Combat on landing against defenders, the effects of `on_naval_invasion` events and the floating harbor at a plugin landing were not tested.
 - The air wing link of the ships to the army is off (dry run) by default. Status: Implemented, not tested.
 - Not multiplayer safe.
-- The Embark and Land button labels and tooltips are not translated in the Brazilian Portuguese localisation file.
 
 ## Console commands
 Type in the game console.
