@@ -2,3 +2,5 @@
 assert_fail	0x102c19110
 subunit_for_variant	0x1009f7570
 introsort_80	0x1025f0260
+mission_dtor	0x100026650
+air_mission_active_check	0x10002c0c0

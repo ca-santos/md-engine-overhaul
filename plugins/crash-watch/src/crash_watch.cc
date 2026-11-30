@@ -141,18 +141,25 @@ static void *heap_thread(void *) {
     }
     return nullptr;
 }
+static bool cw_is_prod() {
+    static const bool prod = getenv("NF_PROD") && !strcmp(getenv("NF_PROD"), "1");
+    return prod;
+}
 __attribute__((constructor)) static void init() {
-    const char *h = getenv("HOME"); char path[1024];
-    snprintf(path, sizeof path, "%s/Documents/Paradox Interactive/Hearts of Iron IV/crash_watch.log", h ? h : "/tmp");
-    g_fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644);
-    out("---- crash-watch started (slide 0x%llx) ----", (unsigned long long)mk_slide());
-    install();
-    pthread_t th; if (pthread_create(&th, nullptr, heap_thread, nullptr) == 0) pthread_detach(th);
+    if (!cw_is_prod()) {
+        const char *h = getenv("HOME"); char path[1024];
+        snprintf(path, sizeof path, "%s/Documents/Paradox Interactive/Hearts of Iron IV/crash_watch.log", h ? h : "/tmp");
+        g_fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644);
+        out("---- crash-watch started (slide 0x%llx) ----", (unsigned long long)mk_slide());
+        install();
+        pthread_t th; if (pthread_create(&th, nullptr, heap_thread, nullptr) == 0) pthread_detach(th);
+    }
 }
 
 extern "C" {
 MK_ORIG(subunit_for_variant, void, (uintptr_t, uintptr_t, uintptr_t));
 MK_HOOK(subunit_for_variant, void, (uintptr_t a, uintptr_t variant, uintptr_t c)) {
+    if (cw_is_prod()) { mkhook_orig_subunit_for_variant(a, variant, c); return; }
     static thread_local unsigned n = 0; if ((++n & 0x3ff) == 1) install();   // the game may replace the handlers after startup
     t_self = a; t_variant = variant;
     if ((n & 63) == 0) {   // sampled: the lookup costs several syscalls and this function is hot
@@ -226,5 +233,81 @@ MK_HOOK(introsort_80, void, (uintptr_t first, uintptr_t last, int64_t max_depth)
         }
         return a.tag < b.tag;
     });
+}
+
+static inline bool cw_ptr_like(uintptr_t v) {
+    return v > 0x10000ULL && v < 0x7fffffffffffULL && (v & 7ULL) == 0;
+}
+
+// Safeguard 2: ensure ~CAirMission (0x100026650) never leaves a dangling mission* in CountryAirData + 0x98
+// if mission+0x30 (pRegion) was swapped or mismatched when ~CAirWing ran.
+MK_ORIG(mission_dtor, void, (uintptr_t));
+MK_HOOK(mission_dtor, void, (uintptr_t mission)) {
+    uintptr_t wing = 0, pool = 0, cad = 0;
+    if (cw_ptr_like(mission) && mk::safe_read(mission + 0x28, &wing, 8) && cw_ptr_like(wing) &&
+        mk::safe_read(wing + 0x30, &pool, 8) && cw_ptr_like(pool)) {
+        mk::safe_read(pool + 0x40, &cad, 8);
+    }
+
+    mkhook_orig_mission_dtor(mission);
+
+    if (!cw_ptr_like(cad)) return;
+    uintptr_t reg_arr = 0;
+    int32_t reg_cnt = 0;
+    if (!mk::safe_read(cad + 0x98, &reg_arr, 8) || !mk::safe_read(cad + 0xa4, &reg_cnt, 4) ||
+        !cw_ptr_like(reg_arr) || reg_cnt <= 0 || reg_cnt > 4096) {
+        return;
+    }
+
+    for (int32_t r = 0; r < reg_cnt; r++) {
+        uintptr_t slot = reg_arr + static_cast<uintptr_t>(r) * 24ULL;
+        uintptr_t mdata = 0;
+        int32_t mcnt = 0;
+        if (!mk::safe_read(slot, &mdata, 8) || !mk::safe_read(slot + 0xc, &mcnt, 4) ||
+            !cw_ptr_like(mdata) || mcnt <= 0 || mcnt > 16384) {
+            continue;
+        }
+        uintptr_t *arr = reinterpret_cast<uintptr_t *>(mdata);
+        for (int32_t i = mcnt - 1; i >= 0; i--) {
+            if (arr[i] == mission) {
+                arr[i] = arr[--mcnt];
+                *reinterpret_cast<int32_t *>(slot + 0xc) = mcnt;
+                static std::atomic<long> g_scrub_cnt{0};
+                long n = ++g_scrub_cnt;
+                if (n <= 20 || n % 100 == 0) {
+                    out("SAFEGUARD mission_dtor scrubbed dangling mission=%p from cad=%p slot=%d (wing=%p, count=%ld)",
+                        (void *)mission, (void *)cad, (int)r, (void *)wing, n);
+                }
+            }
+        }
+    }
+}
+
+// Safeguard 3: validate CAirMission + CAirWing before CStrategicAirManager::HourlyUpdateThreadedInternal
+// calls FUN_10002c0c0 across worker threads (prevents SIGSEGV at 0x10002c15a on freed wing+0x2c).
+MK_ORIG(air_mission_active_check, uint8_t, (uintptr_t, uintptr_t));
+MK_HOOK(air_mission_active_check, uint8_t, (uintptr_t mission, uintptr_t region)) {
+    const uintptr_t sl = mk_slide();
+    const uintptr_t expected_mission_vt = 0x1034abcf8ULL + sl;
+    const uintptr_t expected_wing_vt = 0x1034ac5f8ULL + sl;
+
+    uintptr_t m_vt = 0, wing = 0, w_vt = 0, pool = 0;
+    bool ok = cw_ptr_like(mission) &&
+              mk::safe_read(mission, &m_vt, 8) && m_vt == expected_mission_vt &&
+              mk::safe_read(mission + 0x28, &wing, 8) && cw_ptr_like(wing) &&
+              mk::safe_read(wing, &w_vt, 8) && w_vt == expected_wing_vt &&
+              mk::safe_read(wing + 0x30, &pool, 8) && cw_ptr_like(pool);
+    if (!ok) {
+        static std::atomic<long> g_bad_mission{0};
+        long n = ++g_bad_mission;
+        if (n <= 20 || n % 100 == 0) {
+            out("SAFEGUARD air_mission_active_check skipped invalid mission=%p (m_vt=0x%llx wing=%p w_vt=0x%llx pool=%p, count=%ld)",
+                (void *)mission, (unsigned long long)(m_vt ? m_vt - sl : 0),
+                (void *)wing, (unsigned long long)(w_vt ? w_vt - sl : 0),
+                (void *)pool, n);
+        }
+        return 0;
+    }
+    return mkhook_orig_air_mission_active_check(mission, region);
 }
 }

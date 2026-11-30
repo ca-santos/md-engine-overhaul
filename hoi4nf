@@ -1,6 +1,6 @@
 #!/bin/bash
 # hoi4nf: build, install and run the hoi4-new-features native layer (core loader + plugins) on a COPY of the game.
-# Usage: ./hoi4nf <setup|check|list|build|install|run|status|test|new-plugin|gui|clean> [args]
+# Usage: ./hoi4nf <setup|check|list|build|install|run|run-prod|status|test|new-plugin|gui|clean> [args]
 set -uo pipefail
 NF="$(cd "$(dirname "$0")" && pwd)"
 GAME="$(cd "$NF/.." && pwd)"                                   # the game folder (this tool lives inside it)
@@ -99,6 +99,32 @@ EOT
   cd "$ROOT" && exec arch -x86_64 "$APPEXE" "$@"
 }
 
+cmd_run_prod() {
+  [ -f "$APPEXE" ] || die "nothing built: run ./hoi4nf build"
+  if [ "${1:-}" != "--yes" ]; then
+    cat <<EOT
+This starts the game in PROD mode (the patched COPY, without dev plugins, dev probes, injector, or local/local.json overrides).
+Effects: the game rewrites its logs in ~/Documents/Paradox Interactive/Hearts of Iron IV/logs (backed up first);
+it activates plugins strictly from your active playset (dev-research disabled, NF_PROD=1); Steam must be open. Single player only.
+To proceed:  ./hoi4nf run-prod --yes [-- game arguments, e.g. -continuelastsave]
+EOT
+    exit 1
+  fi
+  pgrep -x hoi4 >/dev/null && die "a hoi4 process is already running"
+  mirror_check || die "the mirror is incomplete: run ./hoi4nf build"
+  local logs="$HOME/Documents/Paradox Interactive/Hearts of Iron IV/logs"
+  if [ -d "$logs" ]; then local dst="$B/logs_backup/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$dst"; cp -R "$logs/." "$dst/" && echo "logs backed up to $dst"; fi
+  shift || true; [ "${1:-}" = "--" ] && shift
+  : > "$MKDIR/modkit.log"
+  unset NF_ACTIVATE NF_DEACTIVATE NF_FAIL_SELFTEST \
+        NF_AO_DIAG NF_SL_DIAG NF_SL_LOOKUP NF_SL_WRITE NF_SL_MOUNT NF_SL_FORCE_CHECK NF_MEU_DBG \
+        MK_UI_CMDS MK_UI_OUT MK_UI_SHOTS \
+        MK_AUTO_WINGS MK_AUTO_FIND \
+        MK_EXPERIMENT MK_AA_TEST MK_AA_TEST_ENEMY MK_FORCE_F_SURF MK_FORCE_E_EST MK_FORCE_CAPACITY
+  export NF_PROD=1 NF_DEACTIVATE=dev-research
+  cd "$ROOT" && exec arch -x86_64 "$APPEXE" "$@"
+}
+
 cmd_inject() {   # compile a snippet and let the RUNNING game load it (no restart): ./hoi4nf inject file.cc
   local src="${1:-}"; [ -f "$src" ] || die "usage: ./hoi4nf inject <snippet.cc>   (see plugins/missile-system/src/nf_inject.h and tools/inject/)"
   pgrep -x hoi4 >/dev/null || die "the game is not running"
@@ -167,6 +193,7 @@ case "${1:-}" in
   install) shift; cmd_install "$@";;
   inject) shift; cmd_inject "$@";;
   run) shift; cmd_run "$@";;
+  run-prod|prod) shift; cmd_run_prod "$@";;
   status) shift; cmd_status "$@";;
   test) shift; cmd_test "$@";;
   new-plugin) shift; cmd_new_plugin "$@";;

@@ -18,3 +18,4 @@ Plugin nativo da Clausewitz Engine para Hearts of Iron IV (macOS x86_64).
 ## Comandos de Console
 - `mk_perf_stats`: Exibe estatísticas de latência de IA, tempo de suprimentos de 00:00 e métricas de draw calls.
 - `mk_perf_tune [on|off|defines]`: Aplica os defines otimizados ou ativa/desativa as otimizações em tempo de execução.
+- `mk_perf_async [on|off]`: Alterna o autosave assíncrono em background (desativado por padrão para evitar race condition na serialização de `COrdersGroup`/`CSubUnit` durante simulação ao vivo).

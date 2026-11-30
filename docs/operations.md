@@ -10,6 +10,7 @@
 | `build` | merged hook list, patched executable copy, mirrored game root (APFS clones), verification | once, and after ANY hook list change |
 | `install` | compiles core mods and all plugins, writes `plugins.runtime`; warns if the hook lists changed since `build` | after every source change |
 | `run --yes [-- args]` | starts the patched game (backs up the logs, truncates `modkit.log`) | testing |
+| `run-prod --yes [-- args]` | starts the patched game in prod mode (`NF_PROD=1`: ignores `local/local.json` `force_active`, disables `dev-research`, disables runtime injector/probes and dev env overrides) | playing |
 | `inject <file.cc>` | loads a compiled snippet into the RUNNING game, no restart | tests and probes |
 | `status` | environment, plugins, last activation decisions | any time |
 | `new-plugin <id>` | scaffolds `plugins/<id>` from the templates | new feature |
